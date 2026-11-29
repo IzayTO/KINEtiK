@@ -28,7 +28,7 @@ export class MatchWeather{
   for(let z=0;z<this.nz;z++)for(let x=0;x<this.nx;x++)
    this.heights[z*this.nx+x]=this.top(x*this.cell-this.width/2,z*this.cell-this.depth/2);
   this.sites=m.nav.nodes.filter(n=>n.y<1&&!n.low&&n.edges.length>=2&&this.clearGround(n));
-  this.puddles=[];const count=Math.min(this.sites.length,this.storm?32:58);
+  this.puddles=[];const count=Math.min(this.sites.length,this.storm?58:23);
   for(let i=0;i<count;i++){
    const p={};this.place(p);p.born=-10*i/count;this.puddles.push(p);
   }
@@ -40,7 +40,7 @@ export class MatchWeather{
   return this.heights[iz*this.nx+ix];
  }
  clearGround(n,radius=1.8){
-  if(Math.abs(n.x)+radius>this.width/2||Math.abs(n.z)+radius>this.depth/2)return false;
+  if(this.storm&&(Math.abs(n.x)+radius>this.width/2||Math.abs(n.z)+radius>this.depth/2))return false;
   // Verify the footprint, including the diagonals around the largest puddle.
   for(let iz=-2;iz<=2;iz++)for(let ix=-2;ix<=2;ix++)
    if(Math.abs(this.top(n.x+ix*radius/2,n.z+iz*radius/2)-n.y)>.055)return false;
@@ -54,13 +54,13 @@ export class MatchWeather{
    if(!this.puddles.some(other=>other!==p&&Math.hypot(other.x-n.x,other.z-n.z)<4))break;
   }
   // Nearby lobes share the same outdoor footprint check as isolated pools.
-  if(!this.storm&&this.puddles.length&&r()<.34){
+  if(this.storm&&this.puddles.length&&r()<.34){
    const near=this.puddles[Math.floor(r()*this.puddles.length)],angle=r()*TAU;
    const next={x:near.x+Math.cos(angle)*near.rx*.85,z:near.z+Math.sin(angle)*near.rz*.85,y:near.y-.032};
    if(this.clearGround(next))n=next;
   }
   let rx=.55+r()*1.1,rz=.3+r()*.7;
-  if(!this.storm){const size=1.35+r()**2*3.2;if(this.clearGround(n,size)){rx=size;rz=size*(.44+r()*.51);}}
+  if(this.storm){const size=1.35+r()**2*3.2;if(this.clearGround(n,size)){rx=size;rz=size*(.44+r()*.51);}}
   Object.assign(p,{x:n.x,y:n.y+.032,z:n.z,rx,rz,angle:r()*TAU,born:this.clock});
  }
  exposed(a){const p=a.body;return this.top(p.x,p.z)<=p.y+p.height+.05;}
