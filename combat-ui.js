@@ -22,7 +22,7 @@ export class CombatUI{
   this.match.supplies.hold(a,id,dt,id!==null);
  }
  onEvent(e){const m=this.match;if(e.type==='elimination'){
-   this.feed.push({killer:e.killerName||m.actors.find(a=>a.id===e.killer)?.name||'Jugador',victim:e.victimName||'Soldado',killerTeam:e.killerTeam,victimTeam:e.victimTeam,phrase:this.phrases.next(e.weapon)});
+   this.feed.push({killer:e.weapon==='lightning'?'Tormenta':e.killerName||m.actors.find(a=>a.id===e.killer)?.name||'Jugador',victim:e.victimName||'Soldado',killerTeam:e.killerTeam,victimTeam:e.victimTeam,phrase:e.weapon==='lightning'?'alcanzó con un rayo a':this.phrases.next(e.weapon)});
   }
   if(e.actor!==0)return;if(e.type==='supply-full')this.toast(['rifle','shotgun','pistol','sniper'].includes(e.kind)?'Munición máx.':'Consumibles máx.');
   if(e.type==='supply')this.toast('+'+e.amount+' '+({rifle:'cartuchos K-09',shotgun:'cartuchos S-07',pistol:'cartuchos P-12',sniper:'cartuchos L-04',bandage:'vendajes',mini:'miniescudos'}[e.kind]||'munición'));

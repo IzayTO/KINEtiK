@@ -116,6 +116,7 @@ export class FallenSoldiers{
  update(time){
   for(const s of this.slots){if(!s.event)continue;const age=time-s.event.at;
    if(age>=8){s.event=null;s.group.visible=false;continue;}
+   s.group.visible=s.id!==this.view.match.player.id||this.view.match.player.alive;
    if(!s.finished){this.pose(s,age);s.finished=age>=s.contactAt+settleSeconds;}
    s.material.opacity=s.led.opacity=bodyOpacity(age);
   }

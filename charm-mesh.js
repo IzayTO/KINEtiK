@@ -63,7 +63,7 @@ export class CharmAtlas{
 }
 
 // In the local geometry, (0,0,0) is the anchor. Only hardware vertices lie
-// behind the top centre of the display, and all 24 × 10 texels share one quad.
+// behind the top centre of the display, and all 40 × 20 texels share one quad.
 function tagGeometry(){
  const positions=[],uvs=[],parts=[],drops=[],joints=[],indices=[];
  function quad(corners,part,dropValues,uv=[[0,0],[1,0],[1,1],[0,1]],weights=[0,0,0,0]){
@@ -114,7 +114,7 @@ const fragmentShader=`
  void main(){
   if(vPart>.9){
    vec2 coord=vec2(gl_FrontFacing?grid.x:1.-grid.x,1.-grid.y);
-   vec2 cell=clamp(floor(coord*vec2(24.,10.)),vec2(0.),vec2(23.,9.));
+   vec2 cell=clamp(floor(coord*vec2(${COLS}.,${ROWS}.)),vec2(0.),vec2(${COLS-1}.,${ROWS-1}.));
    gl_FragColor=texture2D(atlas,(vTile+cell+.5)/atlasSize);
    if(gl_FragColor.a<.5)discard;
   }else{

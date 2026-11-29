@@ -1,3 +1,4 @@
+import {updateWeather} from './weather-audio.js';
 import {nextOpticMark} from './sniper-optic.js';
 import {SquadPresentation} from './squad-presentation.js';
 import {MatchEnding} from './match-verdict.js';
@@ -55,7 +56,7 @@ const events=[],metrics={physicsMS:0,renderMS:0,hudMS:0,minimapMS:0,physicsSteps
 function toast(message){$('toast').textContent=message;$('toast').style.opacity='1';clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').style.opacity='0',2200);}
 function tab(name){for(const button of document.querySelectorAll('[data-tab]'))button.classList.toggle('active',button.dataset.tab===name);for(const id of ['settings','map','controls','reticle','match','audio','personalization'])$('tab-'+id).hidden=id!==name;if(name==='map')drawMap($('pause-map'),true);}
 function pause(settings=false){
-  if(presentation?.active||!$('match-result').hidden||visorEditor?.opened||charmEditor?.opened||match?.nuclear.impacted)return;
+  if(presentation?.active||!$('match-result').hidden||visorEditor?.opened||charmEditor?.opened||$('pixel-page').open||match?.nuclear.impacted)return;
   if(supportUI?.opened){supportUI.close();return;}
   if(editor?.editing){editor.close(false);return;}if(!started){openOptions();return;}playing=false;input.active=false;input.clear();clock.reset();audio.suspend();
   $('resume').hidden=false;$('pause').hidden=false;$('touch-controls').hidden=true;$('hud').hidden=true;
@@ -124,7 +125,7 @@ function refreshSettings(){
 function tick(now){
   frame=requestAnimationFrame(tick);const rawDt=Math.max(0,(now-lastTime)/1000||0),dt=Math.min(rawDt,0.1);lastTime=now;
   if(presentation?.active){presentation.frame(now);return;}
-  if(visorEditor?.opened||charmEditor?.opened||!$('match-result').hidden)return;
+  if(visorEditor?.opened||charmEditor?.opened||$('pixel-page').open||!$('match-result').hidden)return;
   let alpha=1;
   if(playing){
     const physicsStart=performance.now();let steps=0;
@@ -134,14 +135,15 @@ function tick(now){
       input.remoteMode=match.remote.engaged;input.throwableMode=!!match.player.held&&match.player.held!=='rocket';input.actionADS=(arsenal.selected!==0||match.player.held==='rocket')&&!input.throwableMode;
       const wasSlide=player.sliding,wasSpeed=player.speed,sample=supportUI.opened?{x:0,z:0,yaw:input.yaw,pitch:input.pitch,actions:[],fire:false,aim:false}:input.sample(true);match.nuclear.filterInput(sample);
       if(match.nuclear.impacted){match.player.yaw=input.yaw;match.player.pitch=input.pitch;match.step(h);steps++;return;}
-      if(match.staging){match.player.yaw=input.yaw;match.player.pitch=input.pitch;player.previous={x:player.x,y:player.y,z:player.z};match.step(h);if(!match.staging){input.clear();footDistance=0;}steps++;return;}
+      if(match.staging){if(match.weather?.storm&&sample.actions?.includes('flashlight'))match.player.lampOn=!match.player.lampOn;match.player.yaw=input.yaw;match.player.pitch=input.pitch;player.previous={x:player.x,y:player.y,z:player.z};match.step(h);if(!match.staging){input.clear();footDistance=0;}steps++;return;}
       const aimOrigin={x:player.x,y:player.y+view.eye,z:player.z};
       [input.yaw,input.pitch]=aimSupport.track(h,aimOrigin,input.yaw,input.pitch,sample.aim&&!match.nuclear.restricted&&!match.remote.engaged&&!match.player.held&&!match.player.throwAction&&arsenal.selected!==0&&!arsenal.reload,input.touchMode||preferences.assistMouse);
       sample.yaw=input.yaw;sample.pitch=input.pitch;
       if(!match.remote.engaged){match.player.yaw=input.yaw;match.player.pitch=input.pitch;}
       if(match.player.alive)player.step(h,match.remote.engaged?{yaw:match.player.yaw}:sample);steps++;
       for(const action of (match.player.alive&&!match.remote.engaged?sample.actions:[])){
-        if(action==='inspect'){view.weaponFX.inspect();}
+        if(action==='flashlight'&&match.weather?.storm&&match.player.alive)match.player.lampOn=!match.player.lampOn;
+        else if(action==='inspect'){view.weaponFX.inspect();}
         else if(action==='atomic'){if(!match.nuclear.activate())toast('Requiere 41 bajas y usar RC, apoyo aéreo y R-12');sample.fire=sample.fireStart=false;}
         else if(action==='airstrike'){if(!supportUI.open())toast(match.support.flight?'Apoyo aéreo ya en curso':'Consigue 20 bajas para desbloquear apoyo aéreo');sample.fire=sample.fireStart=sample.aim=false;sample.x=sample.z=0;sample.fireRelease=null;if(supportUI.opened)break;}
         else if(action==='rc'){if(match.remote.deploy(input.yaw,input.pitch)){gameUI.prepareRemote();input.clear();input.remoteMode=true;input.pitch=match.remote.pitch;sample.pitch=input.pitch;sample.fire=sample.fireStart=false;sample.jump=false;}else toast(match.player.rcCharges?'Busca espacio en el suelo para desplegar el RC':'Consigue 10 bajas para desbloquear un RC');}
@@ -183,7 +185,7 @@ function tick(now){
       if(player.grounded&&!player.sliding&&player.speed>1.5){footDistance+=player.speed*h;if(footDistance>2.6){footDistance=0;audio.sound(player.speed>9?'sprint':'step');if(player.speed>9)match.hear(match.player,13,'sprint');}}}
     });
     metrics.physicsMS=performance.now()-physicsStart;metrics.physicsSteps=steps;
-    audio.setListener(match.remote.engaged?match.remote.body:player,input.yaw);audio.motor(match.remote.ready,match.remote.body.speed,match.remote.command.sprint);audio.aircraft(match.support.flight);const sampled=match.staging?{yaw:input.yaw,pitch:input.pitch,x:0,z:0,aim:false,fire:false}:input.sample(false);match.nuclear.filterInput(sampled);view.update(dt,player,sampled,alpha,arsenal);
+    audio.setListener(match.remote.engaged?match.remote.body:player,input.yaw);updateWeather(audio,match.weather);audio.motor(match.remote.ready,match.remote.body.speed,match.remote.command.sprint);audio.aircraft(match.support.flight);const sampled=match.staging?{yaw:input.yaw,pitch:input.pitch,x:0,z:0,aim:false,fire:false}:input.sample(false);match.nuclear.filterInput(sampled);view.update(dt,player,sampled,alpha,arsenal);
     $('prop-haze').style.opacity=match.player.alive&&match.reactive.blocksSight(view.camera.position)?'.985':'0';
     const scoped=view.scoped&&!supportUI.opened&&!editor.editing;
     $('optic-mask').hidden=$('optic-step').hidden=!scoped;
@@ -231,6 +233,7 @@ function tick(now){
     document.querySelector('.mode-button').classList.toggle('selected',arsenal.triggerMode==='semi');
     document.querySelector('.mode-button small').textContent=triggerLabel||(arsenal.selected===2?(arsenal.shotgunMode==='pump'?'BOMBA':'TÁCTICO'):arsenal.selected===4?'CERROJO':'FILO');
     updateMatchHUD();fieldHUD.refresh();
+    if(match.weather?.storm)document.querySelector('.lamp-button').setAttribute('aria-pressed',String(match.player.lampOn));
     metrics.hudMS=performance.now()-hudStart;
     $('render-stats').textContent=`120 Hz · ${view.stats.calls} llamadas · ${Math.round(view.stats.triangles/1000)}k triángulos · ${Math.round(view.scale*100)}% píxel CSS · CPU física ${metrics.physicsMS.toFixed(2)} ms · envío render ${metrics.renderMS.toFixed(2)} ms · HUD ${metrics.hudMS.toFixed(2)} ms${diagnostic?' · QA SIN 3D':''}`;
   }
@@ -249,7 +252,7 @@ function setupConfigTransfer(){
  $('configuration-file').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;status.textContent='Cargando configuración…';try{if(file.size>262144)throw new Error('El archivo de ajustes es demasiado grande.');const data=parseConfiguration(JSON.parse(await file.text()),snapshot(),controls);Object.assign(params,data.settings);Object.assign(preferences,data.preferences);editor.store.layouts=data.hud;editor.store.draft=null;editor.store.save();editor.apply();matchConfig=data.match;saveSettings();savePreferences(preferences);localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));for(const [key,val]of Object.entries(matchConfig)){const el=$('match-'+key);if(el){if(el.tagName==='SELECT'&&![...el.options].some(o=>o.value===String(val))){const option=document.createElement('option');option.value=String(val);option.textContent=String(val);el.append(option);}el.value=String(val);}}$('map-select').value=matchConfig.map;$('match-mode').onchange();$('match-bots').oninput();arsenal.autoReload=preferences.autoReload;refreshSettings();refreshV2();resizeGame(true);status.textContent='Configuración personalizada aplicada. El mapa elegido se usa en la siguiente partida.';toast('Configuración personalizada aplicada');}catch(error){status.textContent='No se pudo importar: '+error.message;}finally{e.target.value='';}};
 }
 function beginSimulation(config=matchConfig){
- $('prop-haze').style.opacity='0';presentation?.close();supportUI?.reset();selectLevel(config.map||'nodo09');matchConfig={...matchConfig,...config};try{localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));}catch{}match.start(matchConfig);aimSupport.reset();combatUI.reset();fieldHUD.reset();gameUI.reset();operationUI.reset();view.attachMatch(match);player.previous={x:player.x,y:player.y,z:player.z};input.yaw=match.player.yaw;input.pitch=0;input.clear();clock.reset();events.length=0;arsenal.autoReload=preferences.autoReload;view.eye=1.67;view.landing=0;playTime=0;hits=shots=0;$('hits').textContent='00';$('match-result').hidden=true;$('death-feedback').hidden=true;updateMatchHUD();
+ $('prop-haze').style.opacity='0';presentation?.close();supportUI?.reset();selectLevel(config.map||'nodo09');matchConfig={...matchConfig,...config};try{localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));}catch{}match.start(matchConfig);document.body.classList.toggle('storm-round',match.config.environment==='storm');aimSupport.reset();combatUI.reset();fieldHUD.reset();gameUI.reset();operationUI.reset();view.attachMatch(match);player.previous={x:player.x,y:player.y,z:player.z};input.yaw=match.player.yaw;input.pitch=0;input.clear();clock.reset();events.length=0;arsenal.autoReload=preferences.autoReload;view.eye=1.67;view.landing=0;playTime=0;hits=shots=0;$('hits').textContent='00';$('match-result').hidden=true;$('death-feedback').hidden=true;updateMatchHUD();
 }
 function registerHits(result){if(result.length){hits+=result.length;hitTimer=.12;audio.sound('hit');$('hits').textContent=String(hits).padStart(2,'0');}}
 function processMatchEvents(){
@@ -306,6 +309,13 @@ function setupMatchUI(){
   catch(error){toast('No se pudo abrir el editor de visor.');console.error(error);}
   finally{button.disabled=false;}
  };
+ const converter=$('pixel-page');
+ $('open-converter').onclick=()=>{
+  const frame=converter.querySelector('iframe');
+  if(!frame.hasAttribute('src'))frame.src='./pixel-conversor.html?destino=llavero';
+  converter.showModal();
+ };
+ $('close-converter').onclick=()=>converter.close();
  $('open-charms').onclick=async()=>{
   const button=$('open-charms');button.disabled=true;
   try{if(!charmEditor){const {CharmEditor}=await import('./charm-editor.js');charmEditor=new CharmEditor(()=>view);}charmEditor.open();}

@@ -1,3 +1,4 @@
+import {stopWeather} from './weather-audio.js';
 import {atomicAlarm,atomicAlarmPhase,atomicFade,ALARM_SECONDS,ATOMIC_FLIGHT_START} from './nuclear.js';
 import {createAudioBank,BANK_SECONDS} from './audio-bank.js';
 // Original procedural sounds. Distance culling, priority stealing and bounded voices.
@@ -63,6 +64,7 @@ export class AudioFX{
   a.tone.frequency.setTargetAtTime(hz,t,.065);a.undertone.frequency.setTargetAtTime(hz*.5,t,.065);a.filter.frequency.setTargetAtTime(age>ALARM_SECONDS?250+fade*1350:1600,t,.1);
  }
  suspend(){
+  stopWeather(this);
   this.atomic(null);this.aircraft(null);this.motor(false);this.pending.length=0;
   // Pause the world mix. Menu and presentation cues use a separate output
   // on this same context, so opening a menu cannot wake the wind or engines.

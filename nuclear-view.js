@@ -34,7 +34,7 @@ if(uAtomicDark<0.999 || uAtomicGlow>0.001){
    };mat.customProgramCacheKey=()=>cacheKey+'-atomic-radial-v2';mat.needsUpdate=true;}};
   v.scene.traverse(tint);v.gunScene.traverse(tint);this.baseFog.copy(v.environment.night?v.environment.nightFog:v.environment.dayFog);this.uniforms.uAtomicDark.value=1;this.uniforms.uAtomicGlow.value=this.uniforms.uAtomicRed.value=this.uniforms.uAtomicPulse.value=this.skyUniform.value=0;this.uniforms.uAtomicRadius.value=Math.min(v.level.width||96,v.level.depth||96)*.66;v.gunScene.visible=true;v.sky.material.color.setScalar(1);this.cloud.mesh.visible=false;
  }
- update(dt,alpha){const v=this.view,n=v.match?.nuclear,active=n?.active,age=active?n.age:0,o=n?.origin||{x:0,y:0,z:0},blast=n?.impactAge??-1,night=v.match?.config.environment==='night',e=atomicExposure(n,night);
+ update(dt,alpha){const v=this.view,n=v.match?.nuclear,active=n?.active,age=active?n.age:0,o=n?.origin||{x:0,y:0,z:0},blast=n?.impactAge??-1,night=v.match?.config.environment!=='day',e=atomicExposure(n,night);
   this.uniforms.uAtomicDark.value=e.dark;this.uniforms.uAtomicGlow.value=e.glow;this.uniforms.uAtomicRed.value=e.red;this.uniforms.uAtomicPulse.value=e.pulse;this.uniforms.uAtomicCenter.value.set(o.x,o.y,o.z);this.skyUniform.value=e.sky;v.scene.fog.color.copy(this.baseFog).lerp(this.darkSky,night&&active&&!n.impacted?Math.max(e.sky,smooth(age/.7)):e.sky);v.gunScene.visible=!n?.restricted;
   // The daylight sun and its halo fade with the sky; no moon or stars are enabled.
   for(const {material,opacity}of this.dayMaterials)material.opacity=opacity*(night?1:1-e.sky);

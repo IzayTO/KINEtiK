@@ -90,18 +90,49 @@ export class NightEnvironment{
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geo.computeBoundingSphere();
   this.moon=new T.Mesh(geo,new T.MeshBasicMaterial({color:0xf2edce,side:T.DoubleSide,transparent:true,depthWrite:false,fog:false}));this.moon.position.copy(moonDir).multiplyScalar(130);this.moon.lookAt(0,0,0);this.moon.rotateZ(-.20);this.moon.renderOrder=-7;this.starsAndMoon.add(this.moon);
  }
- setMode(mode){const night=mode==='night';if(night===this.night)return;this.night=night;const v=this.view;
-  if(night&&!this.nightMesh){const geo=bakeNightGeometry(v.architecture,v.level.solids,this.lamps);this.nightMesh=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true}));this.nightMesh.material.userData.atomicBaked=true;this.nightMesh.material.onBeforeCompile=shader=>{Object.assign(shader.uniforms,this.alarmUniforms);shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 nightAmbient;attribute vec3 nightLamp;uniform float uAlarmMix;uniform float uAlarmPulse;uniform float uAfterImpact;').replace('#include <color_vertex>','#include <color_vertex>\nvColor.rgb=mix(nightAmbient+nightLamp,nightAmbient*mix(.004,1.0,uAfterImpact)+vec3(nightLamp.r*2.65,nightLamp.g*.002,nightLamp.b*.0005)*uAlarmPulse,uAlarmMix);');};this.nightMesh.material.customProgramCacheKey=()=>'night-alarm-v2';v.scene.add(this.nightMesh);}
-  for(const mesh of v.architecture)mesh.visible=!night;if(this.nightMesh)this.nightMesh.visible=night;
+ // Per-fragment lighting lets a small moving cone light the middle of a large
+ // floor or wall triangle. Keep the existing batches and silhouettes.
+ setStormSurfaces(active){
+  if(active&&!this.surfacePairs){
+   const pairs=new Map();
+   this.surfacePairs=this.view.architecture.filter(o=>o.material?.isMeshLambertMaterial).map(mesh=>{
+    const normal=mesh.material;
+    if(!pairs.has(normal))pairs.set(normal,new T.MeshPhongMaterial({
+     color:normal.color,map:normal.map,vertexColors:normal.vertexColors,side:normal.side,
+     transparent:normal.transparent,opacity:normal.opacity,depthWrite:normal.depthWrite,
+     flatShading:normal.flatShading,specular:0x000000,shininess:1
+    }));
+    return {mesh,normal,storm:pairs.get(normal)};
+   });
+  }
+  for(const p of this.surfacePairs||[])p.mesh.material=active?p.storm:p.normal;
+ }
+ dispose(){
+  if(!this.surfacePairs)return;
+  this.setStormSurfaces(false);
+  for(const material of new Set(this.surfacePairs.map(p=>p.storm)))material.dispose();
+ }
+ setMode(mode){const night=['night','rain','storm'].includes(mode),storm=mode==='storm';if(mode===this.mode)return;this.mode=mode;this.night=night;this.setStormSurfaces(storm);const v=this.view;
+  if(night&&!storm&&!this.nightMesh){const geo=bakeNightGeometry(v.architecture,v.level.solids,this.lamps);this.nightMesh=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true}));this.nightMesh.material.userData.atomicBaked=true;this.nightMesh.material.onBeforeCompile=shader=>{Object.assign(shader.uniforms,this.alarmUniforms);shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 nightAmbient;attribute vec3 nightLamp;uniform float uAlarmMix;uniform float uAlarmPulse;uniform float uAfterImpact;').replace('#include <color_vertex>','#include <color_vertex>\nvColor.rgb=mix(nightAmbient+nightLamp,nightAmbient*mix(.004,1.0,uAfterImpact)+vec3(nightLamp.r*2.65,nightLamp.g*.002,nightLamp.b*.0005)*uAlarmPulse,uAlarmMix);');};this.nightMesh.material.customProgramCacheKey=()=>'night-alarm-v2';v.scene.add(this.nightMesh);}
+  for(const mesh of v.architecture)mesh.visible=!night||storm;if(this.nightMesh)this.nightMesh.visible=night&&!storm;
   const attribute=v.sky.geometry.attributes.color,pos=v.sky.geometry.attributes.position;
   if(night){const horizon=new T.Color(0x171e2a),top=new T.Color(0x02050c),color=new T.Color();for(let i=0;i<pos.count;i++){color.copy(horizon).lerp(top,Math.pow(clamp(pos.getY(i)/145,0,1),.55));attribute.setXYZ(i,color.r,color.g,color.b);}v.scene.fog.color.copy(horizon);}
   else{attribute.array.set(this.daySky);v.scene.fog.color.copy(this.dayFog);}attribute.needsUpdate=true;v.renderer?.setClearColor(v.scene.fog.color);
-  this.dayBodies.forEach(o=>o.visible=!night);this.starsAndMoon.visible=night;this.emitMaterial.color.set(night?0xffd394:0x69736b);
+  this.dayBodies.forEach(o=>o.visible=!night);this.starsAndMoon.visible=mode==='night';this.emitMaterial.color.set(night?0xffd394:0x69736b);
   for(const item of this.savedLights){const {light}=item;light.color.copy(night?new T.Color(0xffdeb1):item.color);if(light.groundColor)light.groundColor.copy(night?new T.Color(0x4a4541):item.ground);light.intensity=night?(light.isHemisphereLight?1.2:.65):item.intensity;}
-  for(const slot of this.pool){slot.light.visible=night;slot.light.intensity=0;slot.energy=0;slot.index=slot.next=-1;}this.timer=0;
+  for(const slot of this.pool){slot.light.visible=night&&!storm;slot.light.intensity=0;slot.energy=0;slot.index=slot.next=-1;}this.timer=0;
  }
  update(dt,player){
   const v=this.view,m=v.match,t=m?.time||0,cycle=.5-.5*Math.cos(t*Math.PI*2/(this.night?112:148));
+  if(this.mode==='storm'){
+   const flash=m?.weather?.flash||0;this.emitMaterial.color.setHex(0x20252a);
+   for(const {light} of this.savedLights){
+    light.color.setHex(0xb6c9ed);if(light.groundColor)light.groundColor.setHex(0x414958);
+    light.intensity=(light.isHemisphereLight ? .32 : .16)+flash*(light.isHemisphereLight?1.45:2.55);
+   }
+   if(!m?.nuclear.active)v.scene.fog.color.setRGB(.013+flash*.16,.019+flash*.19,.032+flash*.24);
+   return;
+  }
   if(!m?.nuclear.active){
    v.sky.material.color.setHex(0xffffff).lerp(this.night?this.moonBlue:this.sunset,cycle*(this.night?.38:.44));
    v.scene.fog.color.copy(this.night?this.nightFog:this.dayFog).lerp(this.night?this.moonFog:this.sandFog,.45*cycle);

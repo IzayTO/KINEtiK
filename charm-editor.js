@@ -36,8 +36,8 @@ function markup(){return `
  ${button('recipients','Destinatarios')}${button('save','Guardar y aplicar')}</div>
  <section class="charm-recipients" hidden><div><b>Aplicar a</b>${button('self','Solo yo')}${button('bots','Todos los bots')}${button('clear-targets','Limpiar selección')}${button('recipients','Listo')}</div>
  <div class="charm-checks">${actors.map(id=>'<label><input type="checkbox" value="'+id+'">'+actorName(id)+'</label>').join('')}</div></section>
- <div class="ve-panels"><section class="ve-card ve-led"><header><h2>Diseño LED</h2><span>24 × 10 · 240 LED</span></header>
- <canvas id="charm-grid" aria-label="Cuadrícula editable de 24 columnas y 10 filas"></canvas>
+ <div class="ve-panels"><section class="ve-card ve-led"><header><h2>Diseño LED</h2><span>40 × 20 · 800 LED</span></header>
+ <canvas id="charm-grid" aria-label="Cuadrícula editable de 40 columnas y 20 filas"></canvas>
  <div class="ve-navigation"><div class="ve-zoom"><button type="button" data-act="minus" aria-label="Alejar cuadrícula">−</button><output id="charm-scale">100%</output><button type="button" data-act="plus" aria-label="Acercar cuadrícula">+</button></div>${button('pan','Desplazar')}${button('mirror','Simetría')}</div>
  <div class="ve-colors"><strong>Color</strong>${inks.map(hex=>'<button type="button" data-ink="'+hex+'" style="--ink:'+hex+'" aria-label="Color '+hex+'"></button>').join('')}<label class="ve-custom">＋<input type="color" data-field="color" value="#78f9d7" aria-label="Elegir color"></label></div>
  <div class="ve-tools">${[['pencil','Lápiz'],['erase','Borrar'],['cut','Recortar LED'],['bucket','Rellenar zona'],['fill','Llenar todo'],['off','Apagar todo'],['undo','Deshacer'],['redo','Rehacer']].map(([k,v])=>button(k,v)).join('')}</div></section>
@@ -224,7 +224,7 @@ export class CharmEditor{
    if(file.size>MAX_JSON)throw Error('El archivo es demasiado grande.');
    const text=await file.text();if(!this.opened||version!==this.selectionVersion)return;
    const data=JSON.parse(text);
-   if(data?.format==='kinetik-llavero')this.replace(decodeCharm(data),true);
+   if(['kinetik-llavero','pixel-led-panel'].includes(data?.format))this.replace(decodeCharm(data),true);
    else{const saved=this.library.import(text);this.histories.clear();this.select(this.actor,this.weapon);this.refreshPresets();this.status(saved?'Copia de llaveros restaurada.':'Copia restaurada en memoria. Exporta el JSON para conservarla.');}
   }catch(error){this.status(error instanceof SyntaxError?'El archivo no contiene JSON válido.':error.message);}
  }
@@ -241,3 +241,4 @@ export class CharmEditor{
   });
  }
 }
+

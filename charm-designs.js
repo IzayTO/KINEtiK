@@ -1,6 +1,6 @@
 import {BOTS,sameDesign} from './visor-designs.js';
 
-export const COLS=24, ROWS=10, CELLS=COLS*ROWS;
+export const COLS=40, ROWS=20, CELLS=COLS*ROWS;
 // 0 is an opaque unlit LED. RGB colours occupy 1 through 0x1000000.
 export const CUTOUT=0x1000001;
 export const CHARMS=Object.freeze({
@@ -9,7 +9,7 @@ export const CHARMS=Object.freeze({
  antidote:'Antídoto',rocket:'R-12 · Lanzador'
 });
 export const WEAPON_KEYS=Object.keys(CHARMS);
-export const MAX_JSON=1024*1024;
+export const MAX_JSON=5*1024*1024;
 const KEY='kinetik-charms-v1', kinds=WEAPON_KEYS.length;
 // Reserve room in a portable backup for every actor's loadout, even with full RGB designs.
 const MAX_PRESETS=192;
@@ -19,17 +19,29 @@ function designKey(actor,weapon){
  if(!Number.isInteger(actor)||actor<0||actor>BOTS||index<0)throw Error('Arma o personaje desconocido.');
  return actor*kinds+index;
 }
-function validatePixels(pixels){
- if(!(Array.isArray(pixels)||pixels instanceof Uint32Array)||pixels.length!==CELLS)throw Error('Cada diseño debe contener 240 LED.');
+function validatePixels(pixels,count=CELLS){
+ if(!(Array.isArray(pixels)||pixels instanceof Uint32Array)||pixels.length!==count)throw Error('Cantidad de LED incorrecta para el tamaño del diseño.');
  for(const value of pixels)if(!Number.isInteger(value)||value<0||value>CUTOUT)throw Error('El diseño contiene un color LED inválido.');
  return Uint32Array.from(pixels);
+}
+function supportedSize(data){
+ return (data.columns===COLS&&data.rows===ROWS)||(data.columns===24&&data.rows===10);
+}
+function readDesign(data,pixels){
+ const source=validatePixels(pixels,data.rows*data.columns);
+ if(data.columns===COLS)return source;
+ const result=new Uint32Array(CELLS);
+ for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++)
+  result[y*COLS+x]=source[Math.floor((y+.5)*data.rows/ROWS)*data.columns+Math.floor((x+.5)*data.columns/COLS)];
+ return result;
 }
 const originals=accents.map((accent,index)=>{
  const pixels=new Uint32Array(CELLS);
  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
-  const mid=Math.abs((x+index*2)%12-6);
-  const line=Math.abs(y-(2+mid))<1.2;
-  pixels[y*COLS+x]=1+(line?accent:(x+y+index)%9<2?0x233a42:0x152931);
+  const sx=Math.floor((x+.5)*24/COLS),sy=Math.floor((y+.5)*10/ROWS);
+  const mid=Math.abs((sx+index*2)%12-6);
+  const line=Math.abs(sy-(2+mid))<1.2;
+  pixels[y*COLS+x]=1+(line?accent:(sx+sy+index)%9<2?0x233a42:0x152931);
  }
  return pixels;
 });
@@ -68,20 +80,20 @@ export class CharmLibrary{
  decode(text){
   if(typeof text!=='string'||text.length>MAX_JSON)throw Error('El archivo de llaveros es demasiado grande.');
   const data=JSON.parse(text);
-  if(data?.format!=='kinetik-llaveros'||data.version!==1||data.columns!==COLS||data.rows!==ROWS||
-     !Array.isArray(data.designs)||data.designs.length>(BOTS+1)*kinds)throw Error('Se esperaba un archivo de llaveros KINEtiK de 24 × 10.');
+  if(data?.format!=='kinetik-llaveros'||data.version!==1||!supportedSize(data)||
+     !Array.isArray(data.designs)||data.designs.length>(BOTS+1)*kinds)throw Error('Se esperaba un archivo de llaveros KINEtiK de 40 × 20.');
   const result=new Map();
   for(const entry of data.designs){
    const key=designKey(entry?.actor,entry?.weapon);
    if(result.has(key))throw Error('Dos diseños usan la misma arma y personaje.');
-   result.set(key,validatePixels(entry.pixels));
+   result.set(key,readDesign(data,entry.pixels));
   }
   const presets=new Map();
   if(data.presets!==undefined&&(!Array.isArray(data.presets)||data.presets.length>MAX_PRESETS))throw Error('La colección de diseños es inválida.');
   for(const item of data.presets??[]){
    const name=item?.name;
    if(typeof name!=='string'||!name.trim()||name!==name.trim()||name.length>64||presets.has(name))throw Error('Nombre de diseño inválido o duplicado.');
-   presets.set(name,validatePixels(item.pixels));
+   presets.set(name,readDesign(data,item.pixels));
   }
   return {designs:result,presets};
  }
@@ -106,6 +118,6 @@ export function encodeCharm(pixels){
  return JSON.stringify({format:'kinetik-llavero',version:1,columns:COLS,rows:ROWS,pixels:Array.from(validatePixels(pixels))});
 }
 export function decodeCharm(data){
- if(data?.format!=='kinetik-llavero'||data.version!==1||data.columns!==COLS||data.rows!==ROWS)throw Error('El diseño debe ser un llavero KINEtiK de 24 × 10.');
- return validatePixels(data.pixels);
+ if(!['kinetik-llavero','pixel-led-panel'].includes(data?.format)||data.version!==1||!supportedSize(data))throw Error('El diseño debe ser un llavero KINEtiK de 40 × 20.');
+ return readDesign(data,data.pixels);
 }
