@@ -42,7 +42,7 @@ export class Arsenal{
   else if(this.selected===3)this.pistolMode=this.pistolMode==='auto'?'semi':'auto';
   else if(this.selected===2)this.shotgunMode=this.shotgunMode==='pump'?'tactical':'pump';
  }
- requestReload(){if(this.selected===0||this.reload||this.ammo>=this.weapon.capacity||this.reserve<=0||this.time<this.switchUntil)return false;this.reload={weapon:this.selected,start:this.time,next:this.time+(this.selected===2?.62:this.weapon.reload)};return true;}
+ requestReload(){if(this.selected===0||this.reload||this.ammo>=this.weapon.capacity||this.reserve<=0||this.time<this.switchUntil)return false;this.reload={weapon:this.selected,variant:Math.floor(Math.random()*3),start:this.time,next:this.time+(this.selected===2?.62:this.weapon.reload)};return true;}
  spread(context={}){if(this.selected===0||this.selected===4&&context.aim)return 0;const degrees=this.selected===2?(context.aim?1.85:2.7):context.aim?0:.18;return (degrees+(this.selected===1&&context.aim?0:Math.min(1,(context.speed||0)/12)*.16+(context.grounded===false?.28:0)+this.bloom))*Math.PI/180;}
  step(dt,input={},context={},emit=()=>{}){
   this.time+=dt;if(this.time>=this.pumpAt){this.pumpAt=Infinity;emit({type:'pump',weapon:'shotgun'});}this.bloom=Math.max(0,this.bloom-dt*.8);const edge=!!input.fireStart||!!input.fire&&!this.previousFire;this.previousFire=!!input.fire;
@@ -63,7 +63,7 @@ export class Arsenal{
   // Carry only one interval of fractional scheduling error; no idle backlog.
   const strictInterval=this.selected===4||this.selected===3&&this.pistolMode==='semi';
   slot.ready=(strictInterval?this.time:Math.max(slot.ready,this.time-dt))+this.interval;
-  emit({type:'shot',weapon:this.weapon.id,pellets:this.weapon.pellets||1,spread,time:this.time});
+  emit({type:'shot',weapon:this.weapon.id,remaining:slot.ammo,pellets:this.weapon.pellets||1,spread,time:this.time});
  }
  get reloadProgress(){if(!this.reload)return 0;const duration=this.weapon.reload;return clamp(1-(this.reload.next-this.time)/duration,0,1);}
 }

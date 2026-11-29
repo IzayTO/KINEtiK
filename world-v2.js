@@ -76,6 +76,17 @@ export class V2World extends WorldView{
    knifeElbow.set(.16+pose[0]*.3,-.16+pose[1]*.4,.22+pose[2]*.2);
    segment(m.fore,m.wrist.position,knifeElbow);segment(m.upper,knifeElbow,knifeShoulder);
   }
+  if(a?.reload?.variant){
+   const q=a.reloadProgress,reach=Math.sin(Math.PI*q),seat=Math.sin(Math.PI*2*q)*reach;
+   const side=a.reload.variant===1?1:-1,weight=selected===3?1.16:selected===4?.78:1;
+   this.rig.rotation.z+=side*weight*reach*.31;
+   this.rig.rotation.y+=side*weight*(reach*.15+seat*.055);
+   this.rig.rotation.x+=weight*(side===1?seat*.12:-reach*.19);
+   this.rig.position.y+=reach*(side===1?.032:-.024);
+   this.rig.position.z+=reach*(side===1?.045:-.03);
+  }
+  if(this.breathBob){const breath=this.breathBob*(1-this.aim)*this.params.cameraMotion;
+   this.rig.position.y+=breath*.012;this.rig.rotation.x+=breath*.014;}
   this.rig.updateMatrixWorld(true);this.updateTargets(dt);if(this.pingPosition){this.pingAge+=dt;this.pingMesh.scale.setScalar(1+Math.max(0,1-this.pingAge*3)*.8);}
  }
  ray(origin,direction,objects=this.shootables,max=150){this.raycast.set(origin,direction);this.raycast.far=max;this.hitsBuffer??=[];this.hitsBuffer.length=0;this.raycast.intersectObjects(objects,false,this.hitsBuffer);return this.hitsBuffer[0]||null;}

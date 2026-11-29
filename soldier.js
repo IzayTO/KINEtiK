@@ -110,11 +110,19 @@ export class SoldierBatch{
    const reload=b.arsenal.reloadProgress,attack=b.arsenal.attack,shot=b.shotUntil>time,knife=b.arsenal.selected===0;
    r.recoil=damp(r.recoil,shot?1:0,shot?40:16,dt);r.gun.rotation.set(-lean+b.pitch*1.25+r.recoil*.07,0,reload?-.35*Math.sin(reload*Math.PI):0);const chestY=r.pelvis.position.y+r.abdomen.position.y+.23*Math.cos(lean),gunDY=p.height*.78-chestY,gunDZ=-.32;
    r.gun.position.y=gunDY*Math.cos(lean)+gunDZ*Math.sin(lean)-(reload?.07:0)-clamp((b.arsenal.switchUntil-b.arsenal.time)/.24,0,1)*.20;r.gun.position.z=-gunDY*Math.sin(lean)+gunDZ*Math.cos(lean)+r.recoil*.035;
+   if(reload&&b.arsenal.reload?.variant){const side=b.arsenal.reload.variant===1?1:-1;
+    r.gun.rotation.y+=side*Math.sin(Math.PI*reload)*.24;r.gun.rotation.z+=side*Math.sin(Math.PI*reload)*.28;}
    for(const arm of r.arms){const left=arm.side<0;let target=ikTarget.set(left?-.10:.02,-.045,left?(b.arsenal.selected===3?.012:-.09):.04).applyQuaternion(r.gun.quaternion).add(r.gun.position);if(reload&&left){target.set(-.04,-.25-Math.sin(reload*Math.PI)*.12,-.21);}if(knife){const t=attack?clamp((b.arsenal.time-attack.start)/attack.duration,0,1):0,w=Math.sin(t*Math.PI);target.set(arm.side*.25+(left?0:(attack?.combo===1?-1:1)*w*.28),-.15+(left?0:attack?.combo===2?w*.25:0),-.25-w*.18);}
     if(b.held||b.throwAction||time-b.antidoteAt<.6){const t=b.throwAction?clamp((time-b.throwAction.start)/.68,0,1):0,wind=Math.sin(Math.min(1,t/.35)*Math.PI*.5),follow=t>.35?Math.sin((t-.35)/.65*Math.PI):0;const inject=time-b.antidoteAt<.6?Math.sin(clamp((time-b.antidoteAt)/.6,0,1)*Math.PI):0;target.set(left?-.28:.30-inject*.24,left?-.28:.03+wind*.17-follow*.12-inject*.13,left?-.12:-.15+wind*.14-follow*.29-inject*.08);}
     if(!fighting&&!reload&&!knife){target.y+=Math.sin(r.phase+(left?Math.PI:0))*.025;target.z+=s>9?.06:0;}this.armIK(arm,target);if(knife)arm.wrist.rotation.set(.1,0,left?-.1:.1);else arm.wrist.quaternion.copy(q.copy(arm.shoulder.quaternion).multiply(arm.elbow.quaternion).invert()).multiply(r.gun.quaternion);
    }
    if(knife){if(r.gun.parent!==r.arms[1].hand)r.arms[1].hand.add(r.gun);r.gun.position.set(0,-.06,0);r.gun.rotation.set(-1.3,0,0);}else if(r.gun.parent!==r.chest)r.chest.add(r.gun);
+   // Rotate only the displayed skeleton. The capsule and navigation keep moving.
+   const hitAge=clamp(.25-b.hit,0,.25),kick=b.hit>0?Math.sin(hitAge*24)*Math.exp(-hitAge*14)*(b.hit/.25):0;
+   const impactX=b.impactX||0,impactZ=b.impactZ||0,side=impactX*Math.cos(r.bodyYaw)-impactZ*Math.sin(r.bodyYaw),back=impactZ*Math.cos(r.bodyYaw)+impactX*Math.sin(r.bodyYaw);
+   r.chest.rotation.z=-side*kick*.32;r.chest.rotation.x+=back*kick*.26;
+   r.head.rotation.z=-side*kick*.48;r.neck.rotation.x=back*kick*.22;
+   if(kick)for(const arm of r.arms){arm.shoulder.rotateZ(-kick*(side*.2+arm.side*.12));arm.shoulder.rotateX(back*kick*.22);}
    if(b.atomicDown){r.root.rotation.z=0;r.root.rotation.x=.10;r.root.position.y=y;r.pelvis.position.y=.53;r.abdomen.rotation.x=.20;r.chest.rotation.x=.03;r.head.rotation.x=.12;for(const l of r.legs){l.hip.rotation.x=.88;l.hip.rotation.z=l.side*.13;l.knee.rotation.x=-1.60;l.ankle.rotation.x=.15;}for(const arm of r.arms){arm.shoulder.rotation.set(.45,0,arm.side*.48);arm.elbow.rotation.set(-.55,0,0);}}else r.root.rotation.x=0;
    r.root.updateMatrixWorld(true);
    const variant=this.ranged[b.arsenal.selected-3];

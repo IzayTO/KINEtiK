@@ -128,7 +128,7 @@ export class NightEnvironment{
    const flash=m?.weather?.flash||0;this.emitMaterial.color.setHex(0x20252a);
    for(const {light} of this.savedLights){
     light.color.setHex(0xb6c9ed);if(light.groundColor)light.groundColor.setHex(0x414958);
-    light.intensity=(light.isHemisphereLight ? .255 : .136)+flash*(light.isHemisphereLight?1.45:2.55);
+    light.intensity=(light.isHemisphereLight ? .255 : .136)+flash*(light.isHemisphereLight?3.2:5.7);
    }
    if(!m?.nuclear.active)v.scene.fog.color.setRGB(.013+flash*.16,.019+flash*.19,.032+flash*.24);
    return;

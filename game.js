@@ -1,3 +1,4 @@
+import {MovementFeedback} from './movement-feedback.js';
 import {updateWeather} from './weather-audio.js';
 import {nextOpticMark} from './sniper-optic.js';
 import {SquadPresentation} from './squad-presentation.js';
@@ -45,6 +46,7 @@ const saveSettings=()=>{try{localStorage.setItem(settingsKey,JSON.stringify(para
 let playing=false,started=false,view,input,player,level,clock,frame=0,lastTime=0;
 let fps=60,frameCount=0,frameSum=0,hudTime=0,hitTimer=0,hits=0,shots=0,playTime=0,footDistance=0,autoTime=0;
 const audio=new AudioFX(params),preferences=loadPreferences(),arsenal=new Arsenal();
+const motion=new MovementFeedback();
 const interfaceAudio=new InterfaceAudio(audio);
 // Explicit diagnostic mode does not pretend to render a game. Normal startup always requires WebGL.
 const diagnostic=new URLSearchParams(location.search).has('qa');
@@ -147,11 +149,12 @@ function tick(now){
          $('dummy-design').value=String(match.dummyDesign);
         }
         else if(action==='flashlight'&&match.weather?.storm&&match.player.alive)match.player.lampOn=!match.player.lampOn;
+        else if(action==='thermal'&&arsenal.selected===1&&!match.player.held){view.thermal.enabled=!view.thermal.enabled;document.querySelector('.thermal-button').setAttribute('aria-pressed',String(view.thermal.enabled));}
         else if(action==='inspect'){view.weaponFX.inspect();}
         else if(action==='atomic'){if(!match.nuclear.activate())toast('Requiere 41 bajas y usar RC, apoyo aéreo y R-12');sample.fire=sample.fireStart=false;}
         else if(action==='airstrike'){if(!supportUI.open())toast(match.support.flight?'Apoyo aéreo ya en curso':'Consigue 20 bajas para desbloquear apoyo aéreo');sample.fire=sample.fireStart=sample.aim=false;sample.x=sample.z=0;sample.fireRelease=null;if(supportUI.opened)break;}
         else if(action==='rc'){if(match.remote.deploy(input.yaw,input.pitch)){gameUI.prepareRemote();input.clear();input.remoteMode=true;input.pitch=match.remote.pitch;sample.pitch=input.pitch;sample.fire=sample.fireStart=false;sample.jump=false;}else toast(match.player.rcCharges?'Busca espacio en el suelo para desplegar el RC':'Consigue 10 bajas para desbloquear un RC');}
-        else if(action==='scope-zoom'){if(arsenal.selected===4&&sample.aim&&!match.player.held&&!arsenal.reload)view.scopeMark=nextOpticMark(view.scopeMark??1.5);}
+        else if(action==='scope-zoom'){if(arsenal.selected===4&&sample.aim&&!match.player.held&&!arsenal.reload)view.scopeMark=nextOpticMark(view.scopeMark??1.2);}
         else if(action.startsWith('slot')){if(match.player.throwAction)continue;match.player.held=null;input.throwableMode=false;match.supplies.cancel(match.player);if(arsenal.select(+action.slice(4)))audio.sound('switch');}
         else if(action.startsWith('equip-')){if(match.ordnance.select(match.player,action.slice(6))){input.aimToggle=false;input.aim=false;input.throwableMode=match.player.held!=='rocket';input.throwArmed=false;input.releaseQueued=null;audio.sound('switch');}}
         else if(action==='antidote'){if(!match.ordnance.antidote(match.player))toast('Sin intoxicación o sin antídotos');}
@@ -189,12 +192,18 @@ function tick(now){
       if(player.grounded&&!player.sliding&&player.speed>1.5){footDistance+=player.speed*h;if(footDistance>2.6){footDistance=0;audio.sound(player.speed>9?'sprint':'step');if(player.speed>9)match.hear(match.player,13,'sprint');}}}
     });
     metrics.physicsMS=performance.now()-physicsStart;metrics.physicsSteps=steps;
-    audio.setListener(match.remote.engaged?match.remote.body:player,input.yaw);updateWeather(audio,match.weather);audio.motor(match.remote.ready,match.remote.body.speed,match.remote.command.sprint);audio.aircraft(match.support.flight);const sampled=match.staging?{yaw:input.yaw,pitch:input.pitch,x:0,z:0,aim:false,fire:false}:input.sample(false);match.nuclear.filterInput(sampled);view.update(dt,player,sampled,alpha,arsenal);
+    audio.setListener(match.remote.engaged?match.remote.body:player,input.yaw);updateWeather(audio,match.weather);audio.motor(match.remote.ready,match.remote.body.speed,match.remote.command.sprint);audio.aircraft(match.support.flight);const sampled=match.staging?{yaw:input.yaw,pitch:input.pitch,x:0,z:0,aim:false,fire:false}:input.sample(false);match.nuclear.filterInput(sampled);
+    motion.step(dt,player,params,match.player.alive&&!match.staging&&!match.remote.engaged&&!match.nuclear.restricted&&!match.ended);
+    view.breathBob=motion.bob;audio.breathe(motion.breath,motion.phase);
+    const fringe=$('speed-fringe'),opacity=(motion.lines*.40).toFixed(2);
+    if(fringe.dataset.level!==opacity){fringe.dataset.level=opacity;fringe.style.opacity=opacity;}
+    fringe.classList.toggle('rushing',motion.lines>0);
+    view.update(dt,player,sampled,alpha,arsenal);
     $('prop-haze').style.opacity=match.player.alive&&match.reactive.blocksSight(view.camera.position)?'.985':'0';
     const scoped=view.scoped&&!supportUI.opened&&!editor.editing;
     $('optic-mask').hidden=$('optic-step').hidden=!scoped;
     $('hud').classList.toggle('scoped',scoped);
-    if(scoped)$('optic-step').textContent=(view.scopeMark??1.5)+'×';
+    if(scoped)$('optic-step').textContent=(view.scopeMark??1.2)+'×';
     input.opticSensitivity=scoped?1/view.camera.zoom:1;
     for(const event of events){
       if(event.type==='ping'){if(view.placePing()){const enemy=match.lineTarget(match.player,view.camera.position,view.dir,150).actor,p=enemy&&match.enemy(match.player,enemy)?{x:enemy.body.x,y:enemy.body.y+enemy.body.height+.15,z:enemy.body.z}:view.pingPosition;match.support.playerPing(p,performance.now()/1000);view.pingMesh.visible=false;}else toast('No hay una superficie válida en esa dirección');continue;}
@@ -237,6 +246,7 @@ function tick(now){
     document.querySelector('.mode-button').classList.toggle('selected',arsenal.triggerMode==='semi');
     document.querySelector('.mode-button small').textContent=triggerLabel||(arsenal.selected===2?(arsenal.shotgunMode==='pump'?'BOMBA':'TÁCTICO'):arsenal.selected===4?'CERROJO':'FILO');
     updateMatchHUD();fieldHUD.refresh();
+    document.body.classList.toggle('rifle-equipped',arsenal.selected===1&&!match.player.held&&match.player.alive);
     if(match.weather?.storm)document.querySelector('.lamp-button').setAttribute('aria-pressed',String(match.player.lampOn));
     metrics.hudMS=performance.now()-hudStart;
     $('render-stats').textContent=`120 Hz · ${view.stats.calls} llamadas · ${Math.round(view.stats.triangles/1000)}k triángulos · ${Math.round(view.scale*100)}% píxel CSS · CPU física ${metrics.physicsMS.toFixed(2)} ms · envío render ${metrics.renderMS.toFixed(2)} ms · HUD ${metrics.hudMS.toFixed(2)} ms${diagnostic?' · QA SIN 3D':''}`;
@@ -271,8 +281,8 @@ function processMatchEvents(){
   const local=e.actor===0,pos=['ping','ping-danger'].includes(e.type)?null:local&&!['explosion','rocket-explosion','airstrike-impact','glass','gas','fire-loop'].includes(e.type)?null:e.position;
   if(e.type==='rocket-shot'&&local){view.recoil=Math.min(2,view.recoil+1.4*params.recoil);shots++;}
   if(e.type==='trace'){view.showTrace(e);if(Math.hypot(e.to.x-player.x,e.to.y-player.y,e.to.z-player.z)<12)audio.sound('hit',e.to);continue;}
-  if(e.type==='shot'){audio.sound(e.weapon,pos);continue;}
-  if(e.type==='spawn'&&local){input.clear();input.yaw=match.player.yaw;input.pitch=0;input.active=playing;view.eye=1.67;view.landing=0;}
+  if(e.type==='shot'){audio.sound(e.weapon,pos,false,e.remaining<5?(5-e.remaining)/5:0);continue;}
+  if(e.type==='spawn'&&local){motion.reset();input.clear();input.yaw=match.player.yaw;input.pitch=0;input.active=playing;view.eye=1.67;view.landing=0;}
   if(e.type==='elimination'&&local){input.clear();if(match.remote.engaged){input.yaw=match.remote.savedYaw;input.pitch=match.remote.savedPitch;}input.active=false;player.jumpEvent=player.landEvent=false;}
   if(e.type==='finished'){showSquad();continue;}
 
@@ -287,7 +297,7 @@ function updateMatchHUD(){
 }
 function openMatchMenu(){supportUI?.close(false);playing=false;input.active=false;input.clear();clock.reset();if(document.pointerLockElement)document.exitPointerLock();$('welcome').hidden=true;$('hud').hidden=true;$('touch-controls').hidden=true;$('pause').hidden=false;$('match-result').hidden=true;$('resume').hidden=!started;tab('match');}
 function openOptions(){supportUI?.close(false);playing=false;input.active=false;input.clear();clock.reset();audio.suspend();if(document.pointerLockElement)document.exitPointerLock();$('welcome').hidden=true;$('hud').hidden=true;$('touch-controls').hidden=true;$('pause').hidden=false;$('resume').hidden=!started;tab('settings');}
-function home(){$('prop-haze').style.opacity='0';supportUI?.reset();match.nuclear.reset();operationUI.reset();playing=false;started=false;match.running=false;match.remote.reset();gameUI.reset();gameUI.releaseCapture();input.active=false;input.clear();clock.reset();audio.suspend();if(document.pointerLockElement)document.exitPointerLock();$('pause').hidden=true;$('welcome').hidden=false;$('hud').hidden=true;$('touch-controls').hidden=true;$('match-result').hidden=true;}
+function home(){motion.reset();$('prop-haze').style.opacity='0';supportUI?.reset();match.nuclear.reset();operationUI.reset();playing=false;started=false;match.running=false;match.remote.reset();gameUI.reset();gameUI.releaseCapture();input.active=false;input.clear();clock.reset();audio.suspend();if(document.pointerLockElement)document.exitPointerLock();$('pause').hidden=true;$('welcome').hidden=false;$('hud').hidden=true;$('touch-controls').hidden=true;$('match-result').hidden=true;}
 function showSquad(){
  $('prop-haze').style.opacity='0';
  playing=false;input.active=false;input.clear();clock.reset();audio.suspend();

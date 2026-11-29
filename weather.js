@@ -28,7 +28,7 @@ export class MatchWeather{
   for(let z=0;z<this.nz;z++)for(let x=0;x<this.nx;x++)
    this.heights[z*this.nx+x]=this.top(x*this.cell-this.width/2,z*this.cell-this.depth/2);
   this.sites=m.nav.nodes.filter(n=>n.y<1&&!n.low&&n.edges.length>=2&&this.clearGround(n));
-  this.puddles=[];const count=Math.min(this.sites.length,this.storm?32:23);
+  this.puddles=[];const count=Math.min(this.sites.length,this.storm?32:58);
   for(let i=0;i<count;i++){
    const p={};this.place(p);p.born=-10*i/count;this.puddles.push(p);
   }
@@ -39,10 +39,11 @@ export class MatchWeather{
   if(ix<0||iz<0||ix>=this.nx||iz>=this.nz)return -80;
   return this.heights[iz*this.nx+ix];
  }
- clearGround(n){
+ clearGround(n,radius=1.8){
+  if(Math.abs(n.x)+radius>this.width/2||Math.abs(n.z)+radius>this.depth/2)return false;
   // Verify the footprint, including the diagonals around the largest puddle.
-  for(let dz=-1.8;dz<=1.81;dz+=.9)for(let dx=-1.8;dx<=1.81;dx+=.9)
-   if(Math.abs(this.top(n.x+dx,n.z+dz)-n.y)>.055)return false;
+  for(let iz=-2;iz<=2;iz++)for(let ix=-2;ix<=2;ix++)
+   if(Math.abs(this.top(n.x+ix*radius/2,n.z+iz*radius/2)-n.y)>.055)return false;
   return true;
  }
  place(p){
@@ -52,7 +53,15 @@ export class MatchWeather{
    n=sites[Math.floor(r()*sites.length)];
    if(!this.puddles.some(other=>other!==p&&Math.hypot(other.x-n.x,other.z-n.z)<4))break;
   }
-  Object.assign(p,{x:n.x,y:n.y+.032,z:n.z,rx:.55+r()*1.1,rz:.3+r()*.7,angle:r()*TAU,born:this.clock});
+  // Nearby lobes share the same outdoor footprint check as isolated pools.
+  if(!this.storm&&this.puddles.length&&r()<.34){
+   const near=this.puddles[Math.floor(r()*this.puddles.length)],angle=r()*TAU;
+   const next={x:near.x+Math.cos(angle)*near.rx*.85,z:near.z+Math.sin(angle)*near.rz*.85,y:near.y-.032};
+   if(this.clearGround(next))n=next;
+  }
+  let rx=.55+r()*1.1,rz=.3+r()*.7;
+  if(!this.storm){const size=1.35+r()**2*3.2;if(this.clearGround(n,size)){rx=size;rz=size*(.44+r()*.51);}}
+  Object.assign(p,{x:n.x,y:n.y+.032,z:n.z,rx,rz,angle:r()*TAU,born:this.clock});
  }
  exposed(a){const p=a.body;return this.top(p.x,p.z)<=p.y+p.height+.05;}
  discharge(){
@@ -65,13 +74,13 @@ export class MatchWeather{
   }
   if(!site){kind='sheet';site=m.player.body;}
   const x=site.x,z=site.z,y=this.top(x,z);
-  const e=this.event={kind,x,y,z,at:this.clock,strength:.54+r()*.68,seed:Math.floor(r()*0xffffffff),
-   second:.09+r()*.18,echo:r()<.58?.18+r()*.55:0,angle:r()*TAU};
+  const e=this.event={kind,x,y,z,at:this.clock,strength:.73+r()*1.08,seed:Math.floor(r()*0xffffffff),
+   second:.09+r()*.18,echo:r()<.76?.25+r()*.63:0,tail:r()<.39?.36+r()*.19:0,angle:r()*TAU};
   if(kind==='strike'&&!m.staging&&!m.nuclear.restricted){
    for(const a of m.actors)if(a.alive&&Math.hypot(a.body.x-x,a.body.z-z)<1.15&&this.exposed(a))
     m.damage(a,a.health+a.shield,a,'lightning',{self:true,position:e});
   }
-  this.next=this.clock+2.2+r()*4.8+(r()<.20?3+r()*4:0);
+  this.next=this.clock+1.05+r()*2.95+(r()<.23?3+r()*4:0);
  }
  step(dt){
   this.clock+=dt;
@@ -79,7 +88,7 @@ export class MatchWeather{
   if(!this.storm)return;
   if(this.clock>=this.next)this.discharge();
   const e=this.event,age=e?this.clock-e.at:0;
-  this.flash=!e||e.kind==='rumble'?0:e.strength*(Math.exp(-age*16)+(age>=e.second?e.echo*Math.exp(-(age-e.second)*20):0));
+  this.flash=!e||e.kind==='rumble'?0:e.strength*(Math.exp(-age*16)+(age>=e.second?e.echo*Math.exp(-(age-e.second)*20):0)+(e.tail&&age>=e.tail?.23*Math.exp(-(age-e.tail)*24):0));
   for(const b of this.m.bots)if(b.alive&&this.clock>=b.lampCheck){
    b.lampCheck=this.clock+3+this.rng()*8;
    b.lampOn=this.rng()<(b.target?.alive ? .40 : this.flash>.2 ? .30 : .68);

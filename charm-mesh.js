@@ -1,3 +1,4 @@
+import {ledAlpha,ledRGB} from './led-opacity.js';
 import * as T from './three.module.min.js';
 import {PROJECTILE_LIMIT} from './ordnance.js';
 import {BOTS} from './visor-designs.js';
@@ -53,8 +54,8 @@ export class CharmAtlas{
   for(let y=0;y<ROWS;y++){
    let pos=((top+y)*this.width+col)*4;
    for(let x=0;x<COLS;x++){
-    const code=pixels[y*COLS+x],rgb=code?code-1:0x12191e;
-    this.bytes[pos++]=rgb>>16;this.bytes[pos++]=(rgb>>8)&255;this.bytes[pos++]=rgb&255;this.bytes[pos++]=code===CUTOUT?0:255;
+    const code=pixels[y*COLS+x],rgb=ledRGB(code,0x12191e);
+    this.bytes[pos++]=rgb>>16;this.bytes[pos++]=(rgb>>8)&255;this.bytes[pos++]=rgb&255;this.bytes[pos++]=ledAlpha(code);
    }
   }
   this.texture.needsUpdate=true;
@@ -116,7 +117,7 @@ const fragmentShader=`
    vec2 coord=vec2(gl_FrontFacing?grid.x:1.-grid.x,1.-grid.y);
    vec2 cell=clamp(floor(coord*vec2(${COLS}.,${ROWS}.)),vec2(0.),vec2(${COLS-1}.,${ROWS-1}.));
    gl_FragColor=texture2D(atlas,(vTile+cell+.5)/atlasSize);
-   if(gl_FragColor.a<.5)discard;
+   if(gl_FragColor.a<.001)discard;
   }else{
    // On the rear, keep the hidden tab from overprinting the back of the screen.
    if(vPart<.01 && grid.y<.68)discard;
@@ -130,7 +131,7 @@ export class CharmBatch{
   this.tiles=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
   this.socketDeltas=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
   geometry.setAttribute('tile',this.tiles);geometry.setAttribute('socketDelta',this.socketDeltas);
-  const material=new T.ShaderMaterial({uniforms:{atlas:{value:atlas.texture},atlasSize:{value:new T.Vector2(atlas.width,atlas.height)}},vertexShader,fragmentShader,side:T.DoubleSide,toneMapped:false});
+  const material=new T.ShaderMaterial({uniforms:{atlas:{value:atlas.texture},atlasSize:{value:new T.Vector2(atlas.width,atlas.height)}},vertexShader,fragmentShader,transparent:true,forceSinglePass:true,side:T.DoubleSide,toneMapped:false});
   this.mesh=new T.InstancedMesh(geometry,material,capacity);this.mesh.count=0;this.mesh.frustumCulled=false;
   this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);parent.add(this.mesh);
   this.local=new T.Object3D();this.matrix=new T.Matrix4();this.delta=new T.Vector3();this.inverse=new T.Quaternion();this.used=0;

@@ -34,6 +34,15 @@ export function inspectPose(t){
 export class WeaponFeedback{
  constructor(view){
   this.view=view;this.rifleMetal=view.models[1].barrel.material;const burst=makeFlareFactory();
+  // A single tapered ribbon with eleven spans, updated only while the barrel is hot.
+  const count=12,smokeGeo=new T.BufferGeometry(),positions=new Float32Array(count*6),colors=[],indices=[];
+  for(let i=0;i<count;i++){const fade=Math.sin(Math.PI*(i+.2)/count)**.7;
+   for(let j=0;j<2;j++)colors.push(.64,.68,.72,fade);
+   const k=i*2;if(i<count-1)indices.push(k,k+1,k+2,k+1,k+3,k+2);}
+  smokeGeo.setIndex(indices);smokeGeo.setAttribute('position',new T.BufferAttribute(positions,3).setUsage(T.DynamicDrawUsage));
+  smokeGeo.setAttribute('color',new T.Float32BufferAttribute(colors,4));
+  this.smoke=new T.Mesh(smokeGeo,new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true}));
+  this.smoke.frustumCulled=false;this.smoke.visible=false;view.gunScene.add(this.smoke);
   this.hand=burst(view.gunScene);this.hand.traverse(part=>part.layers.enable(3));
   this.others=Array.from({length:6},()=>burst(view.scene));
   this.light=new T.PointLight(0xffb660,0,3.35,1.25);view.scene.add(this.light);
@@ -46,7 +55,7 @@ export class WeaponFeedback{
   this.reset();
  }
  reset(){
-  this.hotActors=new Map();this.hotBarrels.count=0;
+  this.smoke.visible=false;this.hotActors=new Map();this.hotBarrels.count=0;
   this.rifleMetal.emissiveIntensity=0;this.rifleMetal.color.setRGB(1,1,1);
   this.heat={rifle:0,shotgun:0,pistol:0,sniper:0,rocket:0};this.inspectKind=null;this.shotKind=null;
   this.hand.visible=this.patch.visible=this.sleeve.visible=false;this.handLight.intensity=this.light.intensity=0;
@@ -207,6 +216,15 @@ export class WeaponFeedback{
   this.light.intensity=5.8*clamp((this.lightEnd-v.time)/.09,0,1)**2;
   for(const mesh of this.others)if(mesh.visible)animateFlare(mesh,v.time);
   this.patch.visible=v.time<this.patchEnd;if(this.patch.visible)this.patch.material.opacity=this.patchStrength*clamp((this.patchEnd-v.time)/.08,0,1);
+  this.smoke.visible=!!visible&&heat>.43&&!v.scoped;
+  if(this.smoke.visible){
+   local.set(0,s[1],s[0]);root.localToWorld(local);const pos=this.smoke.geometry.attributes.position;
+   const t=v.time,h=.10+.14*heat;
+   for(let i=0;i<12;i++){const u=i/11,drift=u*(.016*Math.sin(t*4.5-u*8)+.022*u),w=.0008+.008*u;
+    const x=local.x+drift,y=local.y+h*u,z=local.z+.018*u*Math.sin(t*2.7-u*5);
+    pos.setXYZ(2*i,x-w,y,z);pos.setXYZ(2*i+1,x+w,y,z);}
+   pos.needsUpdate=true;this.smoke.material.opacity=Math.min(.43,(heat-.43)*.8)*(1-k*.8);
+  }
   const rifleHeat=this.heat.rifle;
   this.rifleMetal.emissiveIntensity=1.20*rifleHeat;
   this.rifleMetal.color.setRGB(1,1-.82*rifleHeat,1-.88*rifleHeat);

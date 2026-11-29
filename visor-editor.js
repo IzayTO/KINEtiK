@@ -47,7 +47,7 @@ function editorMarkup() {
     '<div class="ve-navigation"><div class="ve-zoom"><button type="button" data-act="minus" aria-label="Alejar cuadrícula">−</button><output id="ve-scale">100%</output><button type="button" data-act="plus" aria-label="Acercar cuadrícula">+</button></div>',
     button('pan','Desplazar','pan'),button('mirror','Simetría','mirror'),'</div>',
     '<div class="ve-colors"><strong>Color</strong>'+palette.map(([name,hex])=>'<button type="button" data-ink="'+hex+'" style="--ink:'+hex+'" aria-label="'+name+'" title="'+name+'"></button>').join('')+'<label class="ve-custom" title="Color personalizado">＋<input id="ve-color" type="color" aria-label="Color personalizado" value="#78f9d7"></label></div>',
-    '<div class="ve-tools">'+[['pencil','Lápiz','pencil'],['erase','Borrador','erase'],['fill','Rellenar','fill'],['off','Apagar','off'],['undo','Deshacer','undo'],['redo','Rehacer','redo'],['original','Original','original']].map(item=>button(...item)).join('')+'</div></section>',
+    '<div class="ve-tools">'+[['pencil','Lápiz','pencil'],['erase','Borrador','erase'],['cut','Recortar LED','erase'],['opacity','Opacar LED','erase'],['fill','Rellenar','fill'],['off','Apagar','off'],['undo','Deshacer','undo'],['redo','Rehacer','redo'],['original','Original','original']].map(item=>button(...item)).join('')+'</div></section>',
     '<section class="ve-card ve-preview"><header><h2>Vista previa 3D</h2></header><div class="ve-stage"><canvas id="ve-model" aria-label="Casco del personaje. Arrastra para girarlo."></canvas><span class="ve-preview-error" hidden>Vista 3D no disponible en este dispositivo.</span></div><div class="ve-stage-caption"><span id="ve-head-name"></span><span>Arrastra para girar</span></div></section></div>',
     '<footer class="ve-footer"><label>Plantilla <select id="ve-template"><option value="eyes">Ojos</option><option value="bars">Barras</option><option value="original">Visor original</option></select></label>'+button('template','Aplicar')+'<div class="ve-files">'+button('export','Exportar JSON')+button('import','Importar JSON')+button('paste-art','Pegar 8x22-ART')+'</div><input id="ve-file" type="file" accept=".json,application/json,text/json" hidden></footer>',
     '<p id="ve-status" role="status" aria-live="polite"></p>',
@@ -137,7 +137,7 @@ export class VisorEditor {
       case 'close': this.close(); return;
       case 'prev': this.select((this.slot+BOTS)%(BOTS+1)); return;
       case 'next': this.select((this.slot+1)%(BOTS+1)); return;
-      case 'pencil': case 'erase': case 'pan': this.tool=name; break;
+      case 'pencil': case 'erase': case 'opacity': case 'cut': case 'pan': this.tool=name; break;
       case 'mirror': this.mirror=!this.mirror; break;
       case 'plus': case 'minus': this.board.zoomBy(name==='plus'?1.4:1/1.4); return;
       case 'fill': this.replace(new Uint32Array(CELLS).fill(this.color)); return;
@@ -215,7 +215,7 @@ export class VisorEditor {
       const v=this.board.view; this.el('scale').textContent=Math.round(v.zoom*100)+'%';
       this.act('minus').disabled=v.zoom<=1.001; this.act('plus').disabled=v.zoom>=5.999;
       this.act('undo').disabled=!this.histories[this.slot].past.length; this.act('redo').disabled=!this.histories[this.slot].future.length;
-      for (const name of ['pencil','erase','pan','mirror'])
+      for (const name of ['pencil','erase','cut','opacity','pan','mirror'])
         this.act(name).setAttribute('aria-pressed',String(name==='mirror'?this.mirror:name===this.tool));
       const color=colorCode(this.color);
       for (const ink of this.dialog.querySelectorAll('[data-ink]')) ink.setAttribute('aria-pressed',String(ink.dataset.ink===color));

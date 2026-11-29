@@ -67,13 +67,13 @@ export class WeatherView{
     void main(){vec3 n=normalize(dir);float field=texture2D(cloud,vec2(st.x+drift,st.y)).r;
      float roll=smoothstep(.24,.74,field);float zen=smoothstep(-.05,.72,n.y);
      vec3 tint=mix(vec3(.075,.104,.143),vec3(.24,.295,.35),roll);
-     tint*=mix(1.06,.79,zen)*mix(1.,.67,storm);
-     float local=pow(max(dot(n,spot),0.),9.);tint+=vec3(.61,.72,.9)*pulse*(.14+local)*(.32+roll*.68);
+     tint*=mix(1.06,.79,zen)*mix(1.,.43+.09*roll,storm);
+     float local=pow(max(dot(n,spot),0.),9.);tint+=vec3(.61,.72,.9)*pulse*(.26+local)*(.32+roll*.68);
      gl_FragColor=vec4(tint,1.);}`}));
   this.sky.renderOrder=-6;this.sky.frustumCulled=false;
-  this.rain=lines(480,0xa6bed9,.43);
-  this.rainSeeds=Float32Array.from({length:480*4},randomStream(3217));
-  this.water=new T.InstancedMesh(basin(),new T.MeshBasicMaterial({color:0x678595,transparent:true,opacity:.44,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),32);
+  this.rain=lines(1152,0xa6bed9,.43);
+  this.rainSeeds=Float32Array.from({length:1152*4},randomStream(3217));
+  this.water=new T.InstancedMesh(basin(),new T.MeshBasicMaterial({color:0x678595,transparent:true,opacity:.44,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),58);
   this.water.frustumCulled=false;this.water.instanceMatrix.setUsage(T.DynamicDrawUsage);
   this.bolt=lines(36,0xf3f5ff,1);this.bolt.material.blending=T.AdditiveBlending;
   this.group.add(this.sky,this.rain,this.water,this.bolt);
@@ -88,22 +88,22 @@ export class WeatherView{
   this.emitters.frustumCulled=false;this.beams=mistCones();this.group.add(this.emitters,this.beams);this.selectedAt=-1;this.near=[];
  }
  attach(w){
-  this.w=w;this.group.visible=!!w;this.lastEvent=null;this.bolt.visible=false;this.selectedAt=-1;this.near=[];
+  this.uniforms.pulse.value=0;this.w=w;this.group.visible=!!w;this.lastEvent=null;this.bolt.visible=false;this.selectedAt=-1;this.near=[];
   this.glows.forEach(s=>s.visible=false);this.lights.forEach(l=>{l.visible=!!w?.storm;l.intensity=0;});this.beams.count=this.emitters.count=0;
   if(!w)return;
-  this.uniforms.storm.value=Number(w.storm);this.rain.material.opacity=w.storm?.54:.42;
+  this.uniforms.storm.value=Number(w.storm);this.rain.material.opacity=w.storm?.73:.42;
  }
  drawRain(c,w){
-  const quality=w.m.config.quality==='low'?.65:1,count=Math.round((w.storm?480:286)*quality);
+  const quality=w.m.config.quality==='low'?.65:1,count=Math.round((w.storm?1152:286)*quality);
   const attr=this.rain.geometry.attributes.position,out=attr.array,s=this.rainSeeds,t=w.clock;
-  const span=33,h=17;let used=0;
+  const span=33,h=17,wind=w.storm?.67+.19*Math.sin(t*.61):.12,drift=w.storm?.67*t-.19/.61*Math.cos(t*.61):.12*t,cross=w.storm?-.36:0;let used=0;
   for(let i=0;i<count;i++){
-   const k=4*i,speed=(w.storm?19:15)*(1+.32*s[k+3]),wind=w.storm?.20:.12;
-   const x=c.x-span/2+mod(s[k]*span+t*speed*wind-c.x+span/2,span);
-   const z=c.z-span/2+mod(s[k+1]*span-c.z+span/2,span);
-   const y=c.y-2+mod(s[k+2]*h-t*speed-c.y+2,h),len=(.23+.28*s[k+3])*(w.storm?1.28:1);
+   const k=4*i,speed=(w.storm?23:15)*(1+.32*s[k+3]);
+   const x=c.x-span/2+mod(s[k]*span+speed*drift-c.x+span/2,span);
+   const z=c.z-span/2+mod(s[k+1]*span+t*speed*cross-c.z+span/2,span);
+   const y=c.y-2+mod(s[k+2]*h-t*speed-c.y+2,h),len=(.23+.28*s[k+3])*(w.storm?2.12:1);
    if(y<w.roof(x,z)+.08)continue;
-   const j=used++*6;out[j]=x;out[j+1]=y;out[j+2]=z;out[j+3]=x-wind*len;out[j+4]=y+len;out[j+5]=z;
+   const j=used++*6;out[j]=x;out[j+1]=y;out[j+2]=z;out[j+3]=x-wind*len;out[j+4]=y+len;out[j+5]=z-cross*len;
   }
   attr.needsUpdate=true;this.rain.geometry.setDrawRange(0,used*2);
  }
@@ -188,7 +188,7 @@ export class WeatherView{
  }
  update(){
   const w=this.w;if(!w||!this.group.visible)return;
-  const c=this.view.camera.position;this.sky.position.copy(c);this.uniforms.drift.value=(w.clock*.0014)%1;
+  const c=this.view.camera.position;this.sky.position.copy(c);this.uniforms.drift.value=(w.clock*(w.storm?.0035:.0014))%1;
   this.drawRain(c,w);this.drawPuddles(w);
   if(w.storm){this.lightning(w,c);this.lamps(w,c);this.effects(w);}
  }

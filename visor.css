@@ -84,3 +84,5 @@
   .ve-panels {grid-template-columns:1fr}.ve-stage {min-height:230px}.ve-files {margin-left:0}
   .ve-colors {gap:6px}.ve-footer {row-gap:9px}.ve-tools {gap:3px}:is(#visor-editor,#charm-editor) .ve-tools button {font-size:9px}
 }
+
+.led-opacity:not([hidden]){display:flex;align-items:center;gap:.6rem;padding:.35rem .65rem;color:#d6ebe9}.led-opacity input{flex:1;min-width:4rem;accent-color:#78f9d7}.led-opacity output{min-width:3em;text-align:right}

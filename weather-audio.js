@@ -23,12 +23,12 @@ export function updateWeather(audio,w){
   const p=w.m.player.body,covered=w.roof(p.x,p.z)>p.y+p.height+.15;
   bus.output.gain.setTargetAtTime(audio.preferences.volumeWeather??.42,t,.08);
   bus.filter.frequency.setTargetAtTime((covered?1400:3400)+gust*1300,t,.3);
-  bus.gain.gain.setTargetAtTime((w.storm?.145:.095)*(.75+.4*gust)*(covered?.55:1),t,.3);
+  bus.gain.gain.setTargetAtTime((w.storm?.18:.095)*(w.storm?.66+.72*gust:.75+.4*gust)*(covered?.55:1),t,.3);
  }
  const e=w.event;
  if(!e||bus.last===e)return;
  const p=audio.listener,dist=Math.hypot(e.x-p.x,e.z-p.z);
- const delay=e.kind==='strike'?.07+dist/310:.55+(1-e.strength)*1.8;
+ const delay=e.kind==='strike'?.07+dist/310:Math.max(.12,.55+(1-e.strength)*1.8);
  if(w.clock<e.at+delay)return;
  bus.last=e;
  if(w.clock-e.at>delay+.6)return;

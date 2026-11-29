@@ -1,9 +1,10 @@
+import {validLED,ledRGB} from './led-opacity.js';
 // Zero is off. An active pixel is its 24-bit RGB value plus one, so black is editable too.
 export const COLS = 22, ROWS = 8, CELLS = COLS * ROWS, BOTS = 20;
 export const ORIGINAL_GREEN = 0x78f9d7 + 1;
 const KEY = 'kinetik-led-visors-v1';
 export const slotName = id => id === 0 ? 'Mi visor' : 'BOT ' + String(id).padStart(2, '0');
-export const colorCode = value => '#' + (value - 1).toString(16).padStart(6, '0');
+export const colorCode = value => '#' + ledRGB(value).toString(16).padStart(6, '0');
 export const sameDesign = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 export function template(name = 'original', ink = ORIGINAL_GREEN) {
@@ -25,7 +26,7 @@ function checkSlot(id) {
   if (!Number.isInteger(id) || id < 0 || id > BOTS) throw new Error('Personaje desconocido.');
 }
 function checkDesign(pixels) {
-  if (pixels.length !== CELLS || !pixels.every(v => Number.isInteger(v) && v >= 0 && v <= 0x1000000))
+  if (pixels.length !== CELLS || !pixels.every(validLED))
     throw new Error('Diseño de visor inválido.');
 }
 
@@ -35,7 +36,7 @@ export function encodeVisors(slots) {
     if (sameDesign(pixels, original)) return;
     designs[slot] = Array.from(pixels, value => {
       if (!value) return 0;
-      if (!lookup.has(value)) { palette.push(colorCode(value)); lookup.set(value, palette.length); }
+      if (!lookup.has(value)) { palette.push(value>0x1000000?value:colorCode(value)); lookup.set(value, palette.length); }
       return lookup.get(value);
     });
   });
@@ -51,6 +52,7 @@ export function decodeVisors(text) {
       !data.designs || typeof data.designs !== 'object' || Array.isArray(data.designs)) invalid();
   const colors = [0];
   for (const hex of data.palette) {
+    if(validLED(hex)&&hex>0x1000000){colors.push(hex);continue;}
     if (typeof hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(hex)) invalid();
     colors.push(parseInt(hex.slice(1), 16) + 1);
   }

@@ -1,3 +1,4 @@
+import {ledAlpha,ledRGB} from './led-opacity.js';
 import * as T from './three.module.min.js';
 import {COLS, ROWS, BOTS} from './visor-designs.js';
 
@@ -25,11 +26,11 @@ export class VisorAtlas {
   write(slot, pixels) {
     let at = slot * COLS * ROWS * 4;
     for (const value of pixels) {
-      const rgb = value ? value - 1 : 0x17232c;
+      const rgb = ledRGB(value);
       this.data[at++] = rgb >> 16;
       this.data[at++] = (rgb >> 8) & 255;
       this.data[at++] = rgb & 255;
-      this.data[at++] = value ? 255 : 0;
+      this.data[at++] = ledAlpha(value);
     }
     this.texture.needsUpdate = true;
   }
@@ -38,7 +39,7 @@ export class VisorAtlas {
 
 // All box instances still share a draw call. Only the outward visor face samples the atlas.
 export function visorMaterial(atlas, instanced) {
-  const material = new T.MeshLambertMaterial({color: 0xffffff, flatShading: true});
+  const material = new T.MeshLambertMaterial({color: 0xffffff, flatShading: true, transparent:true});
   material.onBeforeCompile = shader => {
     shader.uniforms.ledAtlas = {value: atlas.texture};
     shader.uniforms.ledSlots = {value: atlas.count};
@@ -54,6 +55,7 @@ export function visorMaterial(atlas, instanced) {
         '  vec2 cell = clamp(ledUV,vec2(0.),vec2(.99999))*dims;',
         '  vec2 address = (floor(cell)+vec2(.5, .5+8.*ledRow))/vec2(22.,8.*ledSlots);',
         '  vec4 led = texture2D(ledAtlas,address);',
+        '  if(led.a<.001)discard; diffuseColor.a*=led.a;',
         '  vec2 margin = .5-abs(fract(cell)-.5);',
         '  vec2 footprint = max(fwidth(cell),vec2(.0001));',
         '  vec2 grid = smoothstep(vec2(.055)-footprint*.45,vec2(.055)+footprint*.45,margin);',

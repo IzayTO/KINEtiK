@@ -1,3 +1,4 @@
+import {CUTOUT,ledAlpha,setOpacity} from './led-opacity.js';
 import {COLS, ROWS, colorCode} from './visor-designs.js';
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -7,9 +8,10 @@ export function strokeLine(pixels, from, to, color, mirror, cols=COLS) {
   const dx = Math.abs(to.x-x), dy = Math.abs(to.y-y);
   const sx = x < to.x ? 1 : -1, sy = y < to.y ? 1 : -1;
   let error = dx-dy;
+  const put=i=>{pixels[i]=typeof color==='function'?color(pixels[i]):color;};
   for (;;) {
-    pixels[y*cols+x] = color;
-    if (mirror) pixels[y*cols+cols-1-x] = color;
+    put(y*cols+x);
+    if (mirror) put(y*cols+cols-1-x);
     if (x === to.x && y === to.y) break;
     const twice = 2*error;
     if (twice > -dy) { error -= dy; x += sx; }
@@ -46,8 +48,16 @@ export class BoardViewport {
 }
 
 export class VisorBoard {
-  constructor(canvas, editor, cols=COLS, rows=ROWS, cutout=null) {
+  constructor(canvas, editor, cols=COLS, rows=ROWS, cutout=CUTOUT) {
     this.cutout=cutout;
+    this.opacity=50;
+    this.slider=document.createElement('label');
+    this.slider.className='led-opacity';this.slider.hidden=true;
+    this.slider.innerHTML='Opacidad <input type="range" min="0" max="100" value="50"><output>50%</output>';
+    const range=this.slider.querySelector('input');
+    range.oninput=()=>{this.opacity=Number(range.value);this.slider.lastElementChild.value=this.opacity+'%';};
+    canvas.closest('section').querySelector('.ve-tools').after(this.slider);
+    this.offColor=cols===COLS?0x17232c:0x12191e;
     this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.editor = editor;
     this.view = new BoardViewport(cols,rows); this.touches = new Map(); this.mode = 'idle';
     canvas.onpointerdown = e => this.down(e);
@@ -94,7 +104,7 @@ export class VisorBoard {
       this.mode='fill';this.editor.flood(cell);this.editor.redraw();return;
     }
     this.moved=false;
-    this.ink=this.editor.tool==='erase'?0:this.editor.tool==='cut'?this.cutout:this.editor.color;
+    this.ink=this.editor.tool==='opacity'?v=>setOpacity(v,this.opacity,this.editor.color,this.offColor):this.editor.tool==='erase'?0:this.editor.tool==='cut'?this.cutout:this.editor.color;
     // A stationary tap toggles a matching LED. A stroke paints continuously.
     const current=this.before[cell.y*this.view.cols+cell.x];
     strokeLine(this.editor.pixels,cell,cell,current===this.ink&&this.editor.tool==='pencil'?0:this.ink,this.editor.mirror,this.view.cols);
@@ -139,6 +149,7 @@ export class VisorBoard {
   }
   draw(pixels) {
     const c=this.canvas, v=this.view, ctx=this.ctx;
+    this.slider.hidden=this.editor.tool!=='opacity';
     const w=c.clientWidth, h=c.clientHeight;
     if (!w || !h) return;
     const dpr=Math.min(2,globalThis.devicePixelRatio||1);
@@ -154,12 +165,14 @@ export class VisorBoard {
       const left=v.left+x*size+gap/2, top=v.top+y*size+gap/2;
       const edge=Math.max(.2,size-gap);
       if (left>w || top>h || left+edge<0 || top+edge<0) continue;
-      if (value===this.cutout) {
+      const alpha=ledAlpha(value);
+      if (alpha<255) {
         const half=edge/2;
         ctx.fillStyle='#344353';ctx.fillRect(left,top,edge,edge);
         ctx.fillStyle='#617082';ctx.fillRect(left,top,half,half);
         ctx.fillRect(left+half,top+half,half,half);
-        continue;
+        if (!alpha)continue;
+        ctx.globalAlpha=alpha/255;
       }
       ctx.fillStyle=value?colorCode(value):'#334252';
       ctx.fillRect(left,top,edge,edge);
@@ -167,6 +180,7 @@ export class VisorBoard {
         ctx.fillStyle=value?'rgba(255,255,255,.24)':'rgba(184,204,220,.10)';
         ctx.fillRect(left,top,edge,Math.min(1.5,edge*.055));
       }
+      ctx.globalAlpha=1;
     }
   }
 }

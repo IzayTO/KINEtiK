@@ -40,7 +40,7 @@ function markup(){return `
  <canvas id="charm-grid" aria-label="Cuadrícula editable de 40 columnas y 20 filas"></canvas>
  <div class="ve-navigation"><div class="ve-zoom"><button type="button" data-act="minus" aria-label="Alejar cuadrícula">−</button><output id="charm-scale">100%</output><button type="button" data-act="plus" aria-label="Acercar cuadrícula">+</button></div>${button('pan','Desplazar')}${button('mirror','Simetría')}</div>
  <div class="ve-colors"><strong>Color</strong>${inks.map(hex=>'<button type="button" data-ink="'+hex+'" style="--ink:'+hex+'" aria-label="Color '+hex+'"></button>').join('')}<label class="ve-custom">＋<input type="color" data-field="color" value="#78f9d7" aria-label="Elegir color"></label></div>
- <div class="ve-tools">${[['pencil','Lápiz'],['erase','Borrar'],['cut','Recortar LED'],['bucket','Rellenar zona'],['fill','Llenar todo'],['off','Apagar todo'],['undo','Deshacer'],['redo','Rehacer']].map(([k,v])=>button(k,v)).join('')}</div></section>
+ <div class="ve-tools">${[['pencil','Lápiz'],['erase','Borrar'],['cut','Recortar LED'],['opacity','Opacar LED'],['bucket','Rellenar zona'],['fill','Llenar todo'],['off','Apagar todo'],['undo','Deshacer'],['redo','Rehacer']].map(([k,v])=>button(k,v)).join('')}</div></section>
  <section class="ve-card ve-preview"><header><h2>Vista previa 3D</h2>${button('whole','Ver arma completa')}</header>
  <div class="ve-stage"><canvas id="charm-model" aria-label="Arma y llavero en 3D"></canvas><span class="ve-preview-error" hidden>Vista 3D no disponible.</span></div>
  <div class="ve-stage-caption"><span data-field="model-name"></span><span>Arrastra para girar</span></div></section></div>
@@ -139,7 +139,7 @@ export class CharmEditor{
   this.act('recipients').textContent='Aplicar a · '+(selected.length===1?actorName(selected[0]):selected.length+' personajes');
   this.act('save').disabled=!selected.length;
  }
- setColor(hex){this.color=parseInt(hex.slice(1),16)+1;if(this.tool==='erase'||this.tool==='cut'||this.tool==='pan')this.tool='pencil';this.field('color').value=hex;this.redraw(false);}
+ setColor(hex){this.color=parseInt(hex.slice(1),16)+1;if(this.tool==='erase'||this.tool==='cut'||this.tool==='opacity'||this.tool==='pan')this.tool='pencil';this.field('color').value=hex;this.redraw(false);}
  flood(cell){floodCharm(this.pixels,cell.x,cell.y,this.color,this.mirror);}
  store(){
   const ids=this.selected;
@@ -177,7 +177,7 @@ export class CharmEditor{
   this.status('Arte 20x40 '+(COLS===ART_COLS&&ROWS===ART_ROWS?'cargado (800 LED).':'adaptado a '+COLS+' × '+ROWS+' ('+CELLS+' LED).')+' '+this.el('#charm-status').textContent);
  }
  action(name){
-  if(['pencil','erase','cut','bucket','pan'].includes(name)){this.tool=name;this.redraw(false);return;}
+  if(['pencil','erase','cut','opacity','bucket','pan'].includes(name)){this.tool=name;this.redraw(false);return;}
   switch(name){
    case 'close':this.close();return;
    case 'recipients':this.el('.charm-recipients').hidden=!this.el('.charm-recipients').hidden;return;
@@ -236,7 +236,7 @@ export class CharmEditor{
    const zoom=this.board.view.zoom;this.el('#charm-scale').textContent=Math.round(zoom*100)+'%';
    this.act('minus').disabled=zoom<=1.001;this.act('plus').disabled=zoom>=5.999;
    this.act('undo').disabled=!this.history.past.length;this.act('redo').disabled=!this.history.future.length;this.act('paste').disabled=!this.clipboard;
-   for(const name of ['pencil','erase','cut','bucket','pan','mirror'])this.act(name).setAttribute('aria-pressed',String(name==='mirror'?this.mirror:name===this.tool));
+   for(const name of ['pencil','erase','cut','opacity','bucket','pan','mirror'])this.act(name).setAttribute('aria-pressed',String(name==='mirror'?this.mirror:name===this.tool));
    for(const b of this.dialog.querySelectorAll('[data-ink]'))b.setAttribute('aria-pressed',String(b.dataset.ink===colorCode(this.color)));
   });
  }
