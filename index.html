@@ -25,7 +25,7 @@
   <div id="scene-feedback" aria-hidden="true"><div id="prop-haze"></div><div id="damage-feedback"></div><div id="heal-feedback"></div><div id="burn-feedback"></div><div id="gas-feedback"></div><div id="death-black"></div><div id="death-red"></div></div>
   <div id="atomic-overlay" hidden aria-hidden="true"></div><div id="atomic-death" hidden><strong></strong><small>EXPOSICIÓN CRÍTICA · FIN DE LA OPERACIÓN</small></div>
   <div id="load-status">Construyendo NODO 09<span></span></div>
-  <div id="hud" hidden>
+  <div id="hud" hidden><div id="lab-tools"><button title="Equipar (Y). Cambia de bot con [ y ]." id="lab-grenade" data-action="equip-dummy" type="button">Granada gris ∞</button><select id="dummy-design" aria-label="Bot que generará la granada"></select></div>
     <button id="optic-step" data-action="scope-zoom" aria-label="Cambiar aumento del francotirador" hidden>1.5×</button>
     <div class="location" hidden><span class="live-dot"></span><b>NODO 09</b><span id="zone">01 · PATIO</span></div>
     <div class="hud-actions"><button id="map-button" aria-label="Abrir mapa">MAPA</button><button id="settings-button" aria-label="Abrir ajustes">AJUSTES <span>Ⅱ</span></button></div>
@@ -88,6 +88,7 @@
       <div id="tab-match" class="tab-content" hidden>
  <div class="mode-heading"><span class="eyebrow">ELIGE TU OPERACIÓN</span><h3>Dos mapas. Distintos objetivos.</h3><p>Combate local con bots. Configura tu siguiente partida.</p></div>
  <div id="mode-cards" class="mode-cards">
+  <button data-pick-mode="lab"><i>◇</i><b>Laboratorio</b><span>Prueba armas y genera dummies.</span></button>
   <button data-pick-mode="training"><i>↗︎</i><small>01 / LIBRE</small><b>Entrenamiento</b><span>Domina el movimiento a tu ritmo.</span></button>
   <button data-pick-mode="ffa"><i>◎</i><small>02 / INDIVIDUAL</small><b>Todos contra todos</b><span>Cada encuentro es un duelo.</span></button>
   <button data-pick-mode="tdm"><i>≋</i><small>03 / EQUIPOS</small><b>Rojo vs. azul</b><span>Avanza, protege y suma bajas.</span></button>
@@ -96,7 +97,7 @@
   <button data-pick-mode="domination"><i>◇</i><small>05 / CONTROL</small><b>Dominación</b><span>Cuatro zonas. Mantén la ventaja.</span></button>
  </div><div id="match-config" hidden>
  <div class="match-form">
- <label>Mapa<select id="match-map"><option value="nodo09">NODO 09</option><option value="airport">AERÓDROMO 12</option></select></label><label>Modo<select id="match-mode"><option value="training">Entrenamiento</option><option value="ffa">Todos contra todos</option><option value="tdm">Rojo vs. azul</option><option value="ctf">Captura la Bandera</option><option value="domination">Dominación</option><option value="confirmed">Baja confirmada</option></select></label>
+ <label>Mapa<select id="match-map"><option value="nodo09">NODO 09</option><option value="airport">AERÓDROMO 12</option></select></label><label>Modo<select id="match-mode"><option value="lab">Laboratorio</option><option value="training">Entrenamiento</option><option value="ffa">Todos contra todos</option><option value="tdm">Rojo vs. azul</option><option value="ctf">Captura la Bandera</option><option value="domination">Dominación</option><option value="confirmed">Baja confirmada</option></select></label>
  <label>Soldados <output id="bot-count-label">4</output><input id="match-bots" type="range" min="1" max="20" value="4"></label>
  <label>Dificultad<select id="match-difficulty"><option value="recruit">Recluta</option><option value="easy">Fácil</option><option value="normal" selected>Normal</option><option value="hard">Difícil</option><option value="veteran">Veterano</option><option value="expert">Experto</option><option value="elite">Élite</option></select></label>
  <label>Tu equipo<select id="match-team"><option value="blue">Azul</option><option value="red">Rojo</option></select></label>

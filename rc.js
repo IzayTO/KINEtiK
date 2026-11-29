@@ -18,7 +18,7 @@ export class RemoteCar{
  explode(){if(!this.active)return;const m=this.match,p=this.body,o={x:p.x,y:p.y+.24,z:p.z};
   // Reserve an existing short-lived explosion slot; no unbounded FX allocation.
   let z=m.ordnance.areas.find(a=>!a.active)||m.ordnance.areas.find(a=>a.kind==='rc'||a.kind==='grenade');if(z)Object.assign(z,{active:true,id:++m.ordnance.serial,kind:'rc',owner:this.owner,...o,impact:null,start:m.time,seed:m.time*2.399});
-  for(const a of m.actors){if(!a.alive||!m.enemy(this.owner,a))continue;const target={x:a.body.x,y:a.body.y+Math.min(1,a.body.height*.6),z:a.body.z},d=Math.hypot(p.x-a.body.x,p.z-a.body.z,Math.max(0,Math.abs(p.y-a.body.y)-.3));if(d>RC_DAMAGE_RADIUS||obstruction(m.world.colliders,o,target)<.999)continue;const amount=d<=RC_KILL_RADIUS+1e-9?1000:160*(RC_DAMAGE_RADIUS-d)/(RC_DAMAGE_RADIUS-RC_KILL_RADIUS);m.damage(a,amount,this.owner,'rc',{position:o});}
+  for(const a of m.actors){if(!a.alive||(!m.enemy(this.owner,a)&&!(m.config.mode==='lab'&&a===this.owner)))continue;const target={x:a.body.x,y:a.body.y+Math.min(1,a.body.height*.6),z:a.body.z},d=Math.hypot(p.x-a.body.x,p.z-a.body.z,Math.max(0,Math.abs(p.y-a.body.y)-.3));if(d>RC_DAMAGE_RADIUS||obstruction(m.world.colliders,o,target)<.999)continue;const amount=d<=RC_KILL_RADIUS+1e-9?1000:160*(RC_DAMAGE_RADIUS-d)/(RC_DAMAGE_RADIUS-RC_KILL_RADIUS);m.damage(a,amount,this.owner,'rc',{self:m.config.mode==='lab',position:o});}
   m.events.push({type:'explosion',actor:this.owner.id,position:o});m.sounds.push({id:this.owner.id,team:this.owner.team,...o,radius:36,kind:'explosion',expires:m.time+.7,stamp:m.time});this.stop();
  }
  deployBot(bot,target){

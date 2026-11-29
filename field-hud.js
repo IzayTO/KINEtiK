@@ -26,9 +26,10 @@ export class FieldHUD{
   this.timer+=dt;if(this.timer>=.1){this.timer=0;this.refresh();this.drawMap();}
  }
  refresh(){const m=this.match,a=m.player,held=a.held;
-  for(const kind of ['grenade','molotov','gas','antidote','rocket']){const el=$('slot-'+kind),count=a.equipment[kind]||0;if(kind==='rocket'){el.hidden=!count&&!this.editing;const shell=el.closest('.hud-shell');if(shell)shell.hidden=el.hidden;}el.querySelector('.quantity').textContent='×'+count;el.disabled=count===0&&!this.editing;el.classList.toggle('empty-slot',count===0);el.setAttribute('aria-disabled',String(count===0));el.classList.toggle('selected',kind===held);}
+  for(const kind of ['grenade','molotov','gas','antidote','rocket']){const el=$('slot-'+kind),count=a.equipment[kind]||0;if(kind==='rocket'){el.hidden=!count&&!this.editing;const shell=el.closest('.hud-shell');if(shell)shell.hidden=el.hidden;}el.querySelector('.quantity').textContent='×'+(count===Infinity?'∞':count);el.disabled=count===0&&!this.editing;el.classList.toggle('empty-slot',count===0);el.setAttribute('aria-disabled',String(count===0));el.classList.toggle('selected',kind===held);}
   $('slot-knife').classList.toggle('selected',!held&&a.arsenal.selected===0);$('slot-rifle').classList.toggle('selected',!held&&a.arsenal.selected===1);$('slot-shotgun').classList.toggle('selected',!held&&a.arsenal.selected===2);
-  if(held){$('ammo').textContent='×'+a.equipment[held];$('weapon-name').textContent=THROWABLES[held].name;$('fire-mode').textContent=held==='rocket'?'COHETE':'LANZABLE';$('ammo-status').textContent=held==='rocket'?'1 COHETE POR DISPARO':'APUNTAR: TRAYECTORIA';}
+  if(held){$('ammo').textContent='×'+(a.equipment[held]===Infinity?'∞':a.equipment[held]);$('weapon-name').textContent=THROWABLES[held].name;$('fire-mode').textContent=held==='rocket'?'COHETE':'LANZABLE';$('ammo-status').textContent=held==='rocket'?'1 COHETE POR DISPARO':'APUNTAR: TRAYECTORIA';}
+  if(m.config.mode==='lab')$('lab-grenade').setAttribute('aria-pressed',String(held==='dummy'));
   $('auto-reload').hidden=!!held;
   const panel=$('objective-panel');panel.hidden=(!m.objectives.active||m.config.mode==='confirmed')&&!this.editing;const rows=panel.children;
   const list=m.config.mode==='ctf'?m.objectives.flags:m.objectives.zones;

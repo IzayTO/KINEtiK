@@ -186,9 +186,9 @@ export class MatchCharms{
      if(!root?.visible)continue;
      root.updateWorldMatrix(true,false);
      const slideZ=kind==='shotgun'?model.pump.position.z-view.restingWeaponParts.get(model.pump).elements[14]:0;
-     this.hand.add(id,kind,root.matrixWorld,swing,swing*.28,false,slideZ,view.aim*(view.weaponFX?.cant||0));
+     this.hand.add(id,kind==='dummy'?'grenade':kind,root.matrixWorld,swing,swing*.28,false,slideZ,view.aim*(view.weaponFX?.cant||0));
     }else if(!field){
-     this.actors.add(id,kind,r.gun.matrixWorld,swing,swing*.28,true);
+     this.actors.add(a.designId??id,kind,r.gun.matrixWorld,swing,swing*.28,true);
     }
    }
   }

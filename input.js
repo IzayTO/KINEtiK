@@ -17,7 +17,7 @@ export class Input {
       if(e.code==='KeyP'||e.code==='Tab'){e.preventDefault();onPause(true);return;}
       if(!this.active)return;
       if(e.code==='Home'&&!e.repeat)onReset();
-      const action={KeyL:'flashlight',KeyI:'inspect',KeyK:'atomic',KeyJ:'airstrike',KeyX:'rc',KeyU:'equip-rocket',KeyG:'equip-grenade',KeyT:'equip-molotov',KeyN:'equip-gas',KeyV:'antidote',KeyR:'reload',KeyQ:'ping',KeyB:'mode',KeyH:'assist',KeyF:'autofire',Digit4:'bandage',Digit5:'mini',Digit1:'slot0',Digit2:'slot1',Digit3:'slot2',Digit6:'slot3',Digit7:'slot4',KeyZ:'scope-zoom'}[e.code];if(action&&!e.repeat)this.actions.push(action);
+      const action={BracketLeft:'dummy-prev',BracketRight:'dummy-next',KeyY:'equip-dummy',KeyL:'flashlight',KeyI:'inspect',KeyK:'atomic',KeyJ:'airstrike',KeyX:'rc',KeyU:'equip-rocket',KeyG:'equip-grenade',KeyT:'equip-molotov',KeyN:'equip-gas',KeyV:'antidote',KeyR:'reload',KeyQ:'ping',KeyB:'mode',KeyH:'assist',KeyF:'autofire',Digit4:'bandage',Digit5:'mini',Digit1:'slot0',Digit2:'slot1',Digit3:'slot2',Digit6:'slot3',Digit7:'slot4',KeyZ:'scope-zoom'}[e.code];if(action&&!e.repeat)this.actions.push(action);
       if(e.code==='Space'&&!e.repeat)this.jumpQueued=true;
       if(['KeyC','ControlLeft','ControlRight'].includes(e.code)&&!e.repeat)this.slideQueued=true;
       this.keys.add(e.code);

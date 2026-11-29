@@ -32,7 +32,7 @@ function rangedMesh(scene,kind,material,capacity){
  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);return mesh;
 }
 export class SoldierBatch{
- constructor(scene,bots,poseSource=null){this.scene=scene;this.parts=[];this.rigs=[];this.ownsAppearance=!poseSource;
+ constructor(scene,bots,poseSource=null){this.scene=scene;this.labPool=!!bots[0]?.dummy&&!poseSource;this.parts=[];this.rigs=[];this.ownsAppearance=!poseSource;
   this.material=poseSource?.material??new T.MeshLambertMaterial({color:0xffffff,flatShading:true});
   this.geometry=poseSource?.geometry??armorGeometry();this.boxGeometry=new T.BoxGeometry(1,1,1);
   this.visorAtlas=poseSource?.visorAtlas??new VisorAtlas(visors);this.ledMaterial=poseSource?.ledMaterial??visorMaterial(this.visorAtlas,true);
@@ -55,7 +55,7 @@ export class SoldierBatch{
   // The head turns at the neck socket. Keep the shell and LEDs at their original rest height.
   helmetParts((type,size,[x,y,z],color)=>{
    const part=add(head,size,[x,y+.055,z],color,type==='screen'?'box':type);
-   if(type==='screen')part.visorSlot=bot.id;
+   if(type==='screen')part.visorSlot=bot.designId??bot.id;
   });
   for(const side of [-1,1]){add(pelvis,[.115,.14,.10],[side*.16,.035,-.15],C.steel);add(chest,[.065,.06,.3],[side*.2,.19,0],C.plate);}
   add(pelvis,[.36,.065,.29],[0,.035,0],C.steel,'box');add(pelvis,[.07,.06,.035],[0,.035,-.16],C.joint,'box');
@@ -76,7 +76,7 @@ export class SoldierBatch{
  armIK(arm,target){const shoulder=arm.shoulder.position,dx=target.x-shoulder.x,dy=target.y-shoulder.y,dz=target.z-shoulder.z,L1=.29,L2=.27,d=clamp(Math.hypot(dx,dy,dz),.09,.555),dir=ikDir.set(dx,dy,dz).normalize(),bend=ikBend.set(arm.side*.8,-.6,.1);bend.addScaledVector(dir,-bend.dot(dir)).normalize();const a=(L1*L1-L2*L2+d*d)/(2*d),h=Math.sqrt(Math.max(0,L1*L1-a*a));const elbow=ikElbow.copy(dir).multiplyScalar(a).addScaledVector(bend,h);arm.shoulder.quaternion.setFromUnitVectors(Y,ikUnit.copy(elbow).normalize());v.set(dx,dy,dz).sub(elbow).normalize().applyQuaternion(q.copy(arm.shoulder.quaternion).invert());arm.elbow.quaternion.setFromUnitVectors(Y,v);}
  update(dt,alpha,time,showPlayer=false){
   for(const mesh of this.ranged)mesh.count=0;
-  for(const r of this.rigs){const b=r.bot;if(b.human&&!showPlayer)continue;const p=b.body,s=p.speed,alive=b.alive;const x=p.previous.x+(p.x-p.previous.x)*alpha,z=p.previous.z+(p.z-p.previous.z)*alpha,y=p.previous.y+(p.y-p.previous.y)*alpha;
+  for(const r of this.rigs){const b=r.bot;if(b.dummy&&!b.alive)continue;if(b.human&&!showPlayer)continue;const p=b.body,s=p.speed,alive=b.alive;const x=p.previous.x+(p.x-p.previous.x)*alpha,z=p.previous.z+(p.z-p.previous.z)*alpha,y=p.previous.y+(p.y-p.previous.y)*alpha;
    // Animation follows continuous velocity, independently of the slower AI decisions.
    if(alive&&!r.alive){r.bodyYaw=b.bodyYaw;r.death=r.air=r.land=r.speed=r.moving=0;r.vx=p.vx;r.vz=p.vz;for(const l of r.legs){l.floor=p.y;l.nextSample=0;}}r.alive=alive;
    const fighting=!!b.target,oldYaw=r.bodyYaw;
@@ -123,7 +123,17 @@ export class SoldierBatch{
    }
   }
   for(const mesh of this.ranged){mesh.visible=mesh.count>0;if(mesh.visible)mesh.instanceMatrix.needsUpdate=true;}
-  for(const batch of this.batches){batch.mesh.count=showPlayer?batch.parts.length:batch.botCount;for(let i=0;i<batch.mesh.count;i++){const p=batch.parts[i];const b=p.bot,hidden=!b.alive||(p.weapon!==null&&(b.atomicDown||p.weapon!==b.arsenal.selected||b.held||b.throwAction||time-b.antidoteAt<.6));if(hidden)matrix.makeScale(0,0,0);else matrix.copy(p.bone.matrixWorld);batch.mesh.setMatrixAt(p.index,matrix);const flash=b.hit>0?2:time<b.spawnUntil?1:0;if(p.flash!==flash){p.flash=flash;color.setHex(p.color);if(flash)color.lerp(flash===2?hitColor:flashColor,flash===2?.83:.28);batch.mesh.setColorAt(p.index,color);batch.mesh.instanceColor.needsUpdate=true;}}batch.mesh.instanceMatrix.needsUpdate=true;}
+  for(const batch of this.batches){batch.mesh.count=showPlayer?batch.parts.length:batch.botCount;
+   if(this.labPool&&!showPlayer){
+    // Slots are filled in order. Omit the unused tail from the GPU draw.
+    const used=this.rigs.findIndex(r=>r.bot.dummy&&r.bot.designId===undefined);
+    if(used>=0)batch.mesh.count=used*(batch.botCount/(this.rigs.length-1));
+   }
+   for(let i=0;i<batch.mesh.count;i++){const p=batch.parts[i];const b=p.bot;
+    if(p.visorSlot!==undefined&&b.dummy&&p.visorSlot!==b.designId&&b.alive){
+     p.visorSlot=b.designId;const slots=batch.mesh.geometry.attributes.visorSlot;slots.setX(i,b.designId);slots.needsUpdate=true;
+    }
+    const hidden=!b.alive||(p.weapon!==null&&(b.atomicDown||p.weapon!==b.arsenal.selected||b.held||b.throwAction||time-b.antidoteAt<.6));if(hidden)matrix.makeScale(0,0,0);else matrix.copy(p.bone.matrixWorld);batch.mesh.setMatrixAt(p.index,matrix);const flash=b.hit>0?2:time<b.spawnUntil?1:0;if(p.flash!==flash){p.flash=flash;color.setHex(p.color);if(flash)color.lerp(flash===2?hitColor:flashColor,flash===2?.83:.28);batch.mesh.setColorAt(p.index,color);batch.mesh.instanceColor.needsUpdate=true;}}batch.mesh.instanceMatrix.needsUpdate=true;}
  }
  dispose(){for(const mesh of this.ranged){mesh.removeFromParent();mesh.geometry.dispose();mesh.dispose();}this.rangedMaterial?.dispose();for(const b of this.batches){this.scene.remove(b.mesh);b.mesh.dispose();}this.boxGeometry.dispose();if(this.ownsAppearance){this.geometry.dispose();this.material.dispose();this.ledMaterial.dispose();this.visorAtlas.dispose();}}
 }

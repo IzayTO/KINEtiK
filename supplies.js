@@ -33,7 +33,7 @@ export class Supplies{
  cancel(a){a.consuming=null;a.opening=null;}
  pickup(a,d){const m=this.match;if(!d.active||d.amount<=0||m.time-d.born<.35||m.time-d.flyStart<.36||!this.reachable(a,d,1.6))return 0;let added=0;
   if(['rifle','shotgun','pistol','sniper'].includes(d.kind))added=a.arsenal.supply(...['rifle','shotgun','pistol','sniper'].map(kind=>d.kind===kind?d.amount:0));
-  else if(d.kind==='rocket'){added=Math.min(d.amount,3-(a.equipment.rocket||0));a.equipment.rocket+=added;}
+  else if(d.kind==='rocket'){added=Math.min(d.amount,Math.max(0,3-(a.equipment.rocket||0)));a.equipment.rocket+=added;}
   else{const max=CONSUMABLES[d.kind].max;added=Math.min(d.amount,max-a.inventory[d.kind]);a.inventory[d.kind]+=added;}
   if(!added){if(a.human&&m.time-a.maxNotice>1.5){a.maxNotice=m.time;m.events.push({type:'supply-full',actor:a.id,kind:d.kind});}return 0;}
   d.amount-=added;d.active=d.amount>0;d.flyStart=m.time;d.collector=a;d.flyAmount=added;m.events.push({type:'supply',actor:a.id,kind:d.kind,amount:added,position:{x:d.x,y:d.y,z:d.z}});return added;
@@ -56,7 +56,7 @@ export class Supplies{
  }
  step(dt){const m=this.match;
   for(const c of m.crates)if(!c.available&&m.time>=c.ready){for(let i=0;i<types.length;i++){const d=this.drops[c.id*types.length+i];d.active=false;d.amount=0;}m.stock(c);c.lid=0;}
-  for(const a of m.actors){if(!a.alive){this.cancel(a);continue;}
+  for(const a of m.actors){if(a.dummy)continue;if(!a.alive){this.cancel(a);continue;}
    if(a.consuming){const use=a.consuming,def=CONSUMABLES[use.kind];if(m.time+1e-8>=use.end){a[def.stat]=Math.min(100,a[def.stat]+def.value);a.inventory[use.kind]--;a.consuming=null;a.consumedKind=use.kind;a.consumedAt=m.time;a.consumeUntil=m.time+.25;m.events.push({type:'healed',actor:a.id,kind:use.kind});}}
    if(!a.human&&m.botRemote?.active&&m.botRemote.owner===a)continue;
    if(!a.human){if(!a.consuming&&!a.target){if(a.health<76&&a.inventory.bandage)this.request(a,'bandage');else if(a.shield<76&&a.inventory.mini)this.request(a,'mini');}

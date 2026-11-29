@@ -52,6 +52,11 @@ export class FallenSoldiers{
    const rig=batch.rigs[0],joints=bones(rig);
    s={id:e.actor,batch,group,material,led,rig,joints,start:joints.map(()=>new T.Quaternion())};this.slots.push(s);
   }
+  if(live.bot.dummy){
+   const attr=s.batch.boxGeometry.attributes.visorSlot;
+   for(const part of s.batch.parts)if(part.visorSlot!==undefined)attr.setX(part.index,live.bot.designId);
+   attr.needsUpdate=true;
+  }
   s.event=e;s.finished=false;s.group.visible=true;
   const copy=bones(live);
   s.start.forEach((q,i)=>q.copy(copy[i].quaternion));
@@ -117,7 +122,7 @@ export class FallenSoldiers{
   for(const s of this.slots){if(!s.event)continue;const age=time-s.event.at;
    if(age>=8){s.event=null;s.group.visible=false;continue;}
    s.group.visible=s.id!==this.view.match.player.id||this.view.match.player.alive;
-   if(!s.finished){this.pose(s,age);s.finished=age>=s.contactAt+settleSeconds;}
+   if(!s.finished){const poseAge=s.id===0?age:age/.60;this.pose(s,poseAge);s.finished=poseAge>=s.contactAt+settleSeconds;}
    s.material.opacity=s.led.opacity=bodyOpacity(age);
   }
  }

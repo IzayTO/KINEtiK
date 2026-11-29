@@ -39,9 +39,9 @@ export class Nuclear{
  activate(){if(!this.available)return false;const m=this.match;this.state='alarm';this.started=m.time;const b=m.level.bounds||{minX:-48,maxX:48,minZ:-48,maxZ:48},x=(b.minX+b.maxX)/2,z=(b.minZ+b.maxZ)/2,f=floorAt(m.world,{x,y:100,z},150);this.origin={x,y:f?.y??0,z};m.events.push({type:'atomic-alarm',actor:0});m.awards.medal('village','MATASTE A UN PUEBLO','Arrojaste una bomba atómica','atom',0,4);return true;}
  filterInput(sample){if(!this.restricted)return sample;sample.actions=[];sample.fire=sample.fireStart=sample.aim=sample.jump=sample.slide=sample.crouch=false;sample.fireRelease=null;if(this.impacted)sample.x=sample.z=0;return sample;}
  disarm(a){a.throwAction=null;a.held=null;a.poison=null;a.burnUntil=0;a.arsenal.reload=null;a.arsenal.attack=null;a.body.sliding=false;this.match.supplies.cancel(a);}
- blackout(){const m=this.match;this.state='fade';for(const a of m.actors){if(!a.alive)m.spawn(a);this.disarm(a);}m.remote.reset();m.support.flight=null;for(const b of m.support.bombs)b.active=false;for(const p of m.ordnance.projectiles)p.active=false;m.events.push({type:'atomic-blackout',actor:0});}
+ blackout(){const m=this.match;this.state='fade';for(const a of m.actors){if(a.dummy&&!a.alive)continue;if(!a.alive)m.spawn(a);this.disarm(a);}m.remote.reset();m.support.flight=null;for(const b of m.support.bombs)b.active=false;for(const p of m.ordnance.projectiles)p.active=false;m.events.push({type:'atomic-blackout',actor:0});}
  impact(point){const m=this.match;this.origin={...point};this.impactAt=m.time;this.state='fallout';this.bomb.active=false;
-  this.roster=m.actors.map(a=>{if(!a.alive)m.spawn(a);this.disarm(a);a.shield=0;a.atomicDown=true;a.body.vx=a.body.vz=0;a.body.height=BODY.slide;a.spawnUntil=0;return{actor:a,health:a.health};});
+  this.roster=m.actors.filter(a=>!a.dummy||a.alive).map(a=>{if(!a.alive)m.spawn(a);this.disarm(a);a.shield=0;a.atomicDown=true;a.body.vx=a.body.vz=0;a.body.height=BODY.slide;a.spawnUntil=0;return{actor:a,health:a.health};});
   m.events.push({type:'atomic-impact',actor:0,position:{...point}});
  }
  pulse(){const m=this.match,index=++this.pulses;for(const {actor:a,health}of this.roster){a.health=index===ATOMIC_PULSES?0:health<10?health:health*(ATOMIC_PULSES-index)/ATOMIC_PULSES;a.lastDamage=m.time;a.hit=.25;

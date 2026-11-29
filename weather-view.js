@@ -78,7 +78,7 @@ export class WeatherView{
   this.bolt=lines(36,0xf3f5ff,1);this.bolt.material.blending=T.AdditiveBlending;
   this.group.add(this.sky,this.rain,this.water,this.bolt);
   this.lights=Array.from({length:3},()=>{
-   const light=new T.SpotLight(0xfff2d5,0,34,.53,.72,1.4);
+   const light=new T.SpotLight(0xfff2d5,0,42,.53,.72,1.4);
    light.castShadow=false;this.group.add(light,light.target);return light;
   });
   this.halos=glowMap();this.glows=Array.from({length:12},()=>{
@@ -142,7 +142,7 @@ export class WeatherView{
  lamps(w,c){
   const m=w.m,p=m.player,t=w.clock,playerLight=this.lights[0],camera=this.view.camera;
   const enabled=p.alive&&p.lampOn&&!m.remote.engaged&&!m.nuclear.impacted;
-  playerLight.intensity=enabled?48:0;
+  playerLight.intensity=enabled?57:0;
   if(enabled){
    const sway=Math.min(1,p.body.speed/9);
    playerLight.position.copy(c);playerLight.target.position.set(.16*Math.sin(t*8)*sway,-.06+.12*Math.cos(t*10)*sway,-10).applyQuaternion(camera.quaternion).add(c);
@@ -160,7 +160,7 @@ export class WeatherView{
   }
   this.beams.count=this.emitters.count=count;this.beams.instanceMatrix.needsUpdate=this.emitters.instanceMatrix.needsUpdate=count>0;
   for(let i=0;i<2;i++){
-   const b=this.near[i],l=this.lights[i+1];l.intensity=b?.alive&&b.lampOn?34:0;
+   const b=this.near[i],l=this.lights[i+1];l.intensity=b?.alive&&b.lampOn?41:0;
    if(!l.intensity)continue;
    const a=b.waiting?b.waitHeadYaw:b.gunYaw,s=Math.sin(a),z=Math.cos(a);
    l.position.set(b.body.x-.26*s,b.body.y+b.body.height-.13,b.body.z-.26*z);

@@ -30,7 +30,7 @@ export class Arsenal{
  get reserve(){return this.slots[this.selected].reserve;}
  get interval(){return this.selected===2&&this.shotgunMode==='tactical'?.48:this.weapon.interval;}
  refill(){for(let i=0;i<WEAPONS.length;i++){this.slots[i].ammo=WEAPONS[i].capacity;this.slots[i].reserve=WEAPONS[i].reserve||0;this.slots[i].ready=this.time;}this.reload=null;this.attack=null;this.queuedAttack=false;this.previousFire=false;this.switchUntil=this.time;this.pumpAt=Infinity;this.bloom=0;}
- supply(rifle=0,shotgun=0,pistol=0,sniper=0){let added=0;for(const [i,n]of [[1,rifle],[2,shotgun],[3,pistol],[4,sniper]]){const s=this.slots[i],a=Math.min(Math.max(0,n),WEAPONS[i].reserve-s.reserve);s.reserve+=a;added+=a;}return added;}
+ supply(rifle=0,shotgun=0,pistol=0,sniper=0){let added=0;for(const [i,n]of [[1,rifle],[2,shotgun],[3,pistol],[4,sniper]]){const s=this.slots[i],a=Math.min(Math.max(0,n),Math.max(0,WEAPONS[i].reserve-s.reserve));s.reserve+=a;added+=a;}return added;}
  select(slot){if(slot===this.selected||!WEAPONS[slot])return false;this.selected=slot;this.pumpAt=Infinity;this.reload=null;this.attack=null;this.queuedAttack=false;this.switchUntil=this.time+(this.weapon.draw??.24);return true;}
  get triggerMode(){
   if(this.selected===1)return this.mode;

@@ -8,7 +8,7 @@ export function deathPose(camera,a,time){
  const d=a.deathView;
  if(a.alive||!d)return false;
  if(d.eye===undefined)d.eye=Math.max(d.ground+.18,camera.position.y);
- const t=cap(time-a.deathTime),fall=cap(t/.78),land=cap((t-.78)/.22);
+ const t=cap((time-a.deathTime)/.65),fall=cap(t/.78),land=cap((t-.78)/.22);
  const drop=fall*fall*(2-fall);
  const impact=Math.sin(land*Math.PI)*.058*(1-land);
  camera.position.set(a.body.x,d.eye+(.18+d.ground-d.eye)*drop+impact,a.body.z);
@@ -57,7 +57,7 @@ export class MatchWeather{
  exposed(a){const p=a.body;return this.top(p.x,p.z)<=p.y+p.height+.05;}
  discharge(){
   const r=this.rng,m=this.m,v=r();
-  let kind=v<this.groundChance?'strike':v<.78?'sheet':'rumble';
+  let kind=v<this.groundChance?'strike':v<.88?'sheet':'rumble';
   let site=this.sites[Math.floor(r()*this.sites.length)];
   if(kind==='strike'&&!m.staging&&r()<this.actorChance){
    const open=m.actors.filter(a=>a.alive&&this.exposed(a));
@@ -65,13 +65,13 @@ export class MatchWeather{
   }
   if(!site){kind='sheet';site=m.player.body;}
   const x=site.x,z=site.z,y=this.top(x,z);
-  const e=this.event={kind,x,y,z,at:this.clock,strength:.4+r()*.6,seed:Math.floor(r()*0xffffffff),
+  const e=this.event={kind,x,y,z,at:this.clock,strength:.54+r()*.68,seed:Math.floor(r()*0xffffffff),
    second:.09+r()*.18,echo:r()<.58?.18+r()*.55:0,angle:r()*TAU};
   if(kind==='strike'&&!m.staging&&!m.nuclear.restricted){
    for(const a of m.actors)if(a.alive&&Math.hypot(a.body.x-x,a.body.z-z)<1.15&&this.exposed(a))
     m.damage(a,a.health+a.shield,a,'lightning',{self:true,position:e});
   }
-  this.next=this.clock+2.7+r()*7+(r()<.19?3+r()*5:0);
+  this.next=this.clock+2.2+r()*4.8+(r()<.20?3+r()*4:0);
  }
  step(dt){
   this.clock+=dt;

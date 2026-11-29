@@ -6,7 +6,7 @@ import {ThrowGuide} from './throw-guide.js';
 import {gripGloveGeometry} from './talon-model.js';
 import {clamp} from './physics.js';
 import {segment} from './weapon-models.js';
-const kinds=['grenade','molotov','gas','antidote','rocket'];
+const kinds=['dummy','grenade','molotov','gas','antidote','rocket'];
 export class FieldView{
  constructor(view){this.view=view;this.matrix=new T.Matrix4();this.temp=new T.Object3D();this.color=new T.Color();this.right=new T.Vector3();this.up=new T.Vector3();this.itemMaterial=new T.MeshLambertMaterial({vertexColors:true});this.projectileBatches=kinds.map(kind=>{const mesh=new T.InstancedMesh(itemGeometry(kind==='rocket'?'rocket-projectile':kind),this.itemMaterial,PROJECTILE_LIMIT+21);mesh.count=0;mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);view.scene.add(mesh);return mesh;});
   this.launchers=new T.InstancedMesh(itemGeometry('rocket'),this.itemMaterial,21);
@@ -28,7 +28,7 @@ export class FieldView{
  update(dt,p,input,alpha,charms){const m=this.match;if(!m)return;const time=m.time,o=m.ordnance;this.right.setFromMatrixColumn(this.view.camera.matrixWorld,0);this.up.setFromMatrixColumn(this.view.camera.matrixWorld,1);
   this.launchers.count=0;
   for(let k=0;k<kinds.length;k++){const mesh=this.projectileBatches[k];let count=0;for(const q of o.projectiles)if(q.active&&q.kind===kinds[k]){this.temp.position.set(q.previous.x+(q.x-q.previous.x)*alpha,q.previous.y+(q.y-q.previous.y)*alpha,q.previous.z+(q.z-q.previous.z)*alpha);this.temp.rotation.set(q.rest?0:(time-q.born)*5,q.spin,0);if(q.kind==='rocket')this.temp.rotation.set(Math.asin(clamp(q.vy/52,-1,1)),Math.atan2(-q.vx,-q.vz),0,'YXZ');this.temp.scale.setScalar(1);this.temp.updateMatrix();mesh.setMatrixAt(count++,this.temp.matrix);
-   if(charms&&q.kind!=='rocket')charms.actors.add(q.owner.id,q.kind,this.temp.matrix,q.rest?0:Math.sin((time-q.born)*9)*.18);
+   if(charms&&q.kind!=='rocket')charms.actors.add(q.owner.id,q.kind==='dummy'?'grenade':q.kind,this.temp.matrix,q.rest?0:Math.sin((time-q.born)*9)*.18);
   }for(const r of this.view.soldiers?.rigs||[]){const b=r.bot,kind=time-b.antidoteAt<.6?'antidote':b.throwAction?.kind||b.held;if((b.human&&!this.match.remote.engaged)||!b.alive||kind!==kinds[k]||(b.throwAction?.released&&kind!=='antidote'&&kind!=='rocket'))continue;this.matrix.copy(r.arms[1].wrist.matrixWorld);this.temp.position.set(0,-.015,0);this.temp.rotation.set(.3,0,0);this.temp.scale.setScalar(1);this.temp.updateMatrix();this.matrix.multiply(this.temp.matrix);
    if(kind==='rocket')this.launchers.setMatrixAt(this.launchers.count++,this.matrix);
    else mesh.setMatrixAt(count++,this.matrix);
@@ -64,7 +64,7 @@ export class FieldView{
     this.prediction={...body,yaw,pitch,gravity,path:trajectory(m.world,{body},yaw,pitch,gravity)};
    }
    const path=this.prediction.path, view=this.view;
-   this.preview.update(path.points,kind,this.handItems[kind],view.camera,view.gunCamera,view.width,view.height);
+   this.preview.update(path.points,kind==='dummy'?'grenade':kind,this.handItems[kind],view.camera,view.gunCamera,view.width,view.height);
    if(path.hit){this.landingMarker.visible=true;this.landingNormal.set(path.normal.x,path.normal.y,path.normal.z);this.landingMarker.position.set(path.landing.x,path.landing.y,path.landing.z).addScaledVector(this.landingNormal,.018);this.landingMarker.quaternion.setFromUnitVectors(this.markerAxis,this.landingNormal);}
   }
  }

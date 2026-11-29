@@ -24,7 +24,7 @@ export class Support{
  }
  impact(b){const m=this.match,o={x:b.x,y:b.y+.12,z:b.z},area=m.ordnance.areas.find(z=>!z.active)||m.ordnance.areas.filter(z=>['rocket','airstrike'].includes(z.kind)&&m.time-z.start>5).sort((a,b)=>a.start-b.start)[0];
   if(area){const f=floorAt(m.world,{x:b.x,y:b.y+.3,z:b.z},20);Object.assign(area,{active:true,id:++m.ordnance.serial,kind:'airstrike',owner:b.owner,x:b.x,y:f?.y??b.y,z:b.z,impact:{x:b.x,y:b.y,z:b.z},floor:f?.c,start:m.time,seed:b.id*2.399,nextDamage:Infinity,nextSound:Infinity});}
-  for(const a of m.actors){if(!a.alive||!m.enemy(b.owner,a))continue;const p=a.body,q={x:p.x,y:p.y+Math.min(1.35,p.height*.75),z:p.z},d=Math.hypot(q.x-o.x,q.z-o.z,Math.max(0,Math.abs(p.y-o.y)-.3));if(d>25||obstruction(m.world.colliders,o,q)<.999)continue;m.damage(a,d<=20+1e-9?1000:180*(25-d)/5,b.owner,'airstrike',{position:o});}
+  for(const a of m.actors){if(!a.alive||(!m.enemy(b.owner,a)&&!(m.config.mode==='lab'&&a===b.owner)))continue;const p=a.body,q={x:p.x,y:p.y+Math.min(1.35,p.height*.75),z:p.z},d=Math.hypot(q.x-o.x,q.z-o.z,Math.max(0,Math.abs(p.y-o.y)-.3));if(d>25||obstruction(m.world.colliders,o,q)<.999)continue;m.damage(a,d<=20+1e-9?1000:180*(25-d)/5,b.owner,'airstrike',{self:m.config.mode==='lab',position:o});}
   m.events.push({type:'airstrike-impact',actor:b.owner.id,position:o});b.active=false;
  }
  step(dt){const m=this.match;for(let i=this.pings.length-1;i>=0;i--)if(m.time>=this.pings[i].end)this.pings.splice(i,1);const f=this.flight;if(!f)return;const age=m.time-f.born,t=clamp(age/f.duration,0,1);f.previousX=f.x;f.previousZ=f.z;f.x=f.cx+(t*2-1)*f.span*.707;f.z=f.cz+f.sign*(t*2-1)*f.span*.707;
