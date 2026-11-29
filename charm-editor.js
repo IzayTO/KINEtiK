@@ -8,6 +8,26 @@ const actors=Array.from({length:BOTS+1},(_,id)=>id);
 const actorName=id=>id===0?'Tú':'Bot '+String(id).padStart(2,'0')+' · '+botName(id);
 const button=(name,label)=>'<button type="button" data-act="'+name+'">'+label+'</button>';
 const inks=['#78f9d7','#69bdf4','#ac89fb','#ff889c','#ff9d50','#ffd563','#eef4fb','#132230'];
+// Pixel LED exports 20 rows of 40 #RRGGBB values, in row-major order.
+const ART_COLS=40, ART_ROWS=20, ART_CELLS=ART_COLS*ART_ROWS;
+export function parseCharmArt(text,cols=COLS,rows=ROWS){
+ const tokens=String(text).trim().split(/\s+/).filter(Boolean);
+ if(tokens.length!==ART_CELLS)throw Error('Se necesitan 800 colores HEX (20 filas × 40 columnas). Recibidos: '+tokens.length+'.');
+ const source=new Uint32Array(ART_CELLS);
+ for(let i=0;i<ART_CELLS;i++){
+  if(!/^#[0-9a-f]{6}$/i.test(tokens[i]))throw Error('HEX inválido en fila '+(Math.floor(i/ART_COLS)+1)+', columna '+(i%ART_COLS+1)+'. Usa #RRGGBB.');
+  source[i]=parseInt(tokens[i].slice(1),16)+1; // Active black is 1; zero is off.
+ }
+ if(cols===ART_COLS&&rows===ART_ROWS)return source;
+ // Fit the entire image to the current LED matrix using nearest-neighbour sampling.
+ const pixels=new Uint32Array(cols*rows);
+ for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+  const sx=Math.min(ART_COLS-1,Math.floor((x+.5)*ART_COLS/cols));
+  const sy=Math.min(ART_ROWS-1,Math.floor((y+.5)*ART_ROWS/rows));
+  pixels[y*cols+x]=source[sy*ART_COLS+sx];
+ }
+ return pixels;
+}
 function markup(){return `
  <header class="ve-head"><div class="ve-title"><span>Personalización</span><h1>Llaveros LED</h1></div>
  <button type="button" data-act="close">Volver</button></header>
@@ -24,11 +44,29 @@ function markup(){return `
  <section class="ve-card ve-preview"><header><h2>Vista previa 3D</h2>${button('whole','Ver arma completa')}</header>
  <div class="ve-stage"><canvas id="charm-model" aria-label="Arma y llavero en 3D"></canvas><span class="ve-preview-error" hidden>Vista 3D no disponible.</span></div>
  <div class="ve-stage-caption"><span data-field="model-name"></span><span>Arrastra para girar</span></div></section></div>
- <footer class="ve-footer">${button('copy','Copiar diseño')}${button('paste','Pegar diseño')}<div class="ve-files">${button('export','Exportar diseño')}${button('backup','Exportar todos')}${button('import','Importar JSON')}</div><input type="file" data-field="file" accept=".json,application/json,text/json" hidden></footer>
+ <footer class="ve-footer">${button('copy','Copiar diseño')}${button('paste','Pegar diseño')}<div class="ve-files">${button('export','Exportar diseño')}${button('backup','Exportar todos')}${button('import','Importar JSON')}${button('insert-art','insertar 20x40 art')}</div><input type="file" data-field="file" accept=".json,application/json,text/json" hidden></footer>
  <details class="charm-collection"><summary>Mis diseños</summary><div>
  <label>Nombre <input type="text" maxlength="64" data-field="preset-name"></label>${button('save-preset','Guardar diseño')}
  <label>Guardados <select data-field="presets"></select></label>${button('load-preset','Usar diseño')}${button('remove-preset','Quitar de la colección')}</div></details>
- <p id="charm-status" role="status" aria-live="polite"></p>`;}
+ <p id="charm-status" role="status" aria-live="polite"></p>
+ <style>
+ #charm-editor #charm-art-dialog{box-sizing:border-box;width:min(640px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;margin:auto;padding:16px;border:1px solid var(--line);border-radius:10px;background:#202d3a;color:var(--text);font:inherit;overscroll-behavior:contain}
+ #charm-art-dialog::backdrop{background:rgba(8,14,22,.8)}
+ #charm-art-dialog p{margin:8px 0;color:var(--sub)}
+ #charm-art-dialog textarea{display:block;width:100%;min-height:86px;max-height:32dvh;resize:vertical;padding:10px;border:1px solid #526478;border-radius:6px;background:#101923;color:var(--text);font:16px/1.45 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;touch-action:auto}
+ #charm-art-dialog textarea:focus-visible{outline:2px solid var(--mint)}
+ #charm-art-dialog [data-field=art-error]{min-height:1em;color:#ffb3a5}
+ #charm-art-dialog .charm-art-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+ #charm-editor [data-act=apply-art]{background:var(--mint);border-color:#c0fff1;color:#0a302c}
+ </style>
+ <dialog id="charm-art-dialog" aria-labelledby="charm-art-title">
+ <h2 id="charm-art-title">insertar 20x40 art</h2>
+ <p data-field="art-target"></p><p data-field="art-size"></p>
+ <p>Copia los 800 colores HEX de Pixel LED y pégalos aquí. Se leen de izquierda a derecha, de arriba hacia abajo.</p>
+ <textarea data-field="art-text" aria-label="800 colores HEX del diseño" rows="5" maxlength="16000" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="#000000 #FFAA00 #FFFFFF …"></textarea>
+ <p data-field="art-error" role="alert" aria-live="polite"></p>
+ <div class="charm-art-actions"><button type="button" data-act="cancel-art" autofocus>Cancelar</button>${button('apply-art','Cargar')}</div>
+ </dialog>`;}
 
 export class CharmEditor{
  constructor(getView,library=charms){
@@ -49,7 +87,8 @@ export class CharmEditor{
   });
   this.el('.charm-checks').onchange=()=>this.updateRecipients();
   this.dialog.addEventListener('cancel',e=>{e.preventDefault();this.close();});
-  this.dialog.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();this.close();}});
+  this.el('#charm-art-dialog').addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();this.closeArt();});
+  this.dialog.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();if(this.el('#charm-art-dialog').open)this.closeArt();else this.close();}});
   this.dialog.addEventListener('keyup',e=>e.stopPropagation());
   this.resize=new ResizeObserver(()=>this.redraw(false));
  }
@@ -81,13 +120,13 @@ export class CharmEditor{
   this.select(this.actor,this.weapon);this.refreshPresets();this.resize.observe(this.el('#charm-grid'));this.resize.observe(this.el('.ve-stage'));
  }
  close(){
-  if(!this.opened)return;this.board.cancel();this.resize.disconnect();cancelAnimationFrame(this.frame);this.frame=0;
+  if(!this.opened)return;this.closeArt(false);this.board.cancel();this.resize.disconnect();cancelAnimationFrame(this.frame);this.frame=0;
   this.preview?.dispose();this.preview=null;
   // A new canvas can immediately acquire a fresh context when the dialog reopens on iOS.
   const canvas=this.el('#charm-model');canvas.replaceWith(canvas.cloneNode(false));this.dialog.close();
  }
  select(actor,weapon){
-  this.board.cancel();this.actor=actor;this.weapon=weapon;this.pixels=this.library.get(actor,weapon);
+  this.closeArt(false);this.board.cancel();this.actor=actor;this.weapon=weapon;this.pixels=this.library.get(actor,weapon);
   this.field('actor').value=String(actor);this.field('weapon').value=weapon;this.checks.forEach(input=>{input.checked=Number(input.value)===actor;});
   this.el('.charm-recipients').hidden=true;this.updateRecipients();
   this.field('model-name').textContent=CHARMS[weapon];this.preview?.select(weapon);
@@ -116,6 +155,26 @@ export class CharmEditor{
  replace(pixels,apply=false){
   this.board.cancel();const before=this.pixels.slice();this.pixels=pixels.slice();
   if(apply&&sameDesign(before,this.pixels)){this.store();this.redraw();}else this.commit(before);
+ }
+ openArt(){
+  const dialog=this.el('#charm-art-dialog');if(dialog.open)return;
+  this.board.cancel();this.redraw();this.selectionVersion++;
+  const ids=this.selected;
+  this.field('art-target').textContent='Arma: '+CHARMS[this.weapon]+'. Aplicar a: '+(ids.length?ids.map(actorName).join(', '):'sin destinatarios; solo se editará el panel')+'.';
+  this.field('art-size').textContent=COLS===ART_COLS&&ROWS===ART_ROWS?'Se cargarán los 800 colores sin reducirlos.':'La cuadrícula actual es de '+COLS+' × '+ROWS+'. El arte se adaptará a sus '+CELLS+' LED; se perderá detalle hasta actualizar la resolución.';
+  this.field('art-text').value='';this.field('art-error').textContent='';dialog.showModal();
+ }
+ closeArt(restoreFocus=true){
+  const dialog=this.el('#charm-art-dialog');if(!dialog.open)return;
+  dialog.close();if(restoreFocus&&this.opened)this.act('insert-art').focus();
+ }
+ applyArt(){
+  if(!this.el('#charm-art-dialog').open)return;
+  let pixels;
+  try{pixels=parseCharmArt(this.field('art-text').value);}
+  catch(error){this.field('art-error').textContent=error.message;return;}
+  this.closeArt();this.replace(pixels,true);
+  this.status('Arte 20x40 '+(COLS===ART_COLS&&ROWS===ART_ROWS?'cargado (800 LED).':'adaptado a '+COLS+' × '+ROWS+' ('+CELLS+' LED).')+' '+this.el('#charm-status').textContent);
  }
  action(name){
   if(['pencil','erase','cut','bucket','pan'].includes(name)){this.tool=name;this.redraw(false);return;}
@@ -147,6 +206,9 @@ export class CharmEditor{
    case 'export':this.download(encodeCharm(this.pixels),'KINETIK-llavero-'+this.weapon+'.json');return;
    case 'backup':this.download(this.library.export(),'KINETIK-todos-los-llaveros.json');return;
    case 'import':this.field('file').click();return;
+   case 'insert-art':this.openArt();return;
+   case 'cancel-art':this.closeArt();return;
+   case 'apply-art':this.applyArt();return;
   }
   this.redraw(false);
  }
