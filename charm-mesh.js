@@ -34,6 +34,10 @@ const soldierMounts={
 };
 export function charmMount(kind,soldier=false){return (soldier&&soldierMounts[kind])||mounts[kind];}
 
+// Four LEDs per axis share a glow sample. Two empty samples around each design
+// keep neighbouring weapons and actors isolated during the blur.
+const block=4, glowWidth=COLS/block+4, glowHeight=ROWS/block+4;
+const blurKernel=[1,4,6,4,1];
 export class CharmAtlas{
  constructor(library=charms,actorRows=BOTS+1){
   this.rows=actorRows;this.width=COLS*WEAPON_KEYS.length;this.height=ROWS*actorRows;
@@ -41,6 +45,12 @@ export class CharmAtlas{
   this.texture=new T.DataTexture(this.bytes,this.width,this.height);
   this.texture.colorSpace=T.SRGBColorSpace;this.texture.generateMipmaps=false;
   this.texture.magFilter=this.texture.minFilter=T.NearestFilter;
+  const w=WEAPON_KEYS.length*glowWidth,h=actorRows*glowHeight;
+  this.halo=new T.DataTexture(new Uint8Array(w*h*4),w,h);
+  this.halo.minFilter=this.halo.magFilter=T.LinearFilter;
+  this.glowOn={value:1};
+  this.coarse=new Float32Array(glowWidth*glowHeight*4);
+  this.blur=new Float32Array(this.coarse.length);
   if(library){
    const refresh=keys=>{
     if(keys){for(const key of keys){const id=Math.floor(key/WEAPON_KEYS.length),kind=WEAPON_KEYS[key%WEAPON_KEYS.length];this.write(id,kind,library.get(id,kind));}}
@@ -51,16 +61,41 @@ export class CharmAtlas{
  }
  write(id,kind,pixels){
   const col=indices.get(kind)*COLS,top=id*ROWS;
+  this.coarse.fill(0);
   for(let y=0;y<ROWS;y++){
    let pos=((top+y)*this.width+col)*4;
    for(let x=0;x<COLS;x++){
     const code=pixels[y*COLS+x],rgb=ledRGB(code,0x12191e);
+    if(code && code!==CUTOUT){
+     const r=rgb>>16,g=(rgb>>8)&255,b=rgb&255;
+     const light=Math.max(0,(Math.max(r,g,b)-48)/207)*ledAlpha(code)/255;
+     const k=4*((2+Math.floor(y/block))*glowWidth+2+Math.floor(x/block));
+     this.coarse[k]+=light*r;this.coarse[k+1]+=light*g;this.coarse[k+2]+=light*b;this.coarse[k+3]+=light*255;
+    }
     this.bytes[pos++]=rgb>>16;this.bytes[pos++]=(rgb>>8)&255;this.bytes[pos++]=rgb&255;this.bytes[pos++]=ledAlpha(code);
    }
   }
+  // Store premultiplied colour so cutouts and dim LEDs contribute proportionally.
+  this.blur.fill(0);
+  const dest=this.halo.image, tileX=indices.get(kind)*glowWidth;
+  for(let y=0;y<glowHeight;y++)for(let x=0;x<glowWidth;x++){
+   const base=(y*glowWidth+x)*4;
+   for(let dx=-2;dx<=2;dx++)if(x+dx>=0&&x+dx<glowWidth)
+    for(let c=0;c<4;c++)this.blur[base+c]+=this.coarse[base+dx*4+c]*blurKernel[dx+2]/256;
+  }
+  for(let y=0;y<glowHeight;y++)for(let x=0;x<glowWidth;x++){
+   const out=4*((id*glowHeight+y)*dest.width+tileX+x);
+   for(let c=0;c<4;c++){
+    let value=0;
+    for(let dy=-2;dy<=2;dy++)if(y+dy>=0&&y+dy<glowHeight)
+     value+=this.blur[((y+dy)*glowWidth+x)*4+c]*blurKernel[dy+2]/16;
+    dest.data[out+c]=Math.round(value);
+   }
+  }
+  this.halo.needsUpdate=true;
   this.texture.needsUpdate=true;
  }
- dispose(){this.unsubscribe?.();this.texture.dispose();}
+ dispose(){this.unsubscribe?.();this.texture.dispose();this.halo.dispose();}
 }
 
 // In the local geometry, (0,0,0) is the anchor. Only hardware vertices lie
@@ -73,7 +108,7 @@ function tagGeometry(){
   indices.push(i,i+1,i+2,i,i+2,i+3);
  }
  // UV y increases from bottom to top; atlas row zero is the artist's top row.
- quad([[-.5,-ROWS/COLS,.014],[.5,-ROWS/COLS,.014],[.5,0,.014],[-.5,0,.014]],1,[1,1,1,1]);
+ quad([[-.7,-.7,.014],[.7,-.7,.014],[.7,.2,.014],[-.7,.2,.014]],1,[1,1,1,1]);
  // Low-profile bracket from the hardpoint on the weapon to the chain pivot.
  const sleeve=[[0,.017,-.044],[0,-.017,-.044],[0,-.017,-.010],[0,.017,-.010]];
  for(let i=0;i<4;i++){
@@ -110,14 +145,28 @@ const vertexShader=`
   gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.);
  }`;
 const fragmentShader=`
- uniform sampler2D atlas;uniform vec2 atlasSize;
+ uniform sampler2D halo;uniform float glowOn;uniform sampler2D atlas;uniform vec2 atlasSize;
  varying vec2 vTile;varying vec2 grid;varying float vPart;
  void main(){
   if(vPart>.9){
    vec2 coord=vec2(gl_FrontFacing?grid.x:1.-grid.x,1.-grid.y);
+   vec2 haloUV=coord;
+   coord=(coord*vec2(14.,9.)-2.)/vec2(10.,5.);
+   bool onPanel=all(greaterThanEqual(coord,vec2(0.)))&&all(lessThan(coord,vec2(1.)));
    vec2 cell=clamp(floor(coord*vec2(${COLS}.,${ROWS}.)),vec2(0.),vec2(${COLS-1}.,${ROWS-1}.));
    gl_FragColor=texture2D(atlas,(vTile+cell+.5)/atlasSize);
-   if(gl_FragColor.a<.001)discard;
+   if(!onPanel)gl_FragColor=vec4(0.);
+   if(glowOn>.5){
+    vec2 address=(vTile+haloUV*vec2(40.,20.))/atlasSize;
+    vec4 light=texture2D(halo,address);
+    vec2 edge=min(haloUV,1.-haloUV)*vec2(14.,9.);
+    float veil=.40*light.a*smoothstep(0.,.72,min(edge.x,edge.y));
+    float a=gl_FragColor.a;
+    vec3 tint=light.rgb/max(light.a,.0001);
+    gl_FragColor.rgb=(gl_FragColor.rgb*a+tint*(veil*(1.-a)+.08*veil*a))/max(.0001,a+veil*(1.-a));
+    gl_FragColor.a=a+veil*(1.-a);
+   }
+   if(gl_FragColor.a<.005)discard;
   }else{
    // On the rear, keep the hidden tab from overprinting the back of the screen.
    if(vPart<.01 && grid.y<.68)discard;
@@ -131,7 +180,7 @@ export class CharmBatch{
   this.tiles=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
   this.socketDeltas=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
   geometry.setAttribute('tile',this.tiles);geometry.setAttribute('socketDelta',this.socketDeltas);
-  const material=new T.ShaderMaterial({uniforms:{atlas:{value:atlas.texture},atlasSize:{value:new T.Vector2(atlas.width,atlas.height)}},vertexShader,fragmentShader,transparent:true,forceSinglePass:true,side:T.DoubleSide,toneMapped:false});
+  const material=new T.ShaderMaterial({uniforms:{halo:{value:atlas.halo},glowOn:atlas.glowOn,atlas:{value:atlas.texture},atlasSize:{value:new T.Vector2(atlas.width,atlas.height)}},vertexShader,fragmentShader,transparent:true,forceSinglePass:true,side:T.DoubleSide,toneMapped:false});
   this.mesh=new T.InstancedMesh(geometry,material,capacity);this.mesh.count=0;this.mesh.frustumCulled=false;
   this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);parent.add(this.mesh);
   this.local=new T.Object3D();this.matrix=new T.Matrix4();this.delta=new T.Vector3();this.inverse=new T.Quaternion();this.used=0;
@@ -172,6 +221,7 @@ export class MatchCharms{
   this.angles=new Float32Array(BOTS+1);
  }
  update(view,dt){
+  this.atlas.glowOn.value=Number(view.preferences?.charmGlow!==false);
   const m=view.match;this.hand.begin();
   if(m){
    const time=m.time,follow=1-Math.exp(-17*dt);

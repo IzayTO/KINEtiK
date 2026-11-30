@@ -42,6 +42,7 @@ export class CharmPreview{
  }
  setDesign(pixels){this.atlas.write(0,this.kind,pixels);}
  draw(){
+  this.atlas.glowOn.value=Number(this.view.preferences?.charmGlow!==false);
   const w=this.canvas.clientWidth,h=this.canvas.clientHeight;if(!w||!h||!this.model)return;
   if(w!==this.w||h!==this.h){this.w=w;this.h=h;this.renderer.setSize(w,h,false);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();}
   const [x,y,z,width,,drop]=charmMount(this.kind);let distance;

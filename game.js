@@ -208,7 +208,7 @@ function tick(now){
     motion.step(dt,player,params,match.player.alive&&!match.staging&&!match.remote.engaged&&!match.nuclear.restricted&&!match.ended);
     view.breathBob=motion.bob;audio.breathe(motion.breath,motion.phase);
     const fringe=$('speed-fringe'),opacity=(motion.lines*.40).toFixed(2);
-    if(fringe.dataset.level!==opacity){fringe.dataset.level=opacity;fringe.style.opacity=opacity;}
+    if(fringe.dataset.level!==opacity){fringe.dataset.level=opacity;fringe.style.opacity=opacity;fringe.style.setProperty("--flight-time",(.76-.35*motion.lines).toFixed(2)+"s");}
     fringe.classList.toggle('rushing',motion.lines>0);
     view.update(dt,player,sampled,alpha,arsenal);
     $('prop-haze').style.opacity=match.player.alive&&match.reactive.blocksSight(view.camera.position)?'.985':'0';

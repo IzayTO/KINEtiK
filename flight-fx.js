@@ -1,5 +1,6 @@
 import * as T from './three.module.min.js';
 
+const smokeSpacing=.43;
 const sizes={rifle:[.014,.060,0xcc983e],pistol:[.013,.032,0xe1b260],shotgun:[.022,.075,0xb33727],sniper:[.018,.089,0xc7954d]};
 const temp=new T.Object3D(),right=new T.Vector3(),front=new T.Vector3(),color=new T.Color();
 
@@ -12,15 +13,32 @@ export class FlightFX {
   this.xyz=new T.BufferAttribute(new Float32Array(n*3),3).setUsage(T.DynamicDrawUsage);
   this.birth=new T.BufferAttribute(new Float32Array(n),1).setUsage(T.DynamicDrawUsage);
   geo.setAttribute('position',this.xyz);geo.setAttribute('born',this.birth);
+  const seeds=Float32Array.from({length:n*3},()=>Math.random());
+  geo.setAttribute('puff',new T.BufferAttribute(seeds,3));
   const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{clock:{value:0},scale:{value:400}},vertexShader:`
-   attribute float born; uniform float clock,scale; varying float opacity;
-   void main(){float age=clamp(clock-born,0.,8.); vec3 p=position;
-    p.y+=age*.055; p.x+=sin(born*4.)*.045*age;
-    vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
-    gl_PointSize=clamp(scale*(.32+.09*age)/max(.1,-mv.z),1.,92.);
-    opacity=.53*(1.-smoothstep(4.,8.,age));}`,
-   fragmentShader:`varying float opacity;void main(){float r=length(gl_PointCoord-.5)*2.;
-    gl_FragColor=vec4(.66,.66,.64,opacity*(1.-smoothstep(.15,1.,r)));}`});
+   attribute float born; attribute vec3 puff; uniform float clock,scale;
+   varying vec3 shape; varying float opacity;
+   void main(){
+    float age=clamp(clock-born,0.,8.);
+    float wave=dot(position,vec3(.55,.67,.4))+age*.6;
+    vec3 eddy=vec3(sin(wave),sin(wave*.78),cos(wave*.91));
+    vec3 p=position+(puff-.5)*(.17+age*.18)+eddy*(.065+age*.12);
+    p+=vec3(.13,.08+.12*puff.y,-.045)*age;
+    vec4 mv=modelViewMatrix*vec4(p,1.);
+    gl_Position=projectionMatrix*mv;
+    gl_PointSize=clamp(scale*(.31+.39*puff.x+age*(.09+.095*puff.z))/max(.1,-mv.z),1.,96.);
+    shape=puff;
+    opacity=(.24+.16*puff.y)*(1.-smoothstep(4.,8.,age));
+   }`,
+   fragmentShader:`varying vec3 shape;varying float opacity;
+   void main(){
+    vec2 p=gl_PointCoord*2.-1.;
+    vec2 lobe=(shape.xy-.5)*.63;
+    float mist=.65*(1.-smoothstep(.03,.89,length(p-lobe*.48)));
+    mist+=.32*(1.-smoothstep(.04,.55,length(p+lobe)));
+    float grain=.81+.19*sin(p.x*8.+shape.z*8.)*cos(p.y*7.+shape.y*6.);
+    gl_FragColor=vec4(mix(vec3(.57,.59,.60),vec3(.79,.78,.75),shape.y),opacity*mist*grain);
+   }`});
   this.smoke=new T.Points(geo,mat);this.smoke.frustumCulled=false;scene.add(this.smoke);this.reset();
  }
  reset(){
@@ -52,10 +70,10 @@ export class FlightFX {
    if(!q.active||q.kind!=='rocket')continue;
    if(q.trailId!==q.id||q.trailBorn!==q.born){q.trailId=q.id;q.trailBorn=q.born;q.trailX=q.previous.x;q.trailY=q.previous.y;q.trailZ=q.previous.z;}
    const dx=q.x-q.trailX,dy=q.y-q.trailY,dz=q.z-q.trailZ,dist=Math.hypot(dx,dy,dz);
-   const steps=Math.floor(dist/.27);if(!steps)continue;
-   for(let i=1;i<=steps;i++){const f=i*.27/dist,j=this.cursor++%this.birth.count;
+   const steps=Math.floor(dist/smokeSpacing);if(!steps)continue;
+   for(let i=1;i<=steps;i++){const f=i*smokeSpacing/dist,j=this.cursor++%this.birth.count;
     this.xyz.setXYZ(j,q.trailX+dx*f,q.trailY+dy*f,q.trailZ+dz*f);this.birth.setX(j,now);this.count=Math.min(this.birth.count,this.count+1);}
-   const f=steps*.27/dist;q.trailX+=dx*f;q.trailY+=dy*f;q.trailZ+=dz*f;this.lastSmoke=now;wrote=true;
+   const f=steps*smokeSpacing/dist;q.trailX+=dx*f;q.trailY+=dy*f;q.trailZ+=dz*f;this.lastSmoke=now;wrote=true;
   }
   if(wrote){this.xyz.needsUpdate=this.birth.needsUpdate=true;this.smoke.geometry.setDrawRange(0,this.count);}
   this.smoke.visible=now-this.lastSmoke<8;
