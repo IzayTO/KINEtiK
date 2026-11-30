@@ -1,7 +1,5 @@
-import {PALETTE} from './level.js';
 // Surface-only interventions, placed against existing structural volumes. The solid list is untouched.
 export function refineLevel(level){
- PALETTE.floor=0x7d8b88;PALETTE.asphalt=0x455f64;PALETTE.steel=0x58747c;PALETTE.light=0xc8cec2;PALETTE.concrete=0xb8bdb4;
  const add=(id,x,y,z,w,h,d,mat='steel')=>level.visuals.push({type:'box',id:'v2 '+id,x,y,z,w,h,d,mat,angle:0});
  // Narrow jambs sit inside the original piers, preserving loading-door widths.
  for(const z of [-19,17]){for(const x of [-37.06,-28.94])add('loading jamb',x,2.4,z+.26,.09,4.8,.035,'teal');add('loading lintel',-33,5.06,z+.30,8,.09,.04,'dark');}

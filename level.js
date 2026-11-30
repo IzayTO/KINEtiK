@@ -3,8 +3,8 @@
    Render and collision descriptions are produced together, once at startup. */
 import {mapProps} from './reactive-props.js';
 import {rectPoly,makeCollider} from './physics.js';
-export const PALETTE={concrete:0xb9beb5,light:0xd1d2c5,dark:0x364d53,steel:0x607980,
-  floor:0x7e8a87,asphalt:0x4b6267,coral:0xe77852,teal:0x38a89d,yellow:0xe8be63,
+export const PALETTE={cargoRed:0xa04a36,cargoBlue:0x407394,cargoGold:0xb68934,concrete:0xab9c89,light:0xd6cbb6,dark:0x334254,steel:0x526e88,
+  floor:0x847c71,asphalt:0x454d56,coral:0xc86438,teal:0x358383,yellow:0xf0bc34,
   white:0xe8e6d4,shadow:0x42565a,glass:0x53767a};
 export function createLevel(){
   const solids=[],visuals=[],labels=[],targets=[],zones=[];
@@ -46,7 +46,7 @@ export function createLevel(){
   for(let z=-38;z<42;z+=8){line(43,z,0.12,3,'yellow');line(39.3,z,0.08,5,'white');}
   for(let x=-35;x<37;x+=7)line(x,43,3,0.1,'white');
   // Entry canopy and a strong, readable first sightline.
-  box('arrival canopy',0,4.1,42,15,0.35,5,'steel');
+  box('arrival canopy',0,4.1,42,15,0.35,5,'cargoBlue');
   box('entry support left',-7,2,42,0.5,4,0.5,'dark');box('entry support right',7,2,42,0.5,4,0.5,'dark');
   box('canopy trim',0,4.35,44.5,15,0.2,0.2,'teal',false);
   sign('NODO 09','COMPLEJO DE MANTENIMIENTO',0,3,47.9,10,0);
@@ -99,18 +99,18 @@ export function createLevel(){
   }
   // East wall consists of separated piers. Openings connect the floor and elevated route.
   for(const z of [-15,0,13])box('workshop east pier',-19,2.3,z,0.5,4.6,5,'concrete');
-  box('workshop east lintel',-19,6.2,-1,0.7,1.3,36,'concrete');
+  box('workshop east lintel',-19,6.2,-1,0.7,1.3,36,'cargoRed');
   for(let i=0;i<4;i++){
     const z=-14.5+i*9;
     prism('sawtooth roof',rectPoly(-30.5,z,24,7.5),6.7,7.45,'steel',true,0,0.12,-30.5,z);
     box('clerestory',-30.5,7,z+4,23,0.65,0.12,'glass',false);
-    box('roof beam',-30.5,6.6,z,23,0.25,0.28,'dark');
+    box('roof beam',-30.5,6.6,z,23,0.25,0.28,'cargoRed');
   }
   box('mezzanine',-35.5,2.99,-7,9,0.42,20,'concrete');
   rail(-39.9,3.2,-7,0.18,19);rail(-31.1,3.2,-0.7,0.18,7);
   stairs('workshop stairs',-35.5,14.2,4.6,16,0.2,0.7,-1);
   box('stair landing',-35.5,3.05,2.3,4.6,0.3,1.5,'concrete');
-  for(const z of [-14,-5]){box('repair bench',-24,0.65,z,4,1.3,2,'steel');box('repair bench top',-24,1.34,z,4.2,0.12,2.2,'dark');}
+  for(const z of [-14,-5]){box('repair bench',-24,0.65,z,4,1.3,2,'cargoGold');box('repair bench top',-24,1.34,z,4.2,0.12,2.2,'dark');}
   sign('02 / TALLER','ESCALERA · PASARELA · PATIO',-26,5.8,17.36,8,0,'coral');
   sign('ACCESO SUPERIOR','+3.20 m',-41.68,2.2,10,4,Math.PI/2,'yellow');
   line(-31,9,0.14,15,'coral');

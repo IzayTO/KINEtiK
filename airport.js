@@ -55,7 +55,7 @@ export function createAirport(){
  sign('02 / HANGAR','MANTENIMIENTO · ACCESO NORTE',14,5.9,-22.63,10,0,'coral');
  // Cargo compound provides a flank along the east edge, with low cover and a climb.
  for(const [x,z,w,d,h]of [[47,-31,12,7,2.8],[46,-14,10,6,2.8],[52,3,9,5,1.25],[29,13,7,5,1.1],[48,38,10,6,2.8],[10,33,7,4,1.1]]){
-  box('cargo container',x,h/2,z,w,h,d,'steel');box('cargo top',x,h+.045,z,w+.1,.09,d+.1,'light',false);
+  box('cargo container',x,h/2,z,w,h,d,['cargoRed','cargoBlue','cargoGold'][Math.abs(Math.round(x+z))%3]);box('cargo top',x,h+.045,z,w+.1,.09,d+.1,'light',false);
   for(let p=x-w/2+.7;p<x+w/2;p+=1.1)box('container rib',p,h/2,z+d/2+.02,.075,h-.16,.06,'dark',false);
  }
  ramp('cargo ramp',46,-4,5,12,0,2.8,'z',-1);

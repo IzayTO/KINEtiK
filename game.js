@@ -161,7 +161,7 @@ function tick(now){
          $('dummy-design').value=String(match.dummyDesign);
         }
         else if(action==='flashlight'&&match.weather?.storm&&match.player.alive)match.player.lampOn=!match.player.lampOn;
-        else if(action==='thermal'&&arsenal.selected===1&&!match.player.held){view.thermal.enabled=!view.thermal.enabled;document.querySelector('.thermal-button').setAttribute('aria-pressed',String(view.thermal.enabled));}
+        else if(action==='thermal'&&arsenal.selected===1&&!match.player.held){view.thermal.enabled=(Number(view.thermal.enabled)+1)%3;const b=document.querySelector('.thermal-button');b.setAttribute('aria-pressed',String(!!view.thermal.enabled));b.querySelector('small').textContent=['TÉRMICA','ÁMBAR','TEMPERATURA'][view.thermal.enabled];}
         else if(action==='inspect'){view.weaponFX.inspect();}
         else if(action==='atomic'){if(!match.nuclear.activate())toast('Requiere 41 bajas y usar RC, apoyo aéreo y R-12');sample.fire=sample.fireStart=false;}
         else if(action==='airstrike'){if(!supportUI.open())toast(match.support.flight?'Apoyo aéreo ya en curso':'Consigue 20 bajas para desbloquear apoyo aéreo');sample.fire=sample.fireStart=sample.aim=false;sample.x=sample.z=0;sample.fireRelease=null;if(supportUI.opened)break;}
@@ -293,7 +293,7 @@ function processMatchEvents(){
   const local=e.actor===0,pos=['ping','ping-danger'].includes(e.type)?null:local&&!['explosion','rocket-explosion','airstrike-impact','glass','gas','fire-loop'].includes(e.type)?null:e.position;
   if(e.type==='rocket-shot'&&local){view.recoil=Math.min(2,view.recoil+1.4*params.recoil);shots++;}
   if(e.type==='trace'){view.showTrace(e);if(Math.hypot(e.to.x-player.x,e.to.y-player.y,e.to.z-player.z)<12)audio.sound('hit',e.to);continue;}
-  if(e.type==='shot'){audio.sound(e.weapon,pos,false,e.remaining<5?(5-e.remaining)/5:0);continue;}
+  if(e.type==='shot'){view.flight.eject(view,e);audio.sound(e.weapon,pos,false,e.remaining<5?(5-e.remaining)/5:0);continue;}
   if(e.type==='spawn'&&local){motion.reset();input.clear();input.yaw=match.player.yaw;input.pitch=0;input.active=playing;view.eye=1.67;view.landing=0;}
   if(e.type==='elimination'&&local){input.clear();if(match.remote.engaged){input.yaw=match.remote.savedYaw;input.pitch=match.remote.savedPitch;}input.active=false;player.jumpEvent=player.landEvent=false;}
   if(e.type==='finished'){showSquad();continue;}

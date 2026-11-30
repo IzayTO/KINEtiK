@@ -115,7 +115,7 @@ export class MenuStudio{
   if(!this.head){if(this.dirty){ink(this.canvas,visors.get(0),22,8);this.canvas.className='k-flat';this.dirty=false;}return;}
   const animate=home&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
   if(!this.dirty&&(!animate||now-this.lastDraw<1000/24))return;
-  this.head.camera.zoom=home?.70:1.58;this.head.camera.updateProjectionMatrix();
+  this.head.camera.zoom=home?.55:2.65;this.head.camera.updateProjectionMatrix();
   this.stand.visible=home;this.head.head.rotation.set(.035,home?-.35+Math.sin(now*.00039)*.08:-.18,home?-.035:0);
   this.head.head.position.y=home&&animate?Math.sin(now*.00145)*.012:0;
   this.head.draw();this.lastDraw=now;this.dirty=false;

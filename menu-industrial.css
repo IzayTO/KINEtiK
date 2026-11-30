@@ -221,3 +221,33 @@
 #pause :is(.tabs,.k-filters) svg {width:1.2em;height:1.2em;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
 #pause .k-filters button {display:flex;align-items:center;justify-content:center;gap:5px}
 #pause .k-filters [data-filter=all] svg {fill:currentColor;stroke:none}
+
+/* Allow each grid cell to center its icon and caption on its own axis. */
+#pause .mode-cards button {justify-content:stretch;grid-template-columns:minmax(0,1fr);padding-inline:7px}
+#pause .k-mode-layout>*,#pause .match-form>label {min-width:0}
+#pause .match-form label {display:grid;align-content:start;gap:4px}
+#pause #open-visor {contain:paint;display:block;overflow:hidden}
+#open-visor .k-visor-stage {display:block;inset:1px;clip-path:inset(0 round 4px)}
+#charm-rack button canvas {max-width:84%;max-height:100%;object-fit:contain}
+#k-display {inset-block:5% 7%}
+#pause .tab-content {padding-bottom:max(15px,var(--game-safe-bottom))}
+#pause .mode-cards button:after {pointer-events:none}
+
+/* Combat glass uses the original alpha levels. Team identifiers retain their colors. */
+.telemetry,.weapon-info,#objective-panel,#score-bar,#match-status,.vital-bar {background:#191a1cb5;color:#f4f1e8}
+#weapon-slots button,.field-slot,#consumable-slots button {background:#222326ba;border-color:#bdbbb454;color:#f4f1e9}
+#weapon-slots button.selected,.field-slot.selected {background:#69582d9e;border-color:#fbd35d}
+#slot-rc,#slot-rocket {background:linear-gradient(135deg,#484237,#242426);border-color:#cbb9805c}
+#combat-chain .chain-live,#combat-chain .chain-ghost,#combat-medal b {color:#ffd44b}
+.medal-icon {background:linear-gradient(135deg,#ffe396,#b49147 48%,#242428 49%,#6b6044)}
+.medal-icon svg,#result-medals svg {stroke:#ffe09a}
+#result-medals article {background:#222224;border-color:#c6ab6133}
+#squad-presentation,#squad-presentation[data-team] {--squad-accent:#ffcf3d;background:linear-gradient(180deg,#111113bd,transparent 28%)}
+.squad-score {background:#19191bdc}
+#minimap.round-map,#minimap {border-color:#b8ad8a75;background:#202124}
+.touch-button,.hud-actions button {background:#20202242;border-color:#e9e6dd40;color:#f3f2ed}
+.touch-button.active,.touch-button.selected,.thermal-button[aria-pressed=true] {background:#86713960;border-color:#ffdb73;color:#fff7da;box-shadow:0 0 12px #28221633}
+#slot-atomic,#slot-airstrike {border-color:#c7ae675c;color:#ffe499}
+.squad-names {background:linear-gradient(180deg,#272729,#131315);box-shadow:inset 0 1px #bcae8a59}
+.squad-mvp b,.squad-mvp svg {color:#ffd146}
+.squad-actions button {background:#222224f2;border-color:#c2ac70;color:#fff7de}
