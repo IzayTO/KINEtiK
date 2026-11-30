@@ -37,7 +37,7 @@ const slotOptions=Array.from({length:BOTS+1},(_,id)=>'<option value="'+id+'">'+s
 function editorMarkup() {
   return [
     '<header class="ve-head"><button type="button" data-act="close" class="ve-back" aria-label="Volver a personalización">'+icon('back')+'</button>',
-    '<div class="ve-title"><span>Personalización</span><h1 id="ve-heading">Editor de visor</h1></div>',
+    '<div class="ve-title"><span>K↗　 |　 Laboratorio de movimiento</span><h1 id="ve-heading">Editor de visor</h1></div>',
     '<div class="ve-slots"><button type="button" data-act="prev" aria-label="Personaje anterior">'+icon('back')+'</button>',
     '<select id="ve-slot" aria-label="Personaje en edición">'+slotOptions+'</select><button type="button" data-act="next" aria-label="Personaje siguiente">'+icon('next')+'</button></div>',
     button('copy','Copiar a…','copy'),button('save','Guardar','save'),'</header>',
@@ -97,7 +97,7 @@ export class VisorEditor {
     });
     this.observer=new ResizeObserver(()=>this.redraw(false));
   }
-  open() {
+  open(slot=this.slot) {
     if (this.opened) return;
     this.opened=true; this.dialog.showModal();
     this.observer.observe(this.el('grid')); this.observer.observe(this.el('model'));
@@ -105,7 +105,7 @@ export class VisorEditor {
       try { this.preview=new HelmetPreview(this.el('model'),()=>this.redraw(false)); }
       catch { this.dialog.querySelector('.ve-preview-error').hidden=false; }
     }
-    this.select(this.slot); this.act('close').focus();
+    this.select(slot); this.act('close').focus();
   }
   close() { this.el('art-dialog').close(); this.board.cancel(); this.dialog.close(); }
   select(slot) {

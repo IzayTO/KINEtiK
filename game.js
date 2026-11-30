@@ -19,6 +19,7 @@ import {setupV2Settings} from './settings-v2.js';
 import {refineLevel} from './refinements.js';
 import {Input} from './input.js';
 import {AudioFX} from './audio.js';
+import {MenuStudio} from './menu-studio.js';
 import {InterfaceAudio} from './interface-audio.js';
 import {AimSupport} from './aim-support.js';
 import {CombatUI} from './combat-ui.js';
@@ -47,6 +48,7 @@ let playing=false,started=false,view,input,player,level,clock,frame=0,lastTime=0
 let fps=60,frameCount=0,frameSum=0,hudTime=0,hitTimer=0,hits=0,shots=0,playTime=0,footDistance=0,autoTime=0;
 const audio=new AudioFX(params),preferences=loadPreferences(),arsenal=new Arsenal();
 const motion=new MovementFeedback();
+let menuStudio;
 const interfaceAudio=new InterfaceAudio(audio);
 // Explicit diagnostic mode does not pretend to render a game. Normal startup always requires WebGL.
 const diagnostic=new URLSearchParams(location.search).has('qa');
@@ -56,13 +58,19 @@ audio.preferences=preferences;arsenal.autoReload=preferences.autoReload;
 const events=[],metrics={physicsMS:0,renderMS:0,hudMS:0,minimapMS:0,physicsSteps:0};
 
 function toast(message){$('toast').textContent=message;$('toast').style.opacity='1';clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').style.opacity='0',2200);}
-function tab(name){for(const button of document.querySelectorAll('[data-tab]'))button.classList.toggle('active',button.dataset.tab===name);for(const id of ['settings','map','controls','reticle','match','audio','personalization'])$('tab-'+id).hidden=id!==name;if(name==='map')drawMap($('pause-map'),true);}
+function tab(name){
+ const titles={match:'Selección de modos',personalization:'Personalización',map:'Mapa de la partida'};
+ $('pause').dataset.page=titles[name]?name:'config';
+ $('settings-heading').textContent=titles[name]||'Configuración';
+ if(name==='match')menuStudio?.syncMaps();
+ $('tab-'+name).scrollTop=0;
+ for(const button of document.querySelectorAll('[data-tab]'))button.classList.toggle('active',button.dataset.tab===name);for(const id of ['settings','map','controls','reticle','match','audio','personalization'])$('tab-'+id).hidden=id!==name;if(name==='map')drawMap($('pause-map'),true);}
 function pause(settings=false){
   if(presentation?.active||!$('match-result').hidden||visorEditor?.opened||charmEditor?.opened||$('pixel-page').open||match?.nuclear.impacted)return;
   if(supportUI?.opened){supportUI.close();return;}
   if(editor?.editing){editor.close(false);return;}if(!started){openOptions();return;}playing=false;input.active=false;input.clear();clock.reset();audio.suspend();
   $('resume').hidden=false;$('pause').hidden=false;$('touch-controls').hidden=true;$('hud').hidden=true;
-  if(document.pointerLockElement)document.exitPointerLock();if(settings)tab('settings');
+  if(document.pointerLockElement)document.exitPointerLock();tab(settings?'controls':'settings');
 }
 async function start(){
   if(!view||editor?.editing||presentation?.active)return;
@@ -127,6 +135,10 @@ function refreshSettings(){
 function tick(now){
   frame=requestAnimationFrame(tick);const rawDt=Math.max(0,(now-lastTime)/1000||0),dt=Math.min(rawDt,0.1);lastTime=now;
   if(presentation?.active){presentation.frame(now);return;}
+  if(!playing&&!editor?.editing&&(!$('welcome').hidden||!$('pause').hidden)){
+   if(!document.hidden&&!visorEditor?.opened&&!charmEditor?.opened&&!$('pixel-page').open)menuStudio?.frame(now);
+   return;
+  }
   if(visorEditor?.opened||charmEditor?.opened||$('pixel-page').open||!$('match-result').hidden)return;
   let alpha=1;
   if(playing){
@@ -228,8 +240,8 @@ function tick(now){
   }
   combatUI.frame(dt,editor.editing);fieldHUD.frame(dt,editor.editing);gameUI.frame(dt,editor.editing,playing);supportUI.frame(dt,editor.editing,playing);operationUI.frame(dt,editor.editing,playing);audio.atomic(playing?match.nuclear:null);minimap.updateRadar(match,player,input.yaw,preferences.mapRotate,dt);
   // Reused squad labels are projected every frame by SupportUI.
-  // Render while paused at 30 Hz, reducing battery use without hiding the environment.
-  if(!editor.editing&&(playing||frameCount%2===0)){const renderStart=performance.now();view.render();metrics.renderMS=diagnostic?0:performance.now()-renderStart;}
+  // Menu previews render independently of the simulation.
+  if(!editor.editing&&playing){const renderStart=performance.now();view.render();metrics.renderMS=diagnostic?0:performance.now()-renderStart;}
   frameCount++;frameSum+=rawDt;hudTime+=dt;if(playing)autoTime+=dt;
   if(frameSum>=0.5){fps=frameCount/frameSum;frameCount=0;frameSum=0;}
   if(hudTime>=0.12){
@@ -257,8 +269,8 @@ function tick(now){
   }
 }
 function makeLevel(id){return id==='airport'?createAirport():refineLevel(createLevel());}
-function updateMapIdentity(){document.querySelector('.location b').textContent=level.name;document.querySelector('.map-caption>b').textContent=level.name;document.querySelector('.map-caption>span').textContent=level.id==='airport'?'TERMINAL / PLATAFORMA / CARGA':'COMPLEJO DE MANTENIMIENTO';document.querySelector('.intro-stats b').textContent=level.width+' × '+level.depth;document.querySelector('.map-description h3').textContent=level.name;document.querySelector('.map-description>p').textContent=level.id==='airport'?'Terminal transitable, pasarela, hangar, aeronaves y carga. Seis sectores conectados.':'Un complejo compacto con rutas que se cruzan a distintas alturas.';document.querySelector('.map-description ol').hidden=level.id==='airport';}
-function selectLevel(id){if((level.id||'nodo09')===id)return;const renderer=view.renderer;view.dispose();level=makeLevel(id);player.world=new CollisionWorld(level.solids);player.spawn={...level.spawn};player.reset();match=new Match(player.world,player,arsenal,params,level);view=new V3World(canvas,level,params,{render:!diagnostic,renderer});view.preferences=preferences;resizeGame(true);aimSupport=new AimSupport(match,preferences);Object.assign(combatUI,{match,view});Object.assign(fieldHUD,{match,view});Object.assign(gameUI,{match,view});Object.assign(supportUI,{match,view});operationUI.match=match;minimap.setLevel(level);updateMapIdentity();drawMap($('welcome-map'),false);}
+function updateMapIdentity(){document.querySelector('.location b').textContent=level.name;document.querySelector('.map-description h3').textContent=level.name;document.querySelector('.map-description>p').textContent=level.id==='airport'?'Terminal transitable, pasarela, hangar, aeronaves y carga. Seis sectores conectados.':'Un complejo compacto con rutas que se cruzan a distintas alturas.';document.querySelector('.map-description ol').hidden=level.id==='airport';}
+function selectLevel(id){if((level.id||'nodo09')===id)return;const renderer=view.renderer;view.dispose();level=makeLevel(id);player.world=new CollisionWorld(level.solids);player.spawn={...level.spawn};player.reset();match=new Match(player.world,player,arsenal,params,level);view=new V3World(canvas,level,params,{render:!diagnostic,renderer});view.preferences=preferences;resizeGame(true);aimSupport=new AimSupport(match,preferences);Object.assign(combatUI,{match,view});Object.assign(fieldHUD,{match,view});Object.assign(gameUI,{match,view});Object.assign(supportUI,{match,view});operationUI.match=match;minimap.setLevel(level);updateMapIdentity();}
 function setupConfigTransfer(){
  const snapshot=()=>configurationSnapshot(params,preferences,editor.exportLayouts(),matchConfig),status=$('configuration-status');
  $('export-configuration').onclick=()=>{downloadConfiguration(snapshot());status.textContent='Configuración exportada: ajustes y ambos perfiles del HUD.';};
@@ -295,8 +307,8 @@ function updateMatchHUD(){
  const left=Math.max(0,match.config.minutes*60-match.time),time=match.config.minutes===0?'SIN LÍMITE':Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');$('match-status').textContent=(match.config.mode==='lab'?'LABORATORIO':match.config.mode==='training'?'ENTRENAMIENTO':match.config.mode==='ffa'?'LIBRE · '+time:(match.config.mode==='confirmed'?'BAJA CONFIRMADA · ':match.config.mode==='ctf'?'BANDERAS · ':match.config.mode==='domination'?'DOMINACIÓN · ':'EQUIPOS · ')+time)+(a.alive&&match.time<a.spawnUntil?' · PROTEGIDO':'');
  $('auto-reload').textContent='AUTO RECARGA: '+(preferences.autoReload?'ON':'OFF');$('auto-reload').setAttribute('aria-pressed',String(preferences.autoReload));
 }
-function openMatchMenu(){supportUI?.close(false);playing=false;input.active=false;input.clear();clock.reset();if(document.pointerLockElement)document.exitPointerLock();$('welcome').hidden=true;$('hud').hidden=true;$('touch-controls').hidden=true;$('pause').hidden=false;$('match-result').hidden=true;$('resume').hidden=!started;tab('match');}
-function openOptions(){supportUI?.close(false);playing=false;input.active=false;input.clear();clock.reset();audio.suspend();if(document.pointerLockElement)document.exitPointerLock();$('welcome').hidden=true;$('hud').hidden=true;$('touch-controls').hidden=true;$('pause').hidden=false;$('resume').hidden=!started;tab('settings');}
+function openMatchMenu(){supportUI?.close(false);playing=false;input.active=false;input.clear();clock.reset();if(document.pointerLockElement)document.exitPointerLock();$('welcome').hidden=true;$('hud').hidden=true;$('touch-controls').hidden=true;$('pause').hidden=false;$('match-result').hidden=true;$('resume').hidden=!started||match.ended;tab('match');}
+function openOptions(){supportUI?.close(false);playing=false;input.active=false;input.clear();clock.reset();audio.suspend();if(document.pointerLockElement)document.exitPointerLock();$('welcome').hidden=true;$('hud').hidden=true;$('touch-controls').hidden=true;$('pause').hidden=false;$('resume').hidden=!started||match.ended;tab('controls');}
 function home(){motion.reset();$('prop-haze').style.opacity='0';supportUI?.reset();match.nuclear.reset();operationUI.reset();playing=false;started=false;match.running=false;match.remote.reset();gameUI.reset();gameUI.releaseCapture();input.active=false;input.clear();clock.reset();audio.suspend();if(document.pointerLockElement)document.exitPointerLock();$('pause').hidden=true;$('welcome').hidden=false;$('hud').hidden=true;$('touch-controls').hidden=true;$('match-result').hidden=true;}
 function showSquad(){
  $('prop-haze').style.opacity='0';
@@ -323,7 +335,7 @@ function setupMatchUI(){
  for(const b of document.querySelectorAll('[data-pick-mode]'))b.onclick=()=>{$('match-mode').value=b.dataset.pickMode;$('match-mode').onchange();$('match-config').hidden=false;};
  $('open-visor').onclick=async()=>{
   const button=$('open-visor');button.disabled=true;
-  try{if(!visorEditor){const {VisorEditor}=await import('./visor-editor.js');visorEditor=new VisorEditor();}visorEditor.open();}
+  try{if(!visorEditor){const {VisorEditor}=await import('./visor-editor.js');visorEditor=new VisorEditor();}visorEditor.open(0);}
   catch(error){toast('No se pudo abrir el editor de visor.');console.error(error);}
   finally{button.disabled=false;}
  };
@@ -334,17 +346,19 @@ function setupMatchUI(){
   converter.showModal();
  };
  $('close-converter').onclick=()=>converter.close();
- $('open-charms').onclick=async()=>{
-  const button=$('open-charms');button.disabled=true;
-  try{if(!charmEditor){const {CharmEditor}=await import('./charm-editor.js');charmEditor=new CharmEditor(()=>view);}charmEditor.open();}
+ $('charm-rack').onclick=async e=>{
+  const button=e.target.closest('[data-charm]');if(!button)return;button.disabled=true;
+  try{if(!charmEditor){const {CharmEditor}=await import('./charm-editor.js');charmEditor=new CharmEditor(()=>view);}charmEditor.open(0,button.dataset.charm);}
   catch(error){toast('No se pudo abrir el editor de llaveros.');console.error(error);}
   finally{button.disabled=false;}
  };
- $('home-options').onclick=openOptions;$('options-home').onclick=home;
+ $('home-options').onclick=openOptions;$('options-home').onclick=()=>{if(!started||match.ended){home();return;}
+  $('pause').hidden=true;$('welcome').hidden=false;};
+ $('home-custom').onclick=()=>{openOptions();tab('personalization');};
  const read=()=>{for(const key of fields){const val=$('match-'+key).value;matchConfig[key]=typeof MATCH_DEFAULTS[key]==='number'?+val:val;}try{localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));}catch{}return matchConfig;};
- $('map-select').value=matchConfig.map;const mapChoice=e=>{matchConfig.map=e.target.value;$('match-map').value=$('map-select').value=matchConfig.map;try{localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));}catch{}};$('map-select').onchange=$('match-map').onchange=mapChoice;$('map-play').onclick=()=>{beginSimulation(read());start();};
+ $('map-select').value=matchConfig.map;const mapChoice=e=>{matchConfig.map=e.target.value;$('match-map').value=$('map-select').value=matchConfig.map;if(!$('tab-match').hidden)menuStudio?.syncMaps();try{localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));}catch{}};$('map-select').onchange=$('match-map').onchange=mapChoice;$('map-play').onclick=()=>{beginSimulation(read());start();};
  $('configure-match').onclick=()=>{$('match-config').hidden=true;openMatchMenu();};$('begin-match').onclick=()=>{beginSimulation(read());start();};$('restart-match').onclick=()=>{beginSimulation(read());start();};$('result-restart').onclick=()=>{beginSimulation();start();};$('result-menu').onclick=openMatchMenu;
- $('return-menu').onclick=home;
+ $('return-menu').onclick=()=>$('options-home').click();
  $('auto-reload').onclick=e=>{if(editor.editing)return;e.stopPropagation();preferences.autoReload=!preferences.autoReload;arsenal.autoReload=preferences.autoReload;savePreferences(preferences);updateMatchHUD();};
 }
 try{
@@ -358,11 +372,11 @@ try{
   minimap=new Minimap($('minimap-canvas'),level);supportUI=new SupportUI(match,view,input,minimap,()=>playing,()=>{audio.unlock();Promise.resolve(audio.ctx?.resume()).then(()=>processMatchEvents());});reticle=new Reticle($('reticle'),preferences);refreshV2=setupV2Settings(preferences,()=>{minimap.shape=preferences.mapShape;minimap.last=-Infinity;reticle.update(0,view.camera.fov,innerHeight);});
   $('customize-hud').onclick=()=>{gameUI.capture();playing=false;input.active=false;input.clear();clock.reset();$('pause').hidden=true;$('hud').hidden=false;$('touch-controls').hidden=false;editor.begin();};
   $('reset-targets').onclick=()=>{beginSimulation();toast('Partida reiniciada');};
-  setupMatchUI();
+  setupMatchUI();menuStudio=new MenuStudio(makeLevel,diagnostic);
   if(diagnostic){const flag=document.createElement('div');flag.className='qa-flag';flag.textContent='QA · SIN RENDERIZADO 3D';document.body.append(flag);}
 
-  setupSettings();setupConfigTransfer();updateMapIdentity();drawMap($('welcome-map'),false);
-  if(input.touchMode)$('start-help').textContent='Joystick · Mirada táctil · Botones simultáneos';
+  setupSettings();setupConfigTransfer();updateMapIdentity();
+
   resizeGame(true);
   window.addEventListener('resize',()=>{resizeGame();input.clear();clock.reset();});
   window.visualViewport?.addEventListener('resize',()=>resizeGame());

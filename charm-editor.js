@@ -29,7 +29,7 @@ export function parseCharmArt(text,cols=COLS,rows=ROWS){
  return pixels;
 }
 function markup(){return `
- <header class="ve-head"><div class="ve-title"><span>Personalización</span><h1>Llaveros LED</h1></div>
+ <header class="ve-head"><div class="ve-title"><span>K↗　 |　 Laboratorio de movimiento</span><h1>Editor de llaveros</h1></div>
  <button type="button" data-act="close">Volver</button></header>
  <div class="charm-loadout"><label>Diseño de <select data-field="actor">${actors.map(id=>'<option value="'+id+'">'+actorName(id)+'</option>').join('')}</select></label>
  <label>Arma <select data-field="weapon">${Object.entries(CHARMS).map(([key,name])=>'<option value="'+key+'">'+name+'</option>').join('')}</select></label>
@@ -113,11 +113,11 @@ export class CharmEditor{
   list.disabled=this.act('load-preset').disabled=this.act('remove-preset').disabled=empty;
   this.field('preset-name').value=list.value;
  }
- open(){
+ open(actor=this.actor,weapon=this.weapon){
   if(this.opened)return;this.dialog.showModal();const canvas=this.el('#charm-model');
   try{this.preview=new CharmPreview(canvas,this.getView(),()=>this.redraw(false));}catch{this.preview=null;}
   this.el('.ve-preview-error').hidden=!!this.preview;this.act('whole').disabled=!this.preview;
-  this.select(this.actor,this.weapon);this.refreshPresets();this.resize.observe(this.el('#charm-grid'));this.resize.observe(this.el('.ve-stage'));
+  this.select(actor,weapon);this.refreshPresets();this.resize.observe(this.el('#charm-grid'));this.resize.observe(this.el('.ve-stage'));
  }
  close(){
   if(!this.opened)return;this.closeArt(false);this.board.cancel();this.resize.disconnect();cancelAnimationFrame(this.frame);this.frame=0;

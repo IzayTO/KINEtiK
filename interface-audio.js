@@ -25,10 +25,41 @@ const cues = {
 
 const menus = '#welcome, #pause, #hud-editor, #visor-editor, #strike-panel, #squad-presentation, #match-result';
 
+// Short recordings synthesized once from a soft impact, friction and damped metal.
+const mechanical = {
+  press: {duration:.10, body:182, ring:935, latch:.019, friction:.16},
+  engage: {duration:.16, body:143, ring:716, latch:.041, friction:.25},
+  release: {duration:.13, body:118, ring:523, latch:.027, friction:.32},
+};
+
+function switchBuffer(ctx, profile) {
+  const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * profile.duration), ctx.sampleRate);
+  const samples = buffer.getChannelData(0);
+  let noise = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / ctx.sampleRate, after = Math.max(0, t - profile.latch);
+    const white = Math.random() * 2 - 1;
+    noise += (white - noise) * .24;
+    const body = Math.sin(Math.PI * 2 * profile.body * t) * Math.exp(-t * 85);
+    const contact = noise * Math.exp(-t * 115) + white * profile.friction * Math.exp(-t * 235);
+    const latch = t > profile.latch ? (noise + .23 * Math.sin(Math.PI * 2 * profile.ring * after)) * Math.exp(-after * 130) : 0;
+    samples[i] = (.19 * body + .36 * contact + .22 * latch) * Math.min(1, t * 1500);
+  }
+  return buffer;
+}
+
+const studioSurfaces = '#welcome, #pause, #visor-editor, #charm-editor, #pixel-page, #hud-editor, #match-result';
+function menuCue(button) {
+  if (button.matches('#options-home, #close-converter, #return-menu, [data-act=close], [data-act=cancel-art], #hud-cancel')) return 'release';
+  if (button.matches('#start, #resume, #begin-match, #open-visor, #open-converter, #configure-match, #home-options, #home-custom, [data-charm], [data-pick-mode], [data-act=save], #convert, #hud-save')) return 'engage';
+  return 'press';
+}
+
 export class InterfaceAudio {
   constructor(engine) {
     this.engine = engine;
     this.active = new Set();
+    this.buffers = new Map();
     this.lastTap = -Infinity;
     this.resumeTicket = 0;
   }
@@ -44,15 +75,29 @@ export class InterfaceAudio {
       const button = event.target.closest?.('button');
       if (!event.isTrusted || !button || button.disabled || button.closest('[hidden], [inert]')) return;
       if (button.id === 'strike-confirm') return; // Already has the dispatch sound.
-      if (button.closest(menus) || button.matches('#map-button, #settings-button, #auto-reload')) {
+      if (button.closest(studioSurfaces)) {
+        this.play(menuCue(button), true);
+      } else if (button.closest(menus) || button.matches('#map-button, #settings-button, #auto-reload')) {
         this.play('tap', true);
       }
     }, true);
     root.addEventListener('change', event => {
       const control = event.target;
-      if (event.isTrusted && control.closest?.(menus) && control.matches('select, input[type=checkbox], input[type=radio], input[type=range], input[type=color]')) {
-        this.play('tap', true);
+      if (event.isTrusted && control.closest?.(menus + ', ' + studioSurfaces) && control.matches('select, input[type=checkbox], input[type=radio], input[type=range], input[type=color]')) {
+        this.play('press', true);
       }
+    });
+    const converter = root.querySelector('#pixel-page iframe');
+    converter?.addEventListener('load', () => {
+      const doc = converter.contentDocument;
+      if (!doc) return;
+      doc.addEventListener('click', event => {
+        const button = event.target.closest?.('button:not(.pixel), .file-btn');
+        if (event.isTrusted && button && !button.disabled) this.play(menuCue(button), true);
+      });
+      doc.addEventListener('change', event => {
+        if (event.isTrusted && event.target.matches('input, select')) this.play('press', true);
+      });
     });
     const refreshVolume = () => { if (this.output) this.output.gain.value = this.volume; };
     root.addEventListener('input', refreshVolume);
@@ -75,7 +120,7 @@ export class InterfaceAudio {
   play(kind, gesture = false) {
     if (document.hidden || this.volume <= 0) return;
     const now = performance.now();
-    if (kind === 'tap') {
+    if (kind === 'tap' || mechanical[kind]) {
       if (now - this.lastTap < 55) return;
       this.lastTap = now;
     }
@@ -84,23 +129,36 @@ export class InterfaceAudio {
     const ctx = gesture ? this.engine.getContext() : this.engine.ctx;
     if (!ctx) return;
     if (ctx.state === 'running') {
-      this.emit(ctx, cues[kind]);
+      this.emit(ctx, kind);
     } else if (gesture && ctx.state !== 'closed') {
       const ticket = ++this.resumeTicket;
       ctx.resume().then(() => {
         if (ticket === this.resumeTicket && ctx.state === 'running' && !document.hidden && this.volume > 0 && performance.now() - now < 400) {
-          this.emit(ctx, cues[kind]);
+          this.emit(ctx, kind);
         }
       }).catch(() => {});
     }
   }
 
-  emit(ctx, cue) {
+  emit(ctx, kind) {
     if (!this.output) {
       this.output = ctx.createGain();
       this.output.connect(ctx.destination);
     }
     this.output.gain.value = this.volume;
+    if (mechanical[kind]) {
+      if (!this.buffers.has(kind)) this.buffers.set(kind, switchBuffer(ctx, mechanical[kind]));
+      const source = ctx.createBufferSource();
+      source.buffer = this.buffers.get(kind);
+      source.playbackRate.value = .96 + Math.random() * .08;
+      source.connect(this.output);
+      this.active.add(source);
+      source.onended = () => { source.disconnect(); this.active.delete(source); };
+      source.start();
+      return;
+    }
+    const cue = cues[kind];
+    if (!cue) return;
     const start = ctx.currentTime;
     for (const [delay, pitch, duration, level, endPitch] of cue.notes) {
       const source = ctx.createOscillator(), envelope = ctx.createGain();
