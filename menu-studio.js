@@ -41,14 +41,15 @@ function exhibit(scene){
 // Make catalog stills once with the actual level geometry, using the exhibit renderer.
 function arenaImage(renderer,level,id){
  const airport=id==='airport',scene=new T.Scene(),materials={};
- for(const [k,color] of Object.entries(PALETTE))materials[k]=new T.MeshLambertMaterial({color,flatShading:true});
+ for(const [k,color] of Object.entries({...PALETTE,...level.palette}))materials[k]=new T.MeshLambertMaterial({color,flatShading:true});
  const architecture={scene,level,materials,renderer,shootables:[]};
  WorldView.prototype.buildArchitecture.call(architecture);WorldView.prototype.buildSigns.call(architecture);
  scene.background=new T.Color(airport?0x81909c:0x42454a);scene.fog=new T.Fog(scene.background,48,140);
  scene.add(new T.HemisphereLight(0xe8ebf3,0x716141,1.35));
  const sun=new T.DirectionalLight(0xffdea8,2.2);sun.position.set(-10,17,-7);scene.add(sun);
  const camera=new T.PerspectiveCamera(41,2.45,.1,200);
- if(airport){camera.position.set(6,5,17);camera.lookAt(-17,8,39);}
+ if(level.indoor){camera.position.set(3,2.5,28);camera.lookAt(5,1.9,14);}
+ else if(airport){camera.position.set(6,5,17);camera.lookAt(-17,8,39);}
  else{camera.position.set(10,3.6,29);camera.lookAt(-8,3,-13);}
  renderer.setSize(490,200,false);renderer.render(scene,camera);
  const url=renderer.domElement.toDataURL('image/jpeg',.89);

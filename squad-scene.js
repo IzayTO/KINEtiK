@@ -7,6 +7,7 @@ import {PropParts} from './prop-geometry.js';
 // The presentation camera sees the map, its ordinary lighting and the posing squad.
 const PHOTO_LAYER=1;
 const stages={
+ complejo09:{x:5,z:21,dx:0,dz:-1},
  nodo09:{x:0,z:35.8,dx:0,dz:1},
  airport:{x:17,z:19.5,dx:-.70,dz:-.714}
 };

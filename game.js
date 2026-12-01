@@ -6,6 +6,7 @@ import {MatchEnding} from './match-verdict.js';
 import {OperationUI,medalIcon} from './operation-ui.js';
 import {SupportUI} from './support-ui.js';
 import {GameInterface,quickConfig} from './interface.js';
+import {createComplex} from './complex09.js';
 import {createAirport} from './airport.js';
 import {configurationSnapshot,parseConfiguration,downloadConfiguration} from './config-io.js';
 import {DEFAULTS,Player,CollisionWorld,FixedClock,clamp} from './physics.js';
@@ -102,12 +103,12 @@ function reset(){if(match?.staging||match?.nuclear.restricted)return;player.rese
 function drawMap(container,withPlayer){
   if(!level)return;let shapes='';
   for(const v of level.visuals){
-    if(v.id==='ground'||v.id==='route'||v.id.includes('lip')||v.id.includes('fascia')||v.id.includes('trim')||v.id.includes('rib'))continue;
-    const fill=['teal','coral','yellow'].includes(v.mat)?({teal:'#8299b5',coral:'#b56f59',yellow:'#bdab76'}[v.mat]):v.mat==='asphalt'?'#2d3949':'#536377';
+    if(v.id==='roof'||v.id==='ground'||v.id==='route'||v.id.includes('lip')||v.id.includes('fascia')||v.id.includes('trim')||v.id.includes('rib'))continue;
+    const fill=level.palette?.[v.mat]?'#'+level.palette[v.mat].toString(16):['teal','coral','yellow'].includes(v.mat)?({teal:'#8299b5',coral:'#b56f59',yellow:'#bdab76'}[v.mat]):v.mat==='asphalt'?'#2d3949':'#536377';
     if(v.type==='box')shapes+=`<rect x="${v.x-v.w/2}" y="${v.z-v.d/2}" width="${v.w}" height="${v.d}" fill="${fill}" stroke="#a8b8cc" stroke-opacity=".2" stroke-width=".12" transform="rotate(${v.angle*180/Math.PI} ${v.x} ${v.z})"/>`;
     else if(v.poly)shapes+=`<polygon points="${v.poly.map(p=>p.join(',')).join(' ')}" fill="${fill}" stroke="#becbdc" stroke-opacity=".35" stroke-width=".2"/>`;
   }
-  const path=level.id==='airport'?'M-42 42 L-40 28 L-40 -26 L-24 -26 L-24 -12 L-14 -12 L-14 -18 L36 -18 L36 -40 L57 -40 L57 44 L20 44 L20 24 L-5 24 L-5 40 L-42 42':'M0 39 L-3 23 L-3 9 L-3 -8 L25 -8 L25 2 L14 2 L14 18 L14 30 L43 30 L43 -19 L11 -19 L11 -35 L-17 -35 L-17 -21 L-34 -21 L-34 -12 L-29 -10 L-16 -10 L-16 20 L-3 20 L0 39';
+  const path=level.indoor?'':level.id==='airport'?'M-42 42 L-40 28 L-40 -26 L-24 -26 L-24 -12 L-14 -12 L-14 -18 L36 -18 L36 -40 L57 -40 L57 44 L20 44 L20 24 L-5 24 L-5 40 L-42 42':'M0 39 L-3 23 L-3 9 L-3 -8 L25 -8 L25 2 L14 2 L14 18 L14 30 L43 30 L43 -19 L11 -19 L11 -35 L-17 -35 L-17 -21 L-34 -21 L-34 -12 L-29 -10 L-16 -10 L-16 20 L-3 20 L0 39';
   const x=withPlayer?player.x:level.spawn.x,z=withPlayer?player.z:level.spawn.z,yaw=withPlayer?input.yaw:0;
   container.innerHTML=`<svg viewBox="${-(Math.max(level.width,level.depth)+10)/2} ${-(Math.max(level.width,level.depth)+10)/2} ${Math.max(level.width,level.depth)+10} ${Math.max(level.width,level.depth)+10}" role="img" aria-label="Plano de ${level.name}"><defs><pattern id="grid-${withPlayer?'p':'w'}" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M5 0H0V5" fill="none" stroke="#a6b9d0" stroke-opacity=".12" stroke-width=".15"/></pattern></defs><rect x="-50" y="-50" width="100" height="100" fill="url(#grid-${withPlayer?'p':'w'})"/>${shapes}<path d="${path}" fill="none" stroke="#becddf" stroke-width=".65" stroke-dasharray="1.8 1.4" opacity=".8"/>${level.zones.map(v=>[v.x,v.z,v.name.slice(0,2)]).map(([a,b,t])=>`<circle cx="${a}" cy="${b}" r="3.2" fill="#24354c"/><text x="${a}" y="${b+1.1}" text-anchor="middle" font-family="Arial" font-size="3" fill="#dce4ef">${t}</text>`).join('')}<g transform="translate(${x} ${z}) rotate(${-yaw*180/Math.PI})"><circle r="3.4" fill="#b7c6da" fill-opacity=".15"/><path d="M0 -2.8L1.8 2L0 1L-1.8 2Z" fill="#e5ecf4"/></g></svg>`;
 }
@@ -149,7 +150,7 @@ function tick(now){
       input.remoteMode=match.remote.engaged;input.throwableMode=!!match.player.held&&match.player.held!=='rocket';input.actionADS=(arsenal.selected!==0||match.player.held==='rocket')&&!input.throwableMode;
       const wasSlide=player.sliding,wasSpeed=player.speed,sample=supportUI.opened?{x:0,z:0,yaw:input.yaw,pitch:input.pitch,actions:[],fire:false,aim:false}:input.sample(true);match.nuclear.filterInput(sample);
       if(match.nuclear.impacted){match.player.yaw=input.yaw;match.player.pitch=input.pitch;match.step(h);steps++;return;}
-      if(match.staging){if(match.weather?.storm&&sample.actions?.includes('flashlight'))match.player.lampOn=!match.player.lampOn;match.player.yaw=input.yaw;match.player.pitch=input.pitch;player.previous={x:player.x,y:player.y,z:player.z};match.step(h);if(!match.staging){input.clear();footDistance=0;}steps++;return;}
+      if(match.staging){if((match.level.indoor||match.weather?.storm)&&sample.actions?.includes('flashlight'))match.player.lampOn=!match.player.lampOn;match.player.yaw=input.yaw;match.player.pitch=input.pitch;player.previous={x:player.x,y:player.y,z:player.z};match.step(h);if(!match.staging){input.clear();footDistance=0;}steps++;return;}
       const aimOrigin={x:player.x,y:player.y+view.eye,z:player.z};
       [input.yaw,input.pitch]=aimSupport.track(h,aimOrigin,input.yaw,input.pitch,sample.aim&&!match.nuclear.restricted&&!match.remote.engaged&&!match.player.held&&!match.player.throwAction&&arsenal.selected!==0&&!arsenal.reload,input.touchMode||preferences.assistMouse);
       sample.yaw=input.yaw;sample.pitch=input.pitch;
@@ -160,7 +161,7 @@ function tick(now){
          match.dummyDesign=1+(match.dummyDesign-1+(action==='dummy-next'?1:19))%20;
          $('dummy-design').value=String(match.dummyDesign);
         }
-        else if(action==='flashlight'&&match.weather?.storm&&match.player.alive)match.player.lampOn=!match.player.lampOn;
+        else if(action==='flashlight'&&(match.level.indoor||match.weather?.storm)&&match.player.alive)match.player.lampOn=!match.player.lampOn;
         else if(action==='thermal'&&arsenal.selected===1&&!match.player.held){view.thermal.enabled=(Number(view.thermal.enabled)+1)%3;const b=document.querySelector('.thermal-button');b.setAttribute('aria-pressed',String(!!view.thermal.enabled));b.querySelector('small').textContent=['TÉRMICA','ÁMBAR','TEMPERATURA'][view.thermal.enabled];}
         else if(action==='inspect'){view.weaponFX.inspect();}
         else if(action==='atomic'){if(!match.nuclear.activate())toast('Requiere 41 bajas y usar RC, apoyo aéreo y R-12');sample.fire=sample.fireStart=false;}
@@ -259,7 +260,7 @@ function tick(now){
     document.querySelector('.mode-button small').textContent=triggerLabel||(arsenal.selected===2?(arsenal.shotgunMode==='pump'?'BOMBA':'TÁCTICO'):arsenal.selected===4?'CERROJO':'FILO');
     updateMatchHUD();fieldHUD.refresh();
     document.body.classList.toggle('rifle-equipped',arsenal.selected===1&&!match.player.held&&match.player.alive);
-    if(match.weather?.storm)document.querySelector('.lamp-button').setAttribute('aria-pressed',String(match.player.lampOn));
+    if((match.level.indoor||match.weather?.storm))document.querySelector('.lamp-button').setAttribute('aria-pressed',String(match.player.lampOn));
     metrics.hudMS=performance.now()-hudStart;
     $('render-stats').textContent=`120 Hz · ${view.stats.calls} llamadas · ${Math.round(view.stats.triangles/1000)}k triángulos · ${Math.round(view.scale*100)}% píxel CSS · CPU física ${metrics.physicsMS.toFixed(2)} ms · envío render ${metrics.renderMS.toFixed(2)} ms · HUD ${metrics.hudMS.toFixed(2)} ms${diagnostic?' · QA SIN 3D':''}`;
   }
@@ -268,9 +269,9 @@ function tick(now){
     if(next!==view.dynamicScale){view.dynamicScale=next;resizeGame(true);}
   }
 }
-function makeLevel(id){return id==='airport'?createAirport():refineLevel(createLevel());}
-function updateMapIdentity(){document.querySelector('.location b').textContent=level.name;document.querySelector('.map-description h3').textContent=level.name;document.querySelector('.map-description>p').textContent=level.id==='airport'?'Terminal transitable, pasarela, hangar, aeronaves y carga. Seis sectores conectados.':'Un complejo compacto con rutas que se cruzan a distintas alturas.';document.querySelector('.map-description ol').hidden=level.id==='airport';}
-function selectLevel(id){if((level.id||'nodo09')===id)return;const renderer=view.renderer;view.dispose();level=makeLevel(id);player.world=new CollisionWorld(level.solids);player.spawn={...level.spawn};player.reset();match=new Match(player.world,player,arsenal,params,level);view=new V3World(canvas,level,params,{render:!diagnostic,renderer});view.preferences=preferences;resizeGame(true);aimSupport=new AimSupport(match,preferences);Object.assign(combatUI,{match,view});Object.assign(fieldHUD,{match,view});Object.assign(gameUI,{match,view});Object.assign(supportUI,{match,view});operationUI.match=match;minimap.setLevel(level);updateMapIdentity();}
+function makeLevel(id){if(id==='complejo09')return createComplex();return id==='airport'?createAirport():refineLevel(createLevel());}
+function updateMapIdentity(){document.querySelector('.location b').textContent=level.name;document.querySelector('.map-description h3').textContent=level.name;document.querySelector('.map-description>p').textContent=level.indoor?'Archivo, control y oficinas alrededor de la sala circular.':level.id==='airport'?'Terminal transitable, pasarela, hangar, aeronaves y carga. Seis sectores conectados.':'Un complejo compacto con rutas que se cruzan a distintas alturas.';document.querySelector('.map-description ol').hidden=!!level.id;}
+function selectLevel(id){if((level.id||'nodo09')===id&&!level.indoor)return;const renderer=view.renderer;view.dispose();level=makeLevel(id);player.world=new CollisionWorld(level.solids);player.spawn={...level.spawn};player.reset();match=new Match(player.world,player,arsenal,params,level);view=new V3World(canvas,level,params,{render:!diagnostic,renderer});view.preferences=preferences;resizeGame(true);aimSupport=new AimSupport(match,preferences);Object.assign(combatUI,{match,view});Object.assign(fieldHUD,{match,view});Object.assign(gameUI,{match,view});Object.assign(supportUI,{match,view});operationUI.match=match;minimap.setLevel(level);updateMapIdentity();}
 function setupConfigTransfer(){
  const snapshot=()=>configurationSnapshot(params,preferences,editor.exportLayouts(),matchConfig),status=$('configuration-status');
  $('export-configuration').onclick=()=>{downloadConfiguration(snapshot());status.textContent='Configuración exportada: ajustes y ambos perfiles del HUD.';};
@@ -278,11 +279,20 @@ function setupConfigTransfer(){
  $('configuration-file').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;status.textContent='Cargando configuración…';try{if(file.size>262144)throw new Error('El archivo de ajustes es demasiado grande.');const data=parseConfiguration(JSON.parse(await file.text()),snapshot(),controls);Object.assign(params,data.settings);Object.assign(preferences,data.preferences);editor.store.layouts=data.hud;editor.store.draft=null;editor.store.save();editor.apply();matchConfig=data.match;saveSettings();savePreferences(preferences);localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));for(const [key,val]of Object.entries(matchConfig)){const el=$('match-'+key);if(el){if(el.tagName==='SELECT'&&![...el.options].some(o=>o.value===String(val))){const option=document.createElement('option');option.value=String(val);option.textContent=String(val);el.append(option);}el.value=String(val);}}$('map-select').value=matchConfig.map;$('match-mode').onchange();$('match-bots').oninput();arsenal.autoReload=preferences.autoReload;refreshSettings();refreshV2();resizeGame(true);status.textContent='Configuración personalizada aplicada. El mapa elegido se usa en la siguiente partida.';toast('Configuración personalizada aplicada');}catch(error){status.textContent='No se pudo importar: '+error.message;}finally{e.target.value='';}};
 }
 function beginSimulation(config=matchConfig){
- $('prop-haze').style.opacity='0';presentation?.close();supportUI?.reset();selectLevel(config.map||'nodo09');matchConfig={...matchConfig,...config};try{localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));}catch{}match.start(matchConfig);document.body.classList.toggle('lab-round',match.config.mode==='lab');$('dummy-design').value='1';document.body.classList.toggle('storm-round',match.config.environment==='storm');aimSupport.reset();combatUI.reset();fieldHUD.reset();gameUI.reset();operationUI.reset();view.attachMatch(match);player.previous={x:player.x,y:player.y,z:player.z};input.yaw=match.player.yaw;input.pitch=0;input.clear();clock.reset();events.length=0;arsenal.autoReload=preferences.autoReload;view.eye=1.67;view.landing=0;playTime=0;hits=shots=0;$('hits').textContent='00';$('match-result').hidden=true;$('death-feedback').hidden=true;updateMatchHUD();
+ $('assist-toast').replaceChildren();$('prop-haze').style.opacity='0';presentation?.close();supportUI?.reset();selectLevel(config.map||'nodo09');matchConfig={...matchConfig,...config};try{localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));}catch{}match.start(matchConfig);document.body.classList.toggle('lab-round',match.config.mode==='lab');$('dummy-design').value='1';document.body.classList.toggle('storm-round',match.level.indoor||match.config.environment==='storm');aimSupport.reset();combatUI.reset();fieldHUD.reset();gameUI.reset();operationUI.reset();view.attachMatch(match);player.previous={x:player.x,y:player.y,z:player.z};input.yaw=match.player.yaw;input.pitch=0;input.clear();clock.reset();events.length=0;arsenal.autoReload=preferences.autoReload;view.eye=1.67;view.landing=0;playTime=0;hits=shots=0;$('hits').textContent='00';$('match-result').hidden=true;$('death-feedback').hidden=true;updateMatchHUD();
 }
 function registerHits(result){if(result.length){hits+=result.length;hitTimer=.12;audio.sound('hit');$('hits').textContent=String(hits).padStart(2,'0');}}
 function processMatchEvents(){
  for(const e of match.events){
+  if(e.type==='kill-assist'){
+   if(e.actor===0){const host=$('assist-toast'),line=document.createElement('div');
+    line.className='assist-rise';const points=document.createElement('b');points.textContent='+'+e.points;
+    const label=document.createElement('span');label.textContent='ASISTENCIA';
+    const name=document.createElement('small');name.textContent=e.victim;line.append(points,label,name);
+    host.append(line);while(host.children.length>3)host.firstChild.remove();
+    line.addEventListener('animationend',()=>line.remove(),{once:true});
+   }continue;
+  }
   if(e.type==='lab-message'){toast(e.text);continue;}
   if(e.type==='actor-fall'){view.fallen.add(e);continue;}
   if(e.type==='prop-flame'||e.type==='prop-discharge'){audio.sound(e.type==='prop-flame'?'explosion':'shield-hit',e.position);continue;}
@@ -319,7 +329,7 @@ function showSquad(){
  presentation.open(view,match.result);
  if(document.pointerLockElement)document.exitPointerLock();
 }
-function showResult(){const r=match.result;$('result-title').textContent=(r.reason==='atomic'?'FIN ATÓMICO · ':'GANADOR · ')+r.winner;const medals=$('result-medals');medals.replaceChildren();for(const medal of r.medals||[]){const card=document.createElement('article');card.innerHTML=medalIcon(medal.icon);const title=document.createElement('b'),detail=document.createElement('small');title.textContent=medal.title;detail.textContent=medal.detail;card.append(title,detail);medals.append(card);}const table=document.createElement('table'),head=document.createElement('tr');for(const name of (['ctf','confirmed'].includes(r.mode)?['PARTICIPANTE','BAJAS','CAÍDAS',r.mode==='confirmed'?'CONFIRMADAS':'CAPTURAS']:['PARTICIPANTE','BAJAS','CAÍDAS'])){const th=document.createElement('th');th.textContent=name;head.append(th);}table.append(head);for(const a of r.ranked){const row=document.createElement('tr');for(const value of (['ctf','confirmed'].includes(r.mode)?[a.name,a.kills,a.deaths,a.captures]:[a.name,a.kills,a.deaths])){const td=document.createElement('td');td.textContent=value;if(value===a.name)td.className='name-'+a.team;row.append(td);}table.append(row);}$('result-scores').replaceChildren(table);if(['ctf','domination','confirmed'].includes(r.mode)){const score=document.createElement('p');score.textContent=`AZUL ${r.score.blue} · ROJO ${r.score.red} / ${r.mode==='ctf'?'CAPTURAS':'PUNTOS'}`;$('result-scores').prepend(score);}$('match-result').hidden=false;}
+function showResult(){const r=match.result;$('result-title').textContent=(r.reason==='atomic'?'FIN ATÓMICO · ':'GANADOR · ')+r.winner;const medals=$('result-medals');medals.replaceChildren();for(const medal of r.medals||[]){const card=document.createElement('article');card.innerHTML=medalIcon(medal.icon);const title=document.createElement('b'),detail=document.createElement('small');title.textContent=medal.title;detail.textContent=medal.detail;card.append(title,detail);medals.append(card);}const table=document.createElement('table'),head=document.createElement('tr');for(const name of (['ctf','confirmed'].includes(r.mode)?['PARTICIPANTE','BAJAS','ASIST.','CAÍDAS',r.mode==='confirmed'?'CONFIRMADAS':'CAPTURAS']:['PARTICIPANTE','BAJAS','ASIST.','CAÍDAS'])){const th=document.createElement('th');th.textContent=name;head.append(th);}table.append(head);for(const a of r.ranked){const row=document.createElement('tr');for(const value of (['ctf','confirmed'].includes(r.mode)?[a.name,a.kills,a.assists??0,a.deaths,a.captures]:[a.name,a.kills,a.assists??0,a.deaths])){const td=document.createElement('td');td.textContent=value;if(value===a.name)td.className='name-'+a.team;row.append(td);}table.append(row);}$('result-scores').replaceChildren(table);if(['ctf','domination','confirmed'].includes(r.mode)){const score=document.createElement('p');score.textContent=`AZUL ${r.score.blue} · ROJO ${r.score.red} / ${r.mode==='ctf'?'CAPTURAS':'PUNTOS'}`;$('result-scores').prepend(score);}$('match-result').hidden=false;}
 function setupMatchUI(){
  const squad=new SquadPresentation($('squad-presentation'),()=>{
   showResult();$('result-restart').focus({preventScroll:true});
@@ -331,7 +341,11 @@ function setupMatchUI(){
  for(let i=1;i<=20;i++)designs.add(new Option('Bot '+i,i));
  designs.onchange=()=>{match.dummyDesign=Number(designs.value);designs.blur();};
  const fields=['map','mode','bots','difficulty','team','minutes','limit','quality','crateSeconds','environment','captureLimit','dominationLimit'];for(const key of fields){const el=$('match-'+key);el.value=String(matchConfig[key]);if(!el.value)el.value=String(MATCH_DEFAULTS[key]);}
- const refresh=()=>{const mode=$('match-mode').value;$('elimination-limit-field').firstChild.textContent=mode==='confirmed'?'Límite de confirmaciones':'Límite de eliminaciones';$('capture-limit-field').hidden=mode!=='ctf';$('domination-limit-field').hidden=mode!=='domination';$('elimination-limit-field').hidden=['ctf','domination','lab'].includes(mode);$('match-team').disabled=mode==='ffa'||mode==='lab';$('match-difficulty').disabled=mode==='lab';$('match-bots').disabled=mode==='lab';const n=mode==='lab'?0:+$('match-bots').value;$('bot-count-label').textContent=n;$('bot-warning').textContent=mode==='lab'?'Empiezas solo. Lanza la granada gris para crear un dummy.':n>=12?n+' bots · Mayor carga de CPU. Reduce la cantidad o usa IA adaptativa si baja la fluidez.':n+' bots · Perfiles y percepción activos.';};$('match-bots').oninput=refresh;$('match-mode').onchange=()=>{refresh();for(const b of document.querySelectorAll('[data-pick-mode]'))b.classList.toggle('selected',b.dataset.pickMode===$('match-mode').value);};refresh();
+ const refresh=()=>{const climate=$('match-environment'),indoor=$('match-map').value==='complejo09';
+  if(indoor&&climate.value!=='interior'){climate.dataset.outdoor=climate.value;climate.value='interior';}
+  if(!indoor&&climate.value==='interior')climate.value=climate.dataset.outdoor||'day';
+  climate.disabled=indoor;
+  const mode=$('match-mode').value;$('elimination-limit-field').firstChild.textContent=mode==='confirmed'?'Límite de confirmaciones':'Límite de eliminaciones';$('capture-limit-field').hidden=mode!=='ctf';$('domination-limit-field').hidden=mode!=='domination';$('elimination-limit-field').hidden=['ctf','domination','lab'].includes(mode);$('match-team').disabled=mode==='ffa'||mode==='lab';$('match-difficulty').disabled=mode==='lab';$('match-bots').disabled=mode==='lab';const n=mode==='lab'?0:+$('match-bots').value;$('bot-count-label').textContent=n;$('bot-warning').textContent=mode==='lab'?'Empiezas solo. Lanza la granada gris para crear un dummy.':n>=12?n+' bots · Mayor carga de CPU. Reduce la cantidad o usa IA adaptativa si baja la fluidez.':n+' bots · Perfiles y percepción activos.';};$('match-bots').oninput=refresh;$('match-mode').onchange=()=>{refresh();for(const b of document.querySelectorAll('[data-pick-mode]'))b.classList.toggle('selected',b.dataset.pickMode===$('match-mode').value);};refresh();
  for(const b of document.querySelectorAll('[data-pick-mode]'))b.onclick=()=>{$('match-mode').value=b.dataset.pickMode;$('match-mode').onchange();$('match-config').hidden=false;};
  $('open-visor').onclick=async()=>{
   const button=$('open-visor');button.disabled=true;
@@ -356,7 +370,7 @@ function setupMatchUI(){
   $('pause').hidden=true;$('welcome').hidden=false;};
  $('home-custom').onclick=()=>{openOptions();tab('personalization');};
  const read=()=>{for(const key of fields){const val=$('match-'+key).value;matchConfig[key]=typeof MATCH_DEFAULTS[key]==='number'?+val:val;}try{localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));}catch{}return matchConfig;};
- $('map-select').value=matchConfig.map;const mapChoice=e=>{matchConfig.map=e.target.value;$('match-map').value=$('map-select').value=matchConfig.map;if(!$('tab-match').hidden)menuStudio?.syncMaps();try{localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));}catch{}};$('map-select').onchange=$('match-map').onchange=mapChoice;$('map-play').onclick=()=>{beginSimulation(read());start();};
+ $('map-select').value=matchConfig.map;const mapChoice=e=>{matchConfig.map=e.target.value;$('match-map').value=$('map-select').value=matchConfig.map;refresh();if(!$('tab-match').hidden)menuStudio?.syncMaps();try{localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));}catch{}};$('map-select').onchange=$('match-map').onchange=mapChoice;$('map-play').onclick=()=>{beginSimulation(read());start();};
  $('configure-match').onclick=()=>{$('match-config').hidden=true;openMatchMenu();};$('begin-match').onclick=()=>{beginSimulation(read());start();};$('restart-match').onclick=()=>{beginSimulation(read());start();};$('result-restart').onclick=()=>{beginSimulation();start();};$('result-menu').onclick=openMatchMenu;
  $('return-menu').onclick=()=>$('options-home').click();
  $('auto-reload').onclick=e=>{if(editor.editing)return;e.stopPropagation();preferences.autoReload=!preferences.autoReload;arsenal.autoReload=preferences.autoReload;savePreferences(preferences);updateMatchHUD();};

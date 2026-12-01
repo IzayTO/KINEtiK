@@ -1,4 +1,4 @@
-import {makeCollider,rectPoly} from './physics.js';
+import {CollisionWorld,makeCollider,rectPoly} from './physics.js';
 import {obstruction} from './navigation.js';
 
 // Coordinates are the center of the casing. Mounts face out from the wall.
@@ -14,8 +14,22 @@ const sites={
   ['tank',7,.68,-22],['drum',47,.52,-19],['drum',-16,.52,-35]
  ]
 };
-export function mapProps(map,solids){
- return sites[map].map(([kind,x,y,z,degrees],id)=>{
+export function mapProps(map,solids,placements=sites[map]){
+ if(map!=='complejo09'){
+  const world=new CollisionWorld(solids),placed=placements.filter(p=>p.length>4);
+  placements=placements.map(p=>{
+   if(p.length>4)return p;
+   let best=p,bestGap=-1;
+   for(let i=0;i<70;i++){
+    const x=(Math.random()-.5)*(map==='airport'?114:88),z=(Math.random()-.5)*88;
+    if(!world.support(x,0,z,.05,.05)||!world.clear(x,.015,z,1.6,.78))continue;
+    const gap=Math.min(...placed.map(q=>Math.hypot(q[1]-x,q[3]-z)));
+    if(gap>bestGap){bestGap=gap;best=[p[0],x,p[2],z];}
+   }
+   placed.push(best);return best;
+  });
+ }
+ return placements.map(([kind,x,y,z,degrees],id)=>{
   const panel=kind==='panel',drum=kind==='drum',yaw=(degrees||0)*Math.PI/180;
   const w=panel?.77:drum?.77:.54,h=panel?.90:drum?1.04:1.36,d=panel?.42:w;
   const poly=rectPoly(x,z,w,d,yaw);

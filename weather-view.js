@@ -88,8 +88,12 @@ export class WeatherView{
   this.emitters.frustumCulled=false;this.beams=mistCones();this.group.add(this.emitters,this.beams);this.selectedAt=-1;this.near=[];
  }
  attach(w){
-  this.uniforms.pulse.value=0;this.w=w;this.group.visible=!!w;this.lastEvent=null;this.bolt.visible=false;this.selectedAt=-1;this.near=[];
-  this.glows.forEach(s=>s.visible=false);this.lights.forEach(l=>{l.visible=!!w?.storm;l.intensity=0;});this.beams.count=this.emitters.count=0;
+  this.uniforms.pulse.value=0;this.w=w;this.group.visible=!!w||!!this.view.level.indoor;this.lastEvent=null;this.bolt.visible=false;this.selectedAt=-1;this.near=[];
+  this.glows.forEach(s=>s.visible=false);this.lights.forEach(l=>{l.visible=!!w?.storm||!!this.view.level.indoor;l.intensity=0;});this.beams.count=this.emitters.count=0;
+  if(this.view.level.indoor){
+   for(const obj of [this.sky,this.water,this.rain,this.bolt])obj.visible=false;
+   this.indoorLamps={m:this.view.match,clock:0};
+  }
   if(!w)return;
   this.uniforms.storm.value=Number(w.storm);this.rain.material.opacity=w.storm?.73:.42;
  }
@@ -187,6 +191,10 @@ export class WeatherView{
   for(;i<this.glows.length;i++)this.glows[i].visible=false;
  }
  update(){
+  if(this.indoorLamps){
+   this.indoorLamps.clock=this.view.match.time+this.view.match.warmupElapsed;
+   this.lamps(this.indoorLamps,this.view.camera.position);return;
+  }
   const w=this.w;if(!w||!this.group.visible)return;
   const c=this.view.camera.position;this.sky.position.copy(c);this.uniforms.drift.value=(w.clock*(w.storm?.0035:.0014))%1;
   this.drawRain(c,w);this.drawPuddles(w);

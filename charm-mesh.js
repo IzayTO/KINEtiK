@@ -170,7 +170,7 @@ const fragmentShader=`
   }else{
    // On the rear, keep the hidden tab from overprinting the back of the screen.
    if(vPart<.01 && grid.y<.68)discard;
-   gl_FragColor=vec4(mix(vec3(.009,.012,.015),vec3(.19,.22,.22),vPart),1.);
+   gl_FragColor=vec4(mix(vec3(.009,.012,.015),vec3(.095,.11,.115),vPart),1.);
   }
   #include <colorspace_fragment>
  }`;

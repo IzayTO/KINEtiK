@@ -58,7 +58,7 @@ export class WorldView {
     const gunLight=new THREE.DirectionalLight(0xffecce,2.5);gunLight.position.set(-2,4,2);this.gunScene.add(gunLight);
     this.gunCamera=new THREE.PerspectiveCamera(55,1,0.015,8);
     this.raycast=new THREE.Raycaster();this.raycast.far=150;this.shootables=[];this.targetPlates=[];
-    this.materials={};for(const [name,color]of Object.entries(PALETTE))this.materials[name]=new THREE.MeshLambertMaterial({color,flatShading:true});
+    this.materials={};for(const [name,color]of Object.entries({...PALETTE,...level.palette}))this.materials[name]=new THREE.MeshLambertMaterial({color,flatShading:true});
     this.buildArchitecture();if(typeof document!=='undefined')this.buildSigns();this.buildTargets();this.buildWeapon();this.buildEffects();
     this.aim=0;this.poseSprint=0;this.poseSlide=0;this.eye=1.66;this.recoil=0;this.landing=0;this.jumpKick=0;
     this.phase=0;this.time=0;this.hFov=params.hFov;this.scale=1;this.width=1;this.height=1;this.lastShot=0;
@@ -67,7 +67,7 @@ export class WorldView {
   }
   buildArchitecture(){
     const boxGeometry=new THREE.BoxGeometry(1,1,1),matrix=new THREE.Matrix4(),temp=new THREE.Object3D();
-    for(const name of Object.keys(PALETTE)){
+    for(const name of Object.keys(this.materials)){
       const boxes=this.level.visuals.filter(v=>v.type==='box'&&v.mat===name);
       if(boxes.length){
         const mesh=new THREE.InstancedMesh(boxGeometry,this.materials[name],boxes.length);

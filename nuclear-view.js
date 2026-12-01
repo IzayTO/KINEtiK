@@ -13,7 +13,7 @@ export class NuclearView{
   this.dayMaterials=[];for(const body of view.environment.dayBodies)body.traverse(o=>{if(o.material)this.dayMaterials.push({material:o.material,opacity:o.material.opacity});});
   const sky=view.sky.material;sky.onBeforeCompile=shader=>{shader.uniforms.uAtomicSky=this.skyUniform;shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform float uAtomicSky;').replace('#include <dithering_fragment>','#include <dithering_fragment>\ngl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(0.012,0.016,0.025),uAtomicSky);');};sky.customProgramCacheKey=()=>'atomic-sky-exposure-v2';sky.needsUpdate=true;
  }
- attach(){const v=this.view,skip=new Set([v.sky,this.plane,this.bomb,this.cloud.mesh,v.supportView.plane,v.supportView.bombs,v.field.effects.mesh]);v.sky.traverse(o=>skip.add(o));
+ attach(){if(this.view.level.indoor)return;const v=this.view,skip=new Set([v.sky,this.plane,this.bomb,this.cloud.mesh,v.supportView.plane,v.supportView.bombs,v.field.effects.mesh]);v.sky.traverse(o=>skip.add(o));
   const tint=o=>{if(!o.isMesh||skip.has(o))return;for(const mat of Array.isArray(o.material)?o.material:[o.material]){if(!mat||mat.userData.atomicTint)return;mat.userData.atomicTint=true;const before=mat.onBeforeCompile.bind(mat),cacheKey=mat.customProgramCacheKey();mat.onBeforeCompile=(shader,renderer)=>{before(shader,renderer);Object.assign(shader.uniforms,this.uniforms);shader.uniforms.uAtomicBaked={value:mat.userData.atomicBaked?1:0};
     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vAtomicWorld;').replace('#include <project_vertex>',`#include <project_vertex>
 vec4 atomicPosition=vec4(transformed,1.0);
@@ -34,7 +34,7 @@ if(uAtomicDark<0.999 || uAtomicGlow>0.001){
    };mat.customProgramCacheKey=()=>cacheKey+'-atomic-radial-v2';mat.needsUpdate=true;}};
   v.scene.traverse(tint);v.gunScene.traverse(tint);this.baseFog.copy(v.environment.night?v.environment.nightFog:v.environment.dayFog);this.uniforms.uAtomicDark.value=1;this.uniforms.uAtomicGlow.value=this.uniforms.uAtomicRed.value=this.uniforms.uAtomicPulse.value=this.skyUniform.value=0;this.uniforms.uAtomicRadius.value=Math.min(v.level.width||96,v.level.depth||96)*.66;v.gunScene.visible=true;v.sky.material.color.setScalar(1);this.cloud.mesh.visible=false;
  }
- update(dt,alpha){const v=this.view,n=v.match?.nuclear,active=n?.active,age=active?n.age:0,o=n?.origin||{x:0,y:0,z:0},blast=n?.impactAge??-1,night=v.match?.config.environment!=='day',e=atomicExposure(n,night);
+ update(dt,alpha){if(this.view.level.indoor){this.view.gunScene.visible=true;return;}const v=this.view,n=v.match?.nuclear,active=n?.active,age=active?n.age:0,o=n?.origin||{x:0,y:0,z:0},blast=n?.impactAge??-1,night=v.match?.config.environment!=='day',e=atomicExposure(n,night);
   this.uniforms.uAtomicDark.value=e.dark;this.uniforms.uAtomicGlow.value=e.glow;this.uniforms.uAtomicRed.value=e.red;this.uniforms.uAtomicPulse.value=e.pulse;this.uniforms.uAtomicCenter.value.set(o.x,o.y,o.z);this.skyUniform.value=e.sky;v.scene.fog.color.copy(this.baseFog).lerp(this.darkSky,night&&active&&!n.impacted?Math.max(e.sky,smooth(age/.7)):e.sky);v.gunScene.visible=!n?.restricted;
   // The daylight sun and its halo fade with the sky; no moon or stars are enabled.
   for(const {material,opacity}of this.dayMaterials)material.opacity=opacity*(night?1:1-e.sky);

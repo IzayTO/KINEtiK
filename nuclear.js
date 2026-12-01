@@ -33,9 +33,9 @@ export class Nuclear{
  get restricted(){return this.active&&this.age>=ALARM_SECONDS;}
  get impacted(){return this.impactAt!==null&&this.state!=='done';}
  get impactAge(){return this.impactAt===null?-1:this.match.time-this.impactAt;}
- get available(){const m=this.match;return this.unlocked&&!this.active&&this.state==='idle'&&m.running&&!m.ended&&!m.staging&&m.player.alive&&!m.remote.engaged;}
+ get available(){const m=this.match;return !m.level?.indoor&&this.unlocked&&!this.active&&this.state==='idle'&&m.running&&!m.ended&&!m.staging&&m.player.alive&&!m.remote.engaged;}
  recordUse(kind,actor){if(actor?.human){this.used.add(kind);this.checkUnlock();}}
- checkUnlock(){if(this.unlocked||this.match.player.kills<ATOMIC_KILLS||!['rc','airstrike','rocket'].every(k=>this.used.has(k)))return;this.unlocked=true;this.match.events.push({type:'atomic-earned',actor:0});this.match.awards?.medal('atomic-ready','REACCIÓN LISTA','Operación atómica disponible','atom',0,3);}
+ checkUnlock(){if(this.match.level?.indoor||this.unlocked||this.match.player.kills<ATOMIC_KILLS||!['rc','airstrike','rocket'].every(k=>this.used.has(k)))return;this.unlocked=true;this.match.events.push({type:'atomic-earned',actor:0});this.match.awards?.medal('atomic-ready','REACCIÓN LISTA','Operación atómica disponible','atom',0,3);}
  activate(){if(!this.available)return false;const m=this.match;this.state='alarm';this.started=m.time;const b=m.level.bounds||{minX:-48,maxX:48,minZ:-48,maxZ:48},x=(b.minX+b.maxX)/2,z=(b.minZ+b.maxZ)/2,f=floorAt(m.world,{x,y:100,z},150);this.origin={x,y:f?.y??0,z};m.events.push({type:'atomic-alarm',actor:0});m.awards.medal('village','MATASTE A UN PUEBLO','Arrojaste una bomba atómica','atom',0,4);return true;}
  filterInput(sample){if(!this.restricted)return sample;sample.actions=[];sample.fire=sample.fireStart=sample.aim=sample.jump=sample.slide=sample.crouch=false;sample.fireRelease=null;if(this.impacted)sample.x=sample.z=0;return sample;}
  disarm(a){a.throwAction=null;a.held=null;a.poison=null;a.burnUntil=0;a.arsenal.reload=null;a.arsenal.attack=null;a.body.sliding=false;this.match.supplies.cancel(a);}

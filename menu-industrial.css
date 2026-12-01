@@ -255,3 +255,11 @@
 .hud-shell .weapon-info {
   background:linear-gradient(90deg, rgba(25,26,28,.66), rgba(25,26,28,.38) 62%, rgba(25,26,28,.08));
 }
+#pause .k-map-options:has([data-arena="complejo09"]){grid-template-columns:repeat(3,minmax(0,1fr))}
+#assist-toast{pointer-events:none;text-align:left}
+.assist-rise{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 6px;color:#faf8ef;text-shadow:0 1px 3px #121316;animation:assist-rise 1.75s both}
+.assist-rise b{grid-row:span 2;color:#ffd361;font-size:21px;font-variant-numeric:tabular-nums}
+.assist-rise span{font-size:9px;letter-spacing:.12em;font-weight:750}
+.assist-rise small{font-size:9px;opacity:.8}
+.hud-editing #assist-toast:empty::after{content:"＋50  ASISTENCIA";color:#ffd361;font-size:11px}
+@keyframes assist-rise{0%{opacity:0;transform:translateY(9px)}12%,70%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(-15px)}}
