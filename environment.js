@@ -1,3 +1,4 @@
+import {buildInterior} from './complex-finish.js';
 import {atomicAlarm} from './nuclear.js';
 import * as T from './three.module.min.js';
 import {clamp} from './physics.js';
@@ -62,27 +63,13 @@ export function bakeNightGeometry(meshes,solids,lamps=LAMPS){
  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));geometry.setAttribute('nightAmbient',new T.Float32BufferAttribute(ambientColors,3));geometry.setAttribute('nightLamp',new T.Float32BufferAttribute(lampColors,3));geometry.computeBoundingSphere();geometry.userData={triangles:positions.length/9,lightSamples:cache.size,occlusionChecks:rays};return geometry;
 }
 
-// One repeating tile supplies grain, casting seams and a broad mottled finish.
-function concreteTile(){
- const side=64,data=new Uint8Array(side*side*4),random=randomStream(902),tau=2*Math.PI/side;
- for(let y=0;y<side;y++)for(let x=0;x<side;x++){
-  const stain=Math.sin(tau*x+1.2*Math.sin(tau*y))*Math.cos(tau*y);
-  const seam=x===0||y===0?17:0;
-  const tone=Math.round(225+10*stain+14*(random()-.5)-seam);
-  const i=4*(y*side+x);data[i]=data[i+1]=data[i+2]=tone;data[i+3]=255;
- }
- const tile=new T.DataTexture(data,side,side);
- tile.wrapS=tile.wrapT=T.RepeatWrapping;tile.magFilter=T.LinearFilter;
- tile.minFilter=T.LinearMipmapLinearFilter;tile.generateMipmaps=true;tile.needsUpdate=true;
- return tile;
-}
-
 export class NightEnvironment{
  constructor(view){this.view=view;this.night=false;this.nightMesh=null;this.timer=0;this.pool=[];this.alarmUniforms={uAlarmMix:{value:0},uAlarmPulse:{value:1},uAfterImpact:{value:0}};this.warm=new T.Color(0xffd394);this.red=new T.Color(0xff0802);
   this.sunset=new T.Color(0xffb57f);this.moonBlue=new T.Color(0x829ac7);this.sandFog=new T.Color(0xdfbfa3);this.moonFog=new T.Color(0x344562);
   this.daySky=view.sky.geometry.attributes.color.array.slice();this.dayFog=view.scene.fog.color.clone();this.nightFog=new T.Color(0x171e2a);this.dayBodies=[...view.sky.children];
   this.savedLights=[...view.scene.children,...view.gunScene.children].filter(o=>o.isLight).map(light=>({light,color:light.color.clone(),ground:light.groundColor?.clone(),intensity:light.intensity}));
-  this.lamps=view.level.lamps||LAMPS;this.buildFixtures();this.buildNightSky();
+  this.lamps=view.level.lamps||LAMPS;
+  if(view.level.id!=='complejo09'){this.buildFixtures();this.buildNightSky();}
  }
  buildFixtures(){const scene=this.view.scene,geo=new T.BoxGeometry(1,1,1),shell=new T.MeshLambertMaterial({color:0x304341});this.emitMaterial=new T.MeshBasicMaterial({color:0x69736b});
   const housing=new T.InstancedMesh(geo,shell,this.lamps.length),emitters=new T.InstancedMesh(geo,this.emitMaterial,this.lamps.length),temp=new T.Object3D();
@@ -124,36 +111,27 @@ export class NightEnvironment{
   for(const p of this.surfacePairs||[])p.mesh.material=active?p.storm:p.normal;
  }
  dispose(){
-  this.concrete?.dispose();
+  this.interior?.dispose();
   if(!this.surfacePairs)return;
   this.setStormSurfaces(false);
   for(const material of new Set(this.surfacePairs.map(p=>p.storm)))material.dispose();
  }
  setMode(mode){
-  if(mode==='interior'){
-   if(this.mode===mode)return;
-   this.mode=mode;const v=this.view;
-   const geo=bakeNightGeometry(v.architecture,v.level.solids,this.lamps);
-   geo.computeVertexNormals();
-   const mat=new T.MeshPhongMaterial({color:0xffffff,vertexColors:true,specular:0x080a0a,shininess:4});
-   // Bake the fixed lamps into emissive radiance. Keep diffuse albedo for moving flashlights.
-   this.concrete=concreteTile();
-   mat.onBeforeCompile=shader=>{
-    shader.uniforms.concreteTile={value:this.concrete};
-    shader.vertexShader='attribute vec3 nightAmbient; varying vec3 baseAlbedo; varying vec3 slab;\n'+shader.vertexShader.replace('#include <color_vertex>',`#include <color_vertex>
-     baseAlbedo=nightAmbient*2.75;
-     vec2 surface=abs(normal.y)>.7?position.xz:vec2(abs(normal.x)>.7?position.z:position.x,position.y);
-     slab=vec3(surface*.56,position.y<.025||position.y>2.7?1.:0.);
-    `);
-    shader.fragmentShader='uniform sampler2D concreteTile; varying vec3 baseAlbedo; varying vec3 slab;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-     float finish=mix(1.,texture2D(concreteTile,slab.xy).r,slab.z);
-     totalEmissiveRadiance+=diffuseColor.rgb*finish;
-     diffuseColor.rgb=baseAlbedo*finish;
-    `);
-   };
-   this.nightMesh=new T.Mesh(geo,mat);v.scene.add(this.nightMesh);for(const mesh of v.architecture)mesh.visible=false;
-   this.emitMaterial.color.setHex(0xffffff);v.sky.visible=false;v.scene.fog.color.setHex(0x23262d);
-   for(const {light} of this.savedLights)light.intensity=light.isHemisphereLight ? .55 : .19;
+  if(this.view.level.id==='complejo09'){
+   if(this.interior)return;
+   this.mode='interior';
+   const v=this.view;
+   this.interior=buildInterior(v);
+   this.nightMesh=this.interior.shell;
+   v.sky.visible=false;v.scene.fog.color.setHex(0x101418);
+   v.renderer?.setClearColor(v.scene.fog.color);
+   for(const {light} of this.savedLights){
+    const local=light.parent===v.gunScene;
+    light.intensity=light.isHemisphereLight?(local?.41:.245):(local?.14:.074);
+    if(light.isHemisphereLight){
+     light.color.setHex(0xd2dee1);light.groundColor.setHex(0x73736a);
+    }
+   }
    return;
   }
   const night=['night','rain','storm'].includes(mode),storm=mode==='storm';if(mode===this.mode)return;this.mode=mode;this.night=night;this.setStormSurfaces(storm);const v=this.view;

@@ -30,28 +30,56 @@ const rooms=[
  ['03 · Control',908,271,110,100],['04 · Sala de juntas',676,895,285,265],
  ['05 · Sistemas',1042,839,150,95],['06 · Recepción',731,484,190,145]
 ];
+// Mounts stay in plan coordinates. Throw, gain, edge power and rotation are
+// authored separately: the emergency passages need a much tighter pool.
+const H=4;
 const fixtures=[
- [116,83],[98,211,'red'],[91,370],[272,470],[439,320,'warm'],[567,190],[731,225],[1044,97],
- [910,235,'red'],[991,335],[1155,396,'warm'],[639,467],[1111,632],[303,718],[135,809],
- [670,835],[1038,831,'warm'],[1042,973],[340,971],[127,1110,'red'],[1076,1122,'red']
+ [116,83,'white',6.7,2.94,1.72,0],
+ [98,211,'red',5.95,5.05,1.52,90],
+ [91,370,'white',8.4,3.35,1.72,90],
+ [272,470,'white',7.95,3.28,1.9,45],
+ [439,320,'warm',9.45,4.22,1.65,-45],
+ [567,190,'white',6.9,3.74,1.76,45],
+ [731,225,'white',8.3,3.55,1.66,0],
+ [1044,97,'white',8.95,3.16,1.72,0],
+ [910,235,'red',7.65,5.54,1.58,45],
+ [991,335,'white',7.25,3.02,1.89,-45],
+ [1155,396,'warm',7.9,4.55,1.59,90],
+ [639,467,'white',10.2,3.72,1.84,0],
+ [1111,632,'white',7.6,3.41,1.76,0],
+ [303,718,'white',7.45,3.18,1.74,90],
+ [135,809,'white',9.35,3.82,1.73,90],
+ [670,835,'white',10.65,3.55,1.86,0],
+ [1038,831,'warm',7.25,4.27,1.82,0],
+ [1042,973,'white',8,3.66,1.66,0],
+ [340,971,'white',8.15,3.45,1.61,0],
+ [127,1110,'red',6.45,5.25,1.72,0],
+ [1076,1122,'red',6.2,5.72,1.69,0]
 ];
 const scale=.084, X=x=>(x-620)*scale,Z=y=>(y-607)*scale;
 export function createComplex(){
+ // Keep the high-contrast plan swatches used by the HUD independent of the
+ // dark surface finishes in the level.
  const solids=[],visuals=[],labels=[],targets=[],palette={cement:0x8c8d83,sage:0x899b92,slate:0x8898a4,clay:0xa09187,
   plaster:0x9c9ba6,deck:0x656770,soffit:0x727570,graphite:0x434953,oak:0x978473,cloth:0x596e72,display:0x88b3ae};
  function box(id,x,y,z,w,h,d,mat,solid=true,angle=0){
   visuals.push({id,type:'box',x,y,z,w,h,d,mat,angle});
   if(solid)solids.push(makeCollider(rectPoly(x,z,w,d,angle),y-h/2,y+h/2,id));
  }
- box('ground',0,-.2,0,99,.4,95,'deck');box('roof',0,6.95,0,99,.5,95,'soffit');
+ box('ground',0,-.2,0,99,.4,95,'deck');
+ // The underside is both the rendered soffit and the collision plane.
+ // Keep the old upper bound outside the playable navigation volume.
+ const roofTop=7.2;
+ box('roof',0,H+.25,0,99,.5,95,'soffit',false);
+ solids.push(makeCollider(rectPoly(0,0,99,95),H,roofTop,'roof'));
  const wallColor=(x,z)=>z>917?'slate':z>745?(x>900?'clay':'sage'):z>595?'plaster':x<176?'slate':x<620?'sage':x>1050?'clay':'cement';
  function stroke(points,mat){
   for(let i=1;i<points.length;i++){
    const [a,b]=points[i-1],[c,d]=points[i],angle=Math.atan2(d-b,c-a),length=Math.hypot(d-b,c-a)*scale+.18;
    const x=X((a+c)/2),z=Z((b+d)/2);
-   box('partition',x,3.36,z,length,6.72,1.12,mat,true,angle);
+   box('partition',x,H/2,z,length,H,1.12,mat,true,angle);
    box('trim · plinth',x,.23,z,length,.46,1.16,'graphite',false,angle);
-   box('trim · service rail',x,2.65,z,length,.105,1.15,'soffit',false,angle);
+   box('trim · service rail',x,H-.84,z,length,.105,1.15,'soffit',false,angle);
   }
  }
  for(const line of walls)stroke(line,wallColor(...line[0]));
@@ -94,7 +122,9 @@ export function createComplex(){
   [1018,774,'A–12','SISTEMAS',0],[304,933,'B–11','ADMINISTRACIÓN',0],
   [690,157,'09','PLANTA TÉCNICA',Math.PI],[477,585,'OPERACIONES','COMPLEJO 09',Math.PI]
  ])labels.push({x:X(px),y:2.05,z:Z(pz),text,sub,w:2.65,angle,color:'white'});
- const lamps=fixtures.map(([x,z,type])=>({x:X(x),z:Z(z),y:6.52,r:type==='red'?11:14,color:type==='red'?0xff3135:type==='warm'?0xffbd78:0xd5e6f5,n:[0,-1,0],wall:false}));
+ const lamps=fixtures.map(([x,z,type,r,gain,edge,angle])=>({
+  x:X(x),z:Z(z),y:H-(type==='warm'?.32:type==='red'?.23:.17),
+  r,gain,edge,type,angle:angle*Math.PI/180,color:type==='red'?0xff3135:type==='warm'?0xffbd78:0xd5e6f5,n:[0,-1,0],wall:false}));
  const zones=rooms.map(([name,x,z,w,d])=>({name,x:X(x),z:Z(z),w:w*scale,d:d*scale}));
  const anchors=a=>a.map(([x,z])=>[X(x),Z(z)]);
  const spawnAnchors={blue:anchors([[660,1060],[350,1090],[596,905]]),red:anchors([[786,100],[418,83],[1010,165]])};
@@ -106,7 +136,7 @@ export function createComplex(){
   const drum=props.length%2===0;props.push([drum?'drum':'tank',x,drum?.52:.68,z]);if(props.length===10)break;
  }
  for(const [px,pz] of [[148,604],[1047,776],[319,935]])props.push(['panel',X(px),1.35,Z(pz),0]);
- return {id:'complejo09',name:'Complejo 09',indoor:true,palette,width:99,depth:95,bounds:{minX:-48,maxX:48,minZ:-46,maxZ:46},
+ return {id:'complejo09',name:'Complejo 09',indoor:true,ceilingHeight:H,palette,width:99,depth:95,bounds:{minX:-48,maxX:48,minZ:-46,maxZ:46},
  solids,visuals,labels,targets,zones,lamps,shadows:[],navLinks:[],spawn:{x:X(660),y:0,z:Z(1060),yaw:0},spawnAnchors,
  bases:{blue:spawnAnchors.blue[0],red:spawnAnchors.red[0]},objectiveZones:anchors([[411,365],[90,815],[677,855],[1060,651]]),
  reactiveSites:mapProps('complejo09',solids,props)};
