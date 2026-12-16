@@ -1,3 +1,4 @@
+import {Headlamps} from './headlamp.js';
 import {CharmBatch} from './charm-mesh.js';
 import * as T from './three.module.min.js';
 import {SoldierBatch} from './soldier.js';
@@ -7,7 +8,9 @@ import {PropParts} from './prop-geometry.js';
 // The presentation camera sees the map, its ordinary lighting and the posing squad.
 const PHOTO_LAYER=1;
 const stages={
- complejo09:{x:5,z:21,dx:0,dz:-1},
+ // Sector 04, facing south into the clear half of the circle. The deepest
+ // wing stops at z=29.58; the table ends at z=26.85, well behind the team.
+ complejo09:{x:(665-620)*.084,z:32,dx:0,dz:-1},
  nodo09:{x:0,z:35.8,dx:0,dz:1},
  airport:{x:17,z:19.5,dx:-.70,dz:-.714}
 };
@@ -238,6 +241,7 @@ export class SquadScene{
    this.weapons.push({mesh,rigs,merged});
   }
   this.charms=new CharmBatch(this.group,view.charms.atlas,members.length);
+  if(view.level.indoor||view.match?.weather?.storm)this.headlamps=new Headlamps(this.group,members.length);
   this.group.traverse(node=>node.layers.set(PHOTO_LAYER));
   this.skyPosition=view.sky.position.clone();
   view.sky.position.copy(this.layout.eye);
@@ -289,6 +293,11 @@ export class SquadScene{
  }
  render(time,dt){
   this.soldiers.rigs.forEach((rig,i)=>pose(this.soldiers,rig,this.layout.places[i],time,this.layout.density));
+  if(this.headlamps){
+   this.headlamps.begin();
+   for(const rig of this.soldiers.rigs)this.headlamps.add(rig,false);
+   this.headlamps.end();
+  }
   this.updateCamera(time);
   this.view.sky.position.copy(this.camera.position);
   for(const {mesh,parts} of this.soldiers.batches){
@@ -308,7 +317,7 @@ export class SquadScene{
   }
  }
  dispose(){
-  this.charms.dispose();this.soldiers.dispose();
+  this.headlamps?.dispose();this.charms.dispose();this.soldiers.dispose();
   for(const {mesh,merged} of this.weapons){mesh.dispose();if(merged)mesh.geometry.dispose();}
   this.weaponMaterial.dispose();
   this.group.removeFromParent();

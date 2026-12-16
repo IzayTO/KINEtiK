@@ -1,3 +1,4 @@
+import {setGraphics} from './graphics-profile.js';
 import {MovementFeedback} from './movement-feedback.js';
 import {updateWeather} from './weather-audio.js';
 import {nextOpticMark} from './sniper-optic.js';
@@ -113,7 +114,18 @@ function drawMap(container,withPlayer){
   container.innerHTML=`<svg viewBox="${-(Math.max(level.width,level.depth)+10)/2} ${-(Math.max(level.width,level.depth)+10)/2} ${Math.max(level.width,level.depth)+10} ${Math.max(level.width,level.depth)+10}" role="img" aria-label="Plano de ${level.name}"><defs><pattern id="grid-${withPlayer?'p':'w'}" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M5 0H0V5" fill="none" stroke="#a6b9d0" stroke-opacity=".12" stroke-width=".15"/></pattern></defs><rect x="-50" y="-50" width="100" height="100" fill="url(#grid-${withPlayer?'p':'w'})"/>${shapes}<path d="${path}" fill="none" stroke="#becddf" stroke-width=".65" stroke-dasharray="1.8 1.4" opacity=".8"/>${level.zones.map(v=>[v.x,v.z,v.name.slice(0,2)]).map(([a,b,t])=>`<circle cx="${a}" cy="${b}" r="3.2" fill="#24354c"/><text x="${a}" y="${b+1.1}" text-anchor="middle" font-family="Arial" font-size="3" fill="#dce4ef">${t}</text>`).join('')}<g transform="translate(${x} ${z}) rotate(${-yaw*180/Math.PI})"><circle r="3.4" fill="#b7c6da" fill-opacity=".15"/><path d="M0 -2.8L1.8 2L0 1L-1.8 2Z" fill="#e5ecf4"/></g></svg>`;
 }
 function setupSettings(){
-  const sections={};for(const [id,title]of [['camera','01 / Cámara y respuesta'],['movement','02 / Movimiento'],['performance','03 / Rendimiento']]){const section=document.createElement('section');section.className='settings-group';section.innerHTML='<h3 class="section-label">'+title+'</h3><div class="settings-grid"></div>';$('sliders').append(section);sections[id]=section.lastElementChild;}
+  const sections={};for(const [id,title]of [['camera','01 / Cámara y respuesta'],['movement','02 / Movimiento'],['performance','03 / Gráficos y rendimiento']]){const section=document.createElement('section');section.className='settings-group';section.innerHTML='<h3 class="section-label">'+title+'</h3><div class="settings-grid"></div>';$('sliders').append(section);sections[id]=section.lastElementChild;}
+  const profiles=document.createElement('div');
+  profiles.className='reticle-options';
+  profiles.innerHTML='<label for="graphics-profile">Perfil gráfico<select id="graphics-profile"><option value="performance">Mejor rendimiento</option><option value="medium">Medio</option><option value="high">Alto</option></select></label>';
+  sections.performance.append(profiles);
+  const selector=$('graphics-profile');
+  selector.value=preferences.graphicsProfile;
+  selector.onchange=()=>{
+    preferences.graphicsProfile=selector.value;
+    setGraphics(view,selector.value);
+    savePreferences(preferences);
+  };
   for(const [key,title,min,max,step,unit]of controls){
     const wrap=document.createElement('div');wrap.className='setting';
     wrap.innerHTML=`<label for="setting-${key}">${title}<output id="value-${key}" for="setting-${key}"></output></label><input id="setting-${key}" type="range" min="${min}" max="${max}" step="${step}" value="${params[key]}">`;
@@ -383,7 +395,11 @@ try{
   editor=new HUDEditor({touch:input.touchMode,onClose:({save,persisted})=>{gameUI.releaseCapture();input.clear();clock.reset();$('pause').hidden=false;$('touch-controls').hidden=true;$('hud').hidden=true;tab('controls');if(save)toast(persisted?'Distribución guardada':'Aplicada en esta sesión; almacenamiento no disponible');}});
   combatUI=new CombatUI(match,view,input,preferences,()=>playing&&!editor.editing&&!match.staging&&!match.nuclear.restricted&&match.player.alive&&!match.remote.engaged&&!supportUI?.opened,toast);
   fieldHUD=new FieldHUD(match,view,input);gameUI=new GameInterface(view,match,input);operationUI=new OperationUI(match,input);
-  minimap=new Minimap($('minimap-canvas'),level);supportUI=new SupportUI(match,view,input,minimap,()=>playing,()=>{audio.unlock();Promise.resolve(audio.ctx?.resume()).then(()=>processMatchEvents());});reticle=new Reticle($('reticle'),preferences);refreshV2=setupV2Settings(preferences,()=>{minimap.shape=preferences.mapShape;minimap.last=-Infinity;reticle.update(0,view.camera.fov,innerHeight);});
+  minimap=new Minimap($('minimap-canvas'),level);supportUI=new SupportUI(match,view,input,minimap,()=>playing,()=>{audio.unlock();Promise.resolve(audio.ctx?.resume()).then(()=>processMatchEvents());});reticle=new Reticle($('reticle'),preferences);refreshV2=setupV2Settings(preferences,()=>{
+    const selector=$('graphics-profile');
+    if(selector)selector.value=preferences.graphicsProfile;
+    setGraphics(view,preferences.graphicsProfile);
+    minimap.shape=preferences.mapShape;minimap.last=-Infinity;reticle.update(0,view.camera.fov,innerHeight);});
   $('customize-hud').onclick=()=>{gameUI.capture();playing=false;input.active=false;input.clear();clock.reset();$('pause').hidden=true;$('hud').hidden=false;$('touch-controls').hidden=false;editor.begin();};
   $('reset-targets').onclick=()=>{beginSimulation();toast('Partida reiniciada');};
   setupMatchUI();menuStudio=new MenuStudio(makeLevel,diagnostic);

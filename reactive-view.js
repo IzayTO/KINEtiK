@@ -1,3 +1,4 @@
+import {keepParticle} from './graphics-profile.js';
 import * as T from './three.module.min.js';
 import {PropParts} from './prop-geometry.js';
 
@@ -43,6 +44,18 @@ function cloudTexture(){
   px.set([255,255,255,Math.round(255*clamp((.99-radius)*2.2)**1.3)],(y*n+x)*4);}
  const tex=new T.DataTexture(px,n,n);tex.magFilter=T.LinearFilter;tex.needsUpdate=true;return tex;
 }
+function emit(mesh,shade){
+ const i=mesh.count++;
+ temp.updateMatrix();mesh.setMatrixAt(i,temp.matrix);mesh.setColorAt(i,color.setHex(shade));
+}
+function flush(mesh){
+ mesh.visible=mesh.count>0;
+ if(!mesh.visible)return;
+ const matrices=mesh.instanceMatrix,colors=mesh.instanceColor;
+ matrices.clearUpdateRanges();matrices.addUpdateRange(0,mesh.count*16);
+ colors.clearUpdateRanges();colors.addUpdateRange(0,mesh.count*3);
+ matrices.needsUpdate=colors.needsUpdate=true;
+}
 export class ReactiveView{
  constructor(view){
   this.view=view;this.group=new T.Group();this.group.visible=false;view.scene.add(this.group);this.entries=[];this.batches=[];
@@ -68,7 +81,7 @@ export class ReactiveView{
     arc.facet([point(a,0),point(a,k),point(b,0),point(b,0),point(a,k),point(b,k)],0xffffff);}
   }
   const bolt=arc.finish();this.geometries.push(plane,bolt);this.materials.push(smoke,flame,spark);
-  const fx=(g,m,n)=>{const mesh=new T.InstancedMesh(g,m,Math.max(1,sites.length*n));mesh.count=0;mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);this.group.add(mesh);this.batches.push(mesh);return mesh;};
+  const fx=(g,m,n)=>{const mesh=new T.InstancedMesh(g,m,Math.max(1,sites.length*n));mesh.setColorAt(0,color);mesh.instanceColor.setUsage(T.DynamicDrawUsage);mesh.count=0;mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);this.group.add(mesh);this.batches.push(mesh);return mesh;};
   this.smoke=fx(plane,smoke,12);this.smoke.renderOrder=4;this.flame=fx(plane,flame,11);this.flame.renderOrder=5;this.arc=fx(bolt,spark,4);
  }
  update(m,camera){
@@ -76,18 +89,19 @@ export class ReactiveView{
   const zero=this.zero??=new T.Matrix4().makeScale(0,0,0);
   for(const p of m.reactive.items){const s=this.entries[p.id],damaged=!!p.owner;if(s.damaged===damaged)continue;s.damaged=damaged;
    s.pair.forEach((mesh,j)=>{mesh.setMatrixAt(s.i,!!j===damaged?s.matrix:zero);mesh.instanceMatrix.needsUpdate=true;});}
+  const ratio=this.view.graphics?.particles??1;
   const {flame,smoke,arc}=this;flame.count=smoke.count=arc.count=0;
-  const emit=(mesh,shade)=>{temp.updateMatrix();mesh.setMatrixAt(mesh.count,temp.matrix);mesh.setColorAt(mesh.count++,color.setHex(shade));};
   for(const p of m.reactive.active){const t=m.time-p.born;if(t>=6)continue;
    if(p.kind==='panel'){
     if(t>=3)continue;
-    for(let i=0;i<4;i++){const tick=t*2%1,k=(1-tick)*(.64+.17*i);
+    for(let i=0;i<4;i++){if(!keepParticle(i,ratio))continue;const tick=t*2%1,k=(1-tick)*(.64+.17*i);
      temp.position.set(p.x,p.y-.12,p.z);temp.rotation.set(i*.47,i*1.81+Math.floor(t*2)*.61,p.yaw+.5*i);
      temp.scale.set(2.7*k,k*1.45,2*k);emit(arc,i%2?0x75baff:0xe6faff);}
     continue;
    }
    const fire=t<3,amount=fire?11:12;
    for(let i=0;i<amount;i++){
+    if(!keepParticle(i,ratio))continue;
     const a=i*2.4+p.id*.73,phase=(t*(fire?1.48:.40)+i*.31)%1;
     const radius=fire?(i%5)*1.9*clamp(t*4):1+(i%5)*1.85;
     const s=fire?(1-phase*.53)*(t<.21?3.8:1.55):3+phase*2.8;
@@ -97,7 +111,7 @@ export class ReactiveView{
     emit(fire?flame:smoke,fire?(i%3?0xff8224:0xffdc73):(i%3?0x52575b:0x383f46));
    }
   }
-  for(const mesh of [smoke,flame,arc]){mesh.visible=mesh.count>0;if(mesh.count){mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;}}
+  flush(smoke);flush(flame);flush(arc);
  }
  dispose(){this.group.removeFromParent();for(const m of this.batches)m.dispose();for(const g of this.geometries)g.dispose();for(const m of this.materials)m.dispose();for(const t of this.textures)t.dispose();}
 }

@@ -1,3 +1,4 @@
+import {Headlamps,lampFrame} from './headlamp.js';
 import * as T from './three.module.min.js';
 import {randomStream} from './navigation.js';
 const TAU=2*Math.PI, clamp01=x=>Math.max(0,Math.min(1,x));
@@ -60,6 +61,7 @@ function lines(count,color,opacity){
 export class WeatherView{
  constructor(view){
   this.view=view;this.group=new T.Group();view.scene.add(this.group);this.tmp=new T.Object3D();
+  if(!view.level.indoor){
   this.cloudTex=cloudMap();const u=this.uniforms={cloud:{value:this.cloudTex},drift:{value:0},pulse:{value:0},storm:{value:0},spot:{value:new T.Vector3(0,1,0)}};
   this.sky=new T.Mesh(new T.SphereGeometry(128,32,16),new T.ShaderMaterial({uniforms:u,side:T.BackSide,depthWrite:false,depthTest:false,
    vertexShader:`varying vec2 st;varying vec3 dir;void main(){st=uv;dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -77,23 +79,33 @@ export class WeatherView{
   this.water.frustumCulled=false;this.water.instanceMatrix.setUsage(T.DynamicDrawUsage);
   this.bolt=lines(36,0xf3f5ff,1);this.bolt.material.blending=T.AdditiveBlending;
   this.group.add(this.sky,this.rain,this.water,this.bolt);
+  }
   this.lights=Array.from({length:3},()=>{
    const light=new T.SpotLight(0xfff2d5,0,42,.53,.72,1.4);
    light.castShadow=false;this.group.add(light,light.target);return light;
   });
+  this.glows=[];
+  if(!view.level.indoor){
   this.halos=glowMap();this.glows=Array.from({length:12},()=>{
    const sprite=new T.Sprite(new T.SpriteMaterial({map:this.halos,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));this.group.add(sprite);return sprite;
   });
-  this.emitters=new T.InstancedMesh(new T.SphereGeometry(.054,6,4),new T.MeshBasicMaterial({color:0xfff2d0}),20);
-  this.emitters.frustumCulled=false;this.beams=mistCones();this.group.add(this.emitters,this.beams);this.selectedAt=-1;this.near=[];
+  }
+  this.front=new T.Matrix4();
+  this.near=[null,null];this.next=[null,null];
+  this.beams=mistCones();this.beams.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  this.group.add(this.beams);
  }
  attach(w){
-  this.uniforms.pulse.value=0;this.w=w;this.group.visible=!!w||!!this.view.level.indoor;this.lastEvent=null;this.bolt.visible=false;this.selectedAt=-1;this.near=[];
-  this.glows.forEach(s=>s.visible=false);this.lights.forEach(l=>{l.visible=!!w?.storm||!!this.view.level.indoor;l.intensity=0;});this.beams.count=this.emitters.count=0;
-  if(this.view.level.indoor){
-   for(const obj of [this.sky,this.water,this.rain,this.bolt])obj.visible=false;
-   this.indoorLamps={m:this.view.match,clock:0};
-  }
+  const indoor=this.view.level.indoor,enabled=indoor||!!w?.storm;
+  this.w=w;this.group.visible=!!w||!!indoor;this.lastEvent=null;
+  if(!indoor){this.uniforms.pulse.value=0;this.bolt.visible=false;}
+  this.selectedAt=-1;this.lastClock=-1;this.near.fill(null);this.next.fill(null);
+  this.glows.forEach(s=>s.visible=false);
+  for(const l of this.lights){l.visible=enabled;l.intensity=0;}
+  this.beams.count=0;
+  if(enabled&&!this.hardware)this.hardware=new Headlamps(this.group);
+  if(this.hardware)this.hardware.mesh.visible=enabled;
+  if(indoor)this.indoorLamps={m:this.view.match,clock:0};
   if(!w)return;
   this.uniforms.storm.value=Number(w.storm);this.rain.material.opacity=w.storm?.73:.42;
  }
@@ -152,24 +164,48 @@ export class WeatherView{
    playerLight.position.copy(c);playerLight.target.position.set(.16*Math.sin(t*8)*sway,-.06+.12*Math.cos(t*10)*sway,-10).applyQuaternion(camera.quaternion).add(c);
 
   }
+  const rigs=this.view.soldiers.rigs;
+  const dt=this.lastClock<0?.1:Math.min(.1,Math.max(0,t-this.lastClock));
+  this.lastClock=t;
   if(t>=this.selectedAt){
-   this.selectedAt=t+.32;this.near=m.bots.filter(b=>b.alive&&b.lampOn).sort((a,b)=>Math.hypot(a.body.x-c.x,a.body.z-c.z)-Math.hypot(b.body.x-c.x,b.body.z-c.z)).slice(0,2);
+   // Stable nearest pair, no filtered array, sort or temporary vectors.
+   this.selectedAt=t+.32;
+   let first=null,second=null,da=Infinity,db=Infinity;
+   for(const r of rigs){
+    const b=r.bot;if(!b.alive||!b.lampOn||b.human)continue;
+    const dx=b.body.x-c.x,dz=b.body.z-c.z;
+    const d=(dx*dx+dz*dz)*((r===this.near[0]||r===this.near[1])?.90:1);
+    if(d<da){db=da;second=first;da=d;first=r;}
+    else if(d<db){db=d;second=r;}
+   }
+   const swap=(first&&first===this.near[1])||(second&&second===this.near[0]);
+   this.next[0]=swap?second:first;this.next[1]=swap?first:second;
   }
-  let count=0;
-  for(const b of m.bots)if(b.alive&&b.lampOn){
-   const a=b.waiting?b.waitHeadYaw:b.gunYaw,s=Math.sin(a),z=Math.cos(a);
-   const pos=this.tmp.position;pos.set(b.body.x-.22*s,b.body.y+b.body.height-.13,b.body.z-.22*z);
-   this.tmp.scale.setScalar(1);this.tmp.rotation.set(b.waiting?b.waitPitch:b.pitch,a,0,'YXZ');this.tmp.updateMatrix();
-   this.emitters.setMatrixAt(count,this.tmp.matrix);this.beams.setMatrixAt(count++,this.tmp.matrix);
+  const hardware=this.hardware;
+  hardware.begin();let count=0;
+  for(const r of rigs){
+   const b=r.bot;
+   if(!b.alive||(b.human&&!m.remote.engaged))continue;
+   hardware.add(r,b.lampOn);
+   if(b.lampOn&&!b.human)this.beams.setMatrixAt(count++,lampFrame(this.front,r));
   }
-  this.beams.count=this.emitters.count=count;this.beams.instanceMatrix.needsUpdate=this.emitters.instanceMatrix.needsUpdate=count>0;
+  for(const s of this.view.fallen.slots)if(s.event&&s.group.visible)hardware.add(s.rig,false,s.material.opacity,s.group.position.y);
+  hardware.end();
+  this.beams.count=count;this.beams.visible=count>0;
+  if(count)this.beams.instanceMatrix.needsUpdate=true;
   for(let i=0;i<2;i++){
-   const b=this.near[i],l=this.lights[i+1];l.intensity=b?.alive&&b.lampOn?41:0;
-   if(!l.intensity)continue;
-   const a=b.waiting?b.waitHeadYaw:b.gunYaw,s=Math.sin(a),z=Math.cos(a);
-   l.position.set(b.body.x-.26*s,b.body.y+b.body.height-.13,b.body.z-.26*z);
-   l.target.position.copy(l.position);l.target.position.x-=10*s;l.target.position.z-=10*z;l.target.position.y+=Math.sin(b.pitch)*9-.4;
-
+   const l=this.lights[i+1];
+   let r=this.near[i];
+   if(!r?.bot.alive||!r.bot.lampOn)l.intensity=0;
+   if(r!==this.next[i]){
+    l.intensity=Math.max(0,l.intensity-510*dt);
+    if(!l.intensity)r=this.near[i]=this.next[i];
+   }
+   if(!r?.bot.alive||!r.bot.lampOn){l.intensity=0;continue;}
+   if(r===this.next[i])l.intensity=Math.min(41,l.intensity+510*dt);
+   const front=lampFrame(this.front,r);
+   l.position.setFromMatrixPosition(front);
+   l.target.position.set(0,0,-10).applyMatrix4(front);
   }
  }
  effects(w){
@@ -200,5 +236,5 @@ export class WeatherView{
   this.drawRain(c,w);this.drawPuddles(w);
   if(w.storm){this.lightning(w,c);this.lamps(w,c);this.effects(w);}
  }
- dispose(){this.cloudTex.dispose();}
+ dispose(){this.cloudTex?.dispose();this.hardware?.dispose();}
 }

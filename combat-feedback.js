@@ -10,7 +10,7 @@ export class KillPhrases{
 }
 export function radarOpacity(age){return age<0||age>=3.2?0:age<1.8?1:1-(age-1.8)/1.4;}
 const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
-const breath=t=>.62+.18*(.5-.5*Math.cos(t*Math.PI*2/.9));
+const breath=t=>.16+.64*(.5-.5*Math.cos(t*Math.PI*2/.9));
 export function vignetteState(a,time){
  if(!a.alive)return{damage:0,healing:0,color:'green'};
  const since=time-a.lastDamage,hit=since<1?Math.pow(clamp(1-since,0,1),.6)*.84:0;

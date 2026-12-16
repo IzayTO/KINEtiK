@@ -4,6 +4,7 @@
 import * as T from './three.module.min.js';
 import {randomStream} from './navigation.js';
 import {bakeComplexLight,fieldTexture,shadeOccupants} from './complex-light.js';
+import {roomVisibility,packetGeometry} from './complex-visibility.js';
 import {complexDressing} from './complex-dressing.js';
 
 const SIZE=512;
@@ -110,6 +111,7 @@ const sampling=`
  vec3 cxDecode(vec3 rgb){return rgb*rgb*8.;}
 `;
 const shellSource=`
+ uniform float cxStains;
  // Physical joints with derivative-based antialiasing at glancing angles.
  float cxJoint(vec2 units,vec2 width){
   vec2 fw=max(fwidth(units),vec2(.0001));
@@ -188,14 +190,24 @@ const shellFinish=`
   float seam=cxJoint(wp.xz/4.8,vec2(.0014));
   float oil=smoothstep(.58,.68,spread.g*.54+rough.g*.31+spread.r*.15);
   float wet=smoothstep(.55,.71,spread.r*.62+rough.g*.38);
+  // A second world-space erosion field selects coherent islands. Unlike
+  // screen-space noise this stays locked to the same spots as the eye moves.
+  if(cxStains<.999){
+   float cellNoise=texture2D(cxGrain,mat2(.037,.019,-.019,.037)*wp.xz+vec2(.61,.32)).g;
+   float threshold=cxStains < .55 ? .559 : .443;
+   float retained=smoothstep(threshold-.048,threshold+.048,cellNoise);
+   oil*=retained;wet*=retained;
+  }
   float stain=.16*wet+.30*oil;
   vec3 tile=vec3(.085,.085,.076)*(.76+.40*tileTone+.1*spread.b);
   tile*=1.-line*.56+.12*(rim-line*.35)-.09*rough.b;
   base=mix(base*(1.-.28*seam),tile,tiles)*(1.-stain);
   base=mix(base,vec3(.017,.022,.020),oil*.46);
   contact=lower.a;
+  // Leave clean tiles and concrete intact. Cut both the direct highlight
+  // and the baked grazing term on the retained stains, feathering the edge.
   gloss=.22+.33*tiles+1.34*wet+1.75*oil;
-  // A dull grazing reflection only where there is baked illumination.
+  if(cxStains<.999)gloss=(.22+.33*tiles)*(1.-smoothstep(0.,.025,max(wet,oil)));
   glow*=1.+gloss*.25*pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
  }else{
   float seam=cxJoint((wp.xz+1.13)/vec2(2.4,1.2),vec2(.0028,.005));
@@ -221,17 +233,23 @@ const propFinish=`
  diffuseColor.rgb*=finish*(.76+.24*smoothstep(0.,.34,cxPosition.y));
  totalEmissiveRadiance+=diffuseColor.rgb*(light*upness+vec3(.135,.149,.157)+cxEmission);
 `;
-function surfaceMaterial(textures,shell){
+function surfaceMaterial(textures,shell,control){
  const material=new T.MeshPhongMaterial({vertexColors:true,specular:shell?0x111314:0x161613,shininess:shell?16:19});
  material.onBeforeCompile=shader=>{
   for(const [k,v] of Object.entries(textures))shader.uniforms[k]={value:v};
+  shader.uniforms[shell?'cxStains':'cxDistance']=control;
   const extra=shell?'varying vec4 cxFace;':'varying float cxEmission;';
-  const attrs=shell?'attribute vec4 cxPanel;':'attribute float cxEmit;';
+  const attrs=shell?'attribute vec4 cxPanel;':'attribute float cxEmit; attribute vec3 cxOffset; uniform float cxDistance;';
   shader.vertexShader=varyings+extra+attrs+'\n'+shader.vertexShader.replace('#include <begin_vertex>',`
    #include <begin_vertex>
    cxPosition=position;
    cxFacing=normal;
-   ${shell?'cxFace=cxPanel;':'cxEmission=cxEmit;'}
+   ${shell?'cxFace=cxPanel;':`cxEmission=cxEmit;
+   if(cxDistance>0. && any(notEqual(cxOffset,vec3(0.)))){
+    vec3 delta=cxOffset/480.;
+    float dist=distance(position-delta,cameraPosition);
+    transformed-=delta*smoothstep(cxDistance*.71,cxDistance,dist);
+   }`}
   `);
   shader.fragmentShader=varyings+extra+sampling+(shell?shellSource:'')+shader.fragmentShader.replace(
    '#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+(shell?shellFinish:propFinish));
@@ -243,11 +261,12 @@ function surfaceMaterial(textures,shell){
 export function buildInterior(view){
  const level=view.level,{foot,high}=bakeComplexLight(level);
  const textures={cxFoot:fieldTexture(foot),cxHigh:fieldTexture(high),cxGrain:patina()};
- const shell=new T.Mesh(buildShell(level),surfaceMaterial(textures,true));
+ const stains={value:1},detail={value:0};
+ const shell=new T.Mesh(buildShell(level),surfaceMaterial(textures,true,stains));
  shell.name='Complejo 09 · obra civil';
- const props=surfaceMaterial(textures,false);
+ const props=surfaceMaterial(textures,false,detail);
  for(const geo of complexDressing(level)){
-  const batch=new T.Mesh(geo,props);
+  const batch=new T.Mesh(packetGeometry(geo),props);
   batch.name='Complejo 09 · instalaciones';shell.add(batch);
  }
  // Keep the game geometry available to original raycasts. Neither the
@@ -265,9 +284,16 @@ export function buildInterior(view){
  }
  view.scene.add(shell);
  view.mapBackdrop.push(shell);
+ const cull=roomVisibility(level,shell.children);
+ const oldBefore=view.scene.onBeforeRender;
+ view.scene.onBeforeRender=function(renderer,scene,camera,renderTarget){
+  oldBefore.call(this,renderer,scene,camera,renderTarget);
+  cull(camera,detail.value);
+ };
  return {
   shell,
+  setProfile(profile){stains.value=profile.stains;detail.value=profile.detail;},
   shade:()=>shadeOccupants(view,textures.cxFoot,signMaterial),
-  dispose(){for(const tex of Object.values(textures))tex.dispose();}
+  dispose(){view.scene.onBeforeRender=oldBefore;for(const tex of Object.values(textures))tex.dispose();}
  };
 }

@@ -54,8 +54,17 @@ function workshop(){
   function place(g,u,y,v,size,col,rotation,emit){
    const wx=x+cs*u-sn*v,wz=z+sn*u+cs*v;
    const sector=Math.floor((wx+50)/25)+Math.floor((wz+50)/25)*4;
-   if(!groups.has(sector))groups.set(sector,{pos:[],norm:[],color:[],emission:[],index:[]});
+   if(!groups.has(sector))groups.set(sector,{pos:[],norm:[],color:[],emission:[],offset:[],cells:new Map()});
    const group=groups.get(sector),base=group.pos.length/3;
+   // Only surface-sized accents (key rows, small fittings, paper print).
+   // No light source, furniture body or duct is eligible for distance LOD.
+   const micro=g===cube && !emit && Math.max(...size)<.32 && Math.min(...size)<.04;
+   const key=(Math.floor(wx/4)*256+Math.floor(wz/4))*2+Number(micro);
+   let packet=group.cells.get(key);
+   if(!packet){
+    packet={micro,minX:Infinity,minZ:Infinity,maxX:-Infinity,maxZ:-Infinity,indices:[]};
+    group.cells.set(key,packet);
+   }
    color.setHex(col);orient.copy(q);
    if(rotation)orient.multiply(rotation.isQuaternion?rotation:rotate.setFromEuler(euler.set(...rotation)));
    matrix.compose(p.set(wx,y,wz),orient,scale.fromArray(size));normals.getNormalMatrix(matrix);
@@ -64,11 +73,15 @@ function workshop(){
    for(let i=0;i<src.count;i++){
     p.fromBufferAttribute(src,i).applyMatrix4(matrix);
     n.fromBufferAttribute(ns,i).applyNormalMatrix(normals);
+    packet.minX=Math.min(packet.minX,p.x);packet.maxX=Math.max(packet.maxX,p.x);
+    packet.minZ=Math.min(packet.minZ,p.z);packet.maxZ=Math.max(packet.maxZ,p.z);
+    if(micro)group.offset.push(Math.round((p.x-wx)*480),Math.round((p.y-y)*480),Math.round((p.z-wz)*480));
+    else group.offset.push(0,0,0);
     group.pos.push(p.x,p.y,p.z);group.norm.push(Math.round(n.x*127),Math.round(n.y*127),Math.round(n.z*127));
     group.color.push(r,green,b);group.emission.push(emit);
    }
    const faces=g.index.array;
-   for(let i=0;i<faces.length;i++)group.index.push(base+faces[i]);
+   for(let i=0;i<faces.length;i++)packet.indices.push(base+faces[i]);
   }
   function box(u,y,v,w,h,d,col,rotation=null,emit=0){
    place(cube,u,y,v,[w,h,d],col,rotation,emit);
@@ -97,7 +110,19 @@ function workshop(){
    geo.setAttribute('normal',new T.Int8BufferAttribute(g.norm,3,true));
    geo.setAttribute('color',new T.Uint16BufferAttribute(g.color,3,true));
    geo.setAttribute('cxEmit',new T.Float32BufferAttribute(g.emission,1));
-   geo.setIndex(g.index);geo.computeBoundingSphere();batches.push(geo);
+   geo.setAttribute('cxOffset',new T.Int8BufferAttribute(g.offset,3));
+   const index=[],packets=[];
+   for(const p of g.cells.values()){
+    const start=index.length;
+    for(const n of p.indices)index.push(n);
+    packets.push({x:(p.minX+p.maxX)/2,z:(p.minZ+p.maxZ)/2,
+     rx:(p.maxX-p.minX)/2+.004,rz:(p.maxZ-p.minZ)/2+.004,
+     micro:p.micro,start,end:index.length});
+   }
+   geo.setIndex(index);
+   for(const p of packets)p.src=geo.index.array.subarray(p.start,p.end);
+   geo.userData.packets=packets;
+   geo.computeBoundingSphere();batches.push(geo);
   }
   for(const g of geometries.values())g.dispose();
   return batches;

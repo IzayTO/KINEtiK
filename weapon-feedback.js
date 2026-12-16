@@ -1,3 +1,4 @@
+import {detailScale} from './graphics-profile.js';
 import * as T from './three.module.min.js';
 import {clamp} from './physics.js';
 import {makeFlareFactory,igniteFlare,animateFlare} from './muzzle-flare.js';
@@ -9,7 +10,7 @@ const remoteBarrels={rifle:[-.487,.015,.021,.30],shotgun:[-.49,.015,.019,.19],pi
 const pose=new T.Object3D(),matrix=new T.Matrix4(),mount=new T.Matrix4(),hotColor=new T.Color();
 const launcherPose=new T.Matrix4().makeRotationX(.3).setPosition(0,-.015,0);
 const forward=new T.Vector3(0,0,-1),axis=new T.Vector3(0,0,1),turn=new T.Quaternion();
-const local=new T.Vector3(),world=new T.Vector3(),direction=new T.Vector3();
+const impactNormal=new T.Vector3(),local=new T.Vector3(),world=new T.Vector3(),direction=new T.Vector3();
 const tilt=new T.Euler(),anchor=new T.Vector3(),start=new T.Vector3(),end=new T.Vector3();
 const specs={
  // Muzzle tip, visible barrel center, sleeve radius / length and heat per shot.
@@ -51,6 +52,7 @@ export class WeaponFeedback{
   this.patch.visible=false;view.scene.add(this.patch);
   this.sleeve=new T.Mesh(new T.CylinderGeometry(1,1,1,12,1,true),new T.MeshBasicMaterial({color:0xff5319,transparent:true,depthWrite:false}));this.sleeve.visible=false;view.gunScene.add(this.sleeve);
   this.hotBarrels=new T.InstancedMesh(this.sleeve.geometry,new T.MeshBasicMaterial(),21);
+  this.hotBarrels.setColorAt(0,hotColor);this.hotBarrels.instanceColor.setUsage(T.DynamicDrawUsage);
   this.hotBarrels.count=0;this.hotBarrels.frustumCulled=false;this.hotBarrels.instanceMatrix.setUsage(T.DynamicDrawUsage);view.scene.add(this.hotBarrels);
   this.reset();
  }
@@ -172,7 +174,7 @@ export class WeaponFeedback{
   const v=this.view,dist=Math.hypot(e.to.x-e.from.x,e.to.y-e.from.y,e.to.z-e.from.z);
   if(dist>3.15||dist<.015||v.camera.position.distanceToSquared(e.to)>900)return;
   direction.subVectors(e.from,e.to).normalize();
-  const p=e.to,normal=new T.Vector3();let nearest=.035;
+  const p=e.to,normal=impactNormal.set(0,0,0);let nearest=.035;
   for(const c of v.match.world.query(p.x,p.z,.04)){
    if(p.y<c.bottom-.04||p.y>c.top+Math.abs(c.slopeX||c.slopeZ||0)*5+.04)continue;
    const top=c.top+c.slopeX*(p.x-c.originX)+c.slopeZ*(p.z-c.originZ);
@@ -193,7 +195,7 @@ export class WeaponFeedback{
   for(const r of v.soldiers?.rigs||[]){const a=r.bot,temps=this.hotActors.get(a.id);
    if(!temps||!a.alive||a.atomicDown||r.root.position.distanceToSquared(v.camera.position)>45*45)continue;
    const kind=a.throwAction?.kind||a.held||a.arsenal.weapon.id,entry=temps[kind];if(!entry)continue;
-   const heat=cool(entry.value,v.time-entry.at);if(heat<=0)continue;
+   const heat=cool(entry.value,v.time-entry.at)*detailScale(v,r.root.position);if(heat<=0)continue;
    const [z,y,radius,length]=remoteBarrels[kind];
    pose.position.set(0,y,z);pose.rotation.set(Math.PI/2,0,0);pose.scale.set(radius,length,radius);pose.updateMatrix();
    if(kind==='rocket')mount.multiplyMatrices(r.arms[1].wrist.matrixWorld,launcherPose);else mount.copy(r.gun.matrixWorld);

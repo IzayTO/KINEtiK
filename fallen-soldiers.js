@@ -39,26 +39,39 @@ export class FallenSoldiers{
   for(const s of this.slots){s.batch.dispose();s.material.dispose();s.led.dispose();s.group.removeFromParent();}
   this.slots.length=0;
  }
- add(e){
-  const source=this.view.soldiers,live=source.rigs.find(r=>r.bot.id===e.actor);if(!live)return;
-  let s=this.slots.find(s=>!s.event&&s.id===e.actor);
-  if(!s){
-   const group=new T.Group();this.view.scene.add(group);
-   const batch=new SoldierBatch(group,[live.bot],source);
-   const material=new T.MeshLambertMaterial({flatShading:true});
-   const led=visorMaterial(source.visorAtlas,true);
-   for(const m of [material,led]){m.transparent=true;m.depthWrite=true;}
-   batch.batches[0].mesh.material=material;batch.batches[1].mesh.material=led;
-   const rig=batch.rigs[0],joints=bones(rig);
-   s={id:e.actor,batch,group,material,led,rig,joints,start:joints.map(()=>new T.Quaternion())};this.slots.push(s);
+ // Bones and team colours are constant in a match. Reuse a free rig
+ // from the same team and retarget only the personal visor slot.
+ allocate(live){
+  const source=this.view.soldiers,group=new T.Group();
+  group.visible=false;
+  const batch=new SoldierBatch(group,[live.bot],source);
+  const material=new T.MeshLambertMaterial({flatShading:true});
+  const led=visorMaterial(source.visorAtlas,true);
+  for(const m of [material,led]){m.transparent=true;m.depthWrite=true;}
+  batch.batches[0].mesh.material=material;batch.batches[1].mesh.material=led;
+  const rig=batch.rigs[0],joints=bones(rig);
+  const slot={team:live.bot.team,batch,group,material,led,rig,joints,start:joints.map(()=>new T.Quaternion())};
+  this.slots.push(slot);this.view.scene.add(group);
+  return slot;
+ }
+ prepare(){
+  const source=this.view.soldiers;
+  for(const r of source.rigs){
+   r.fallBones=bones(r);
+   if(this.slots.length<2&&!this.slots.some(s=>s.team===r.bot.team))this.allocate(r);
   }
-  if(live.bot.dummy){
-   const attr=s.batch.boxGeometry.attributes.visorSlot;
-   for(const part of s.batch.parts)if(part.visorSlot!==undefined)attr.setX(part.index,live.bot.designId);
-   attr.needsUpdate=true;
+ }
+ add(e){
+  const live=this.view.soldiers.rigs.find(r=>r.bot.id===e.actor);if(!live)return;
+  const s=this.slots.find(s=>!s.event&&s.team===live.bot.team)||this.allocate(live);
+  s.id=e.actor;s.rig.bot=live.bot;
+  const attr=s.batch.boxGeometry.attributes.visorSlot;
+  for(const part of s.batch.parts)if(part.visorSlot!==undefined){
+   part.visorSlot=live.bot.designId??live.bot.id;
+   attr.setX(part.index,part.visorSlot);attr.needsUpdate=true;
   }
   s.event=e;s.finished=false;s.group.visible=true;
-  const copy=bones(live);
+  const copy=live.fallBones??bones(live);
   s.start.forEach((q,i)=>q.copy(copy[i].quaternion));
   s.pelvisY=live.bot.human ? .87 : live.pelvis.position.y;
   const f=falls[e.variant];

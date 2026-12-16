@@ -108,7 +108,7 @@ function tagGeometry(){
   indices.push(i,i+1,i+2,i,i+2,i+3);
  }
  // UV y increases from bottom to top; atlas row zero is the artist's top row.
- quad([[-.7,-.7,.014],[.7,-.7,.014],[.7,.2,.014],[-.7,.2,.014]],1,[1,1,1,1]);
+
  // Low-profile bracket from the hardpoint on the weapon to the chain pivot.
  const sleeve=[[0,.017,-.044],[0,-.017,-.044],[0,-.017,-.010],[0,.017,-.010]];
  for(let i=0;i<4;i++){
@@ -132,6 +132,9 @@ function tagGeometry(){
  }
  // Mounting tab is behind the top two LED rows, never in front of either face.
  quad([[-2/COLS,-.035,-.030],[2/COLS,-.035,-.030],[.060,.018,-.030],[-.060,.018,-.030]],0,[1,1,1,1]);
+ // Resolve the solid socket and links first. When the halo is in front its
+ // transparent padding now blends over the metal instead of masking its depth.
+ quad([[-.7,-.7,.014],[.7,-.7,.014],[.7,.2,.014],[-.7,.2,.014]],1,[1,1,1,1]);
  const g=new T.BufferGeometry();g.setIndex(indices);g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
  g.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));g.setAttribute('part',new T.Float32BufferAttribute(parts,1));
  g.setAttribute('dropWeight',new T.Float32BufferAttribute(drops,1));g.setAttribute('joinWeight',new T.Float32BufferAttribute(joints,1));return g;
@@ -161,6 +164,12 @@ const fragmentShader=`
     vec4 light=texture2D(halo,address);
     vec2 edge=min(haloUV,1.-haloUV)*vec2(14.,9.);
     float veil=.40*light.a*smoothstep(0.,.72,min(edge.x,edge.y));
+    // Feather the empty upper margin around the pivot only. Do not mask
+    // any LED texel or reduce the glow at the sides of the design.
+    if(coord.y<0.){
+     float clearance=smoothstep(.065,.185,abs(coord.x-.5));
+     veil*=mix(clearance,1.,smoothstep(-.042,0.,coord.y));
+    }
     float a=gl_FragColor.a;
     vec3 tint=light.rgb/max(light.a,.0001);
     gl_FragColor.rgb=(gl_FragColor.rgb*a+tint*(veil*(1.-a)+.08*veil*a))/max(.0001,a+veil*(1.-a));
@@ -180,7 +189,7 @@ export class CharmBatch{
   this.tiles=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
   this.socketDeltas=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
   geometry.setAttribute('tile',this.tiles);geometry.setAttribute('socketDelta',this.socketDeltas);
-  const material=new T.ShaderMaterial({uniforms:{halo:{value:atlas.halo},glowOn:atlas.glowOn,atlas:{value:atlas.texture},atlasSize:{value:new T.Vector2(atlas.width,atlas.height)}},vertexShader,fragmentShader,transparent:true,forceSinglePass:true,side:T.DoubleSide,toneMapped:false});
+  const material=new T.ShaderMaterial({uniforms:{halo:{value:atlas.halo},glowOn:atlas.glowOn,atlas:{value:atlas.texture},atlasSize:{value:new T.Vector2(atlas.width,atlas.height)}},vertexShader,fragmentShader,transparent:true,depthTest:true,depthWrite:true,forceSinglePass:true,side:T.DoubleSide,toneMapped:false});
   this.mesh=new T.InstancedMesh(geometry,material,capacity);this.mesh.count=0;this.mesh.frustumCulled=false;
   this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);parent.add(this.mesh);
   this.local=new T.Object3D();this.matrix=new T.Matrix4();this.delta=new T.Vector3();this.inverse=new T.Quaternion();this.used=0;

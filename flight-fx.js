@@ -1,3 +1,4 @@
+import {detailScale} from './graphics-profile.js';
 import * as T from './three.module.min.js';
 
 const smokeSpacing=.43;
@@ -8,6 +9,7 @@ export class FlightFX {
  constructor(scene){
   this.shells=new T.InstancedMesh(new T.CylinderGeometry(1,.94,1,7),new T.MeshLambertMaterial(),64);
   this.shells.frustumCulled=false;this.shells.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  this.shells.setColorAt(0,color);this.shells.instanceColor.setUsage(T.DynamicDrawUsage);
   scene.add(this.shells);this.pool=Array.from({length:64},()=>({pos:new T.Vector3(),vel:new T.Vector3()}));
   const geo=new T.BufferGeometry(),n=768;
   this.xyz=new T.BufferAttribute(new Float32Array(n*3),3).setUsage(T.DynamicDrawUsage);
@@ -61,8 +63,10 @@ export class FlightFX {
   for(const s of this.pool){
    if(s.life<=0)continue;s.life-=dt;s.vel.y-=9.8*dt;s.pos.addScaledVector(s.vel,dt);
    if(s.pos.y<s.floor+s.size[0]){s.pos.y=s.floor+s.size[0];s.vel.y=s.bounced?0:Math.abs(s.vel.y)*.24;s.vel.x*=.48;s.vel.z*=.48;s.bounced=true;}
-   s.spin+=dt*(s.bounced?1:14);temp.position.copy(s.pos);temp.rotation.set(s.spin,s.spin*.7,s.bounced?1.57:.7);
-   temp.scale.set(s.size[0],s.size[1],s.size[0]);temp.updateMatrix();this.shells.setMatrixAt(count,temp.matrix);this.shells.setColorAt(count++,color.setHex(s.size[2]));
+   s.spin+=dt*(s.bounced?1:14);
+   const fade=detailScale(v,s.pos);if(!fade)continue;
+   temp.position.copy(s.pos);temp.rotation.set(s.spin,s.spin*.7,s.bounced?1.57:.7);
+   temp.scale.set(s.size[0]*fade,s.size[1]*fade,s.size[0]*fade);temp.updateMatrix();this.shells.setMatrixAt(count,temp.matrix);this.shells.setColorAt(count++,color.setHex(s.size[2]));
   }
   this.shells.count=count;if(count){this.shells.instanceMatrix.needsUpdate=true;this.shells.instanceColor.needsUpdate=true;}
   let wrote=false;

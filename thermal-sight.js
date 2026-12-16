@@ -27,7 +27,21 @@ function finishShader(source,body){
 export class ThermalSight{
  constructor(model){
   this.model=model;this.enabled=false;
-  this.watched=new WeakSet();this.onAdded=()=>{this.prepared=null;};this.worldMaterials=new WeakSet();this.uniforms={heatMode:{value:0},heatShape:{value:0},heatAperture:{value:new T.Matrix3()},heatViewport:{value:new T.Vector2()}};
+  this.watched=new WeakSet();this.worldMaterials=new WeakSet();
+  this.actorMaterials=new WeakSet();
+  this.visit=node=>{
+   if(node.isGroup||node.isScene){
+    if(!this.watched.has(node)){
+     this.watched.add(node);node.addEventListener('childadded',this.onAdded);
+    }
+   }
+   if(Array.isArray(node.material)){for(const m of node.material)this.prepareMaterial(m);}
+   else if(node.material)this.prepareMaterial(node.material);
+  };
+  this.onAdded=e=>{
+   if(this.ready&&!this.match?.ended)e.child.traverse(this.visit);
+  };
+  this.uniforms={heatMode:{value:0},heatShape:{value:0},heatAperture:{value:new T.Matrix3()},heatViewport:{value:new T.Vector2()}};
   this.clip=new T.Matrix4();
   this.glass=model.circleSight.children.find(o=>o.material?.vertexColors).material;
   this.marks=model.circleSight.children.find(o=>o.isLineSegments).material;
@@ -42,12 +56,13 @@ export class ThermalSight{
   model.rear.add(this.hologram);
  }
  attach(batch,match){
-  this.prepared=null;
+  this.match=match;
   for(const {mesh,parts} of batch.batches){
    const mask=Float32Array.from(parts,p=>match.enemy(match.player,p.bot)&&p.weapon===null?1:0);
    mesh.geometry.setAttribute('enemyHeat',new T.InstancedBufferAttribute(mask,1));
   }
   for(const mat of [batch.material,batch.ledMaterial]){
+   this.actorMaterials.add(mat);
    const original=mat.onBeforeCompile,key=mat.customProgramCacheKey();
    mat.onBeforeCompile=(shader,renderer)=>{
     original.call(mat,shader,renderer);
@@ -69,6 +84,33 @@ export class ThermalSight{
    mat.customProgramCacheKey=()=>key+'-thermal-aperture-v1';
   }
  }
+ prepareMaterial(material){
+  if(!material||this.actorMaterials.has(material)||this.worldMaterials.has(material))return;
+  this.worldMaterials.add(material);
+  const before=material.onBeforeCompile,key=material.customProgramCacheKey();
+  const attenuate=material.blending===T.AdditiveBlending?'gl_FragColor.a*=.30;':'';
+  material.onBeforeCompile=(shader,renderer)=>{
+   before.call(material,shader,renderer);
+   Object.assign(shader.uniforms,this.uniforms);
+   shader.fragmentShader=finishShader(shader.fragmentShader,
+    'if(heatMode>1.5 && inLens()){gl_FragColor.rgb=coldSignal(gl_FragColor.rgb);'+attenuate+'}');
+  };
+  material.customProgramCacheKey=()=>key+'-cold-output';
+  material.needsUpdate=true;
+ }
+ // Install the aperture after all environment, atlas and colour hooks. Both
+ // thermal palettes and the unfiltered view use the same compiled programs.
+ prepare(view){
+  this.uniforms.heatMode.value=0;this.uniforms.heatShape.value=0;
+  this.lastMode=-1;this.hologram.visible=false;
+  view.scene.traverse(this.visit);
+  this.ready=true;
+  if(!view.renderer)return;
+  // compile() uses the actual fog and light counts, including hidden objects.
+  // The rear assembly contains the initially hidden reticle line material.
+  view.renderer.compile(view.scene,view.camera);
+  view.renderer.compile(this.model.rear,view.gunCamera,view.gunScene);
+ }
  update(v,input){
   const m=v.match,p=m?.player,a=p?.arsenal;
   const active=!!(this.enabled&&p?.alive&&a.selected===1&&input.aim&&v.aim>.55&&
@@ -82,26 +124,6 @@ export class ThermalSight{
   }
   const u=this.uniforms;
   u.heatMode.value=active?Number(this.enabled):0;
-  if(active&&this.enabled===2&&this.prepared!==m){
-   this.prepared=m;v.scene.traverse(o=>{
-    if(!this.watched.has(o)){
-     this.watched.add(o);o.addEventListener('childadded',this.onAdded);
-    }
-    const materials=Array.isArray(o.material)?o.material:[o.material];
-    for(const material of materials){
-     if(!material||material===v.soldiers.material||material===v.soldiers.ledMaterial||this.worldMaterials.has(material))continue;
-     this.worldMaterials.add(material);
-     const before=material.onBeforeCompile,key=material.customProgramCacheKey();
-     const attenuate=material.blending===T.AdditiveBlending?'gl_FragColor.a*=.30;':'';
-     material.onBeforeCompile=(shader,renderer)=>{
-      before.call(material,shader,renderer);Object.assign(shader.uniforms,u);
-      shader.fragmentShader=finishShader(shader.fragmentShader,
-       'if(heatMode>1.5 && inLens()){gl_FragColor.rgb=coldSignal(gl_FragColor.rgb);'+attenuate+'}');
-     };
-     material.customProgramCacheKey=()=>key+'-cold-output';material.needsUpdate=true;
-    }
-   });
-  }
   if(!active){u.heatShape.value=0;return;}
   const round=this.model.circleSight.visible,r=round?.040:.035;
   this.model.rear.updateWorldMatrix(true,false);
