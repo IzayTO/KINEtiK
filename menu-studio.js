@@ -1,3 +1,5 @@
+import {buildYard,isNodo} from './nodo-finish.js';
+import {LAMPS} from './environment.js';
 import * as T from './three.module.min.js';
 import {HelmetPreview} from './visor-preview.js';
 import {visors} from './visor-designs.js';
@@ -47,12 +49,21 @@ function arenaImage(renderer,level,id){
  scene.background=new T.Color(airport?0x81909c:0x42454a);scene.fog=new T.Fog(scene.background,48,140);
  scene.add(new T.HemisphereLight(0xe8ebf3,0x716141,1.35));
  const sun=new T.DirectionalLight(0xffdea8,2.2);sun.position.set(-10,17,-7);scene.add(sun);
+ let yard;
+ if(isNodo(level)){
+  architecture.architecture=architecture.shootables;
+  architecture.mapBackdrop=scene.children.slice();
+  yard=buildYard(architecture,LAMPS);
+  scene.background.setHex(0xa5bbc2);scene.fog.color.copy(scene.background);
+  sun.position.set(-40,75,35);
+ }
  const camera=new T.PerspectiveCamera(41,2.45,.1,200);
  if(level.indoor){camera.position.set(3,2.5,28);camera.lookAt(5,1.9,14);}
  else if(airport){camera.position.set(6,5,17);camera.lookAt(-17,8,39);}
  else{camera.position.set(10,3.6,29);camera.lookAt(-8,3,-13);}
  renderer.setSize(490,200,false);renderer.render(scene,camera);
  const url=renderer.domElement.toDataURL('image/jpeg',.89);
+ if(yard){yard.dispose();scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();});}
  const geometries=new Set(),mats=new Set(Object.values(materials));
  scene.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)mats.add(o.material);});
  for(const g of geometries)g.dispose();for(const m of mats){m.map?.dispose();m.dispose();}return url;

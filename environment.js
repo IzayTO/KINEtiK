@@ -1,3 +1,4 @@
+import {isNodo,buildYard} from './nodo-finish.js';
 import {buildInterior} from './complex-finish.js';
 import {atomicAlarm} from './nuclear.js';
 import * as T from './three.module.min.js';
@@ -112,6 +113,7 @@ export class NightEnvironment{
  }
  dispose(){
   this.interior?.dispose();
+  this.yard?.dispose();
   if(!this.surfacePairs)return;
   this.setStormSurfaces(false);
   for(const material of new Set(this.surfacePairs.map(p=>p.storm)))material.dispose();
@@ -134,9 +136,16 @@ export class NightEnvironment{
    }
    return;
   }
-  const night=['night','rain','storm'].includes(mode),storm=mode==='storm';if(mode===this.mode)return;this.mode=mode;this.night=night;this.setStormSurfaces(storm);const v=this.view;
-  if(night&&!storm&&!this.nightMesh){const geo=bakeNightGeometry(v.architecture,v.level.solids,this.lamps);this.nightMesh=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true}));this.nightMesh.material.userData.atomicBaked=true;this.nightMesh.material.onBeforeCompile=shader=>{Object.assign(shader.uniforms,this.alarmUniforms);shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 nightAmbient;attribute vec3 nightLamp;uniform float uAlarmMix;uniform float uAlarmPulse;uniform float uAfterImpact;').replace('#include <color_vertex>','#include <color_vertex>\nvColor.rgb=mix(nightAmbient+nightLamp,nightAmbient*mix(.004,1.0,uAfterImpact)+vec3(nightLamp.r*2.65,nightLamp.g*.002,nightLamp.b*.0005)*uAlarmPulse,uAlarmMix);');};this.nightMesh.material.customProgramCacheKey=()=>'night-alarm-v2';v.scene.add(this.nightMesh);}
-  for(const mesh of v.architecture)mesh.visible=!night||storm;if(this.nightMesh)this.nightMesh.visible=night&&!storm;
+  const night=['night','rain','storm'].includes(mode),storm=mode==='storm';if(mode===this.mode)return;this.mode=mode;this.night=night;const v=this.view;
+  if(isNodo(v.level)){
+   this.yard??=buildYard(v,this.lamps);
+   this.yard.setMode(mode);
+  }else this.setStormSurfaces(storm);
+  if(!this.yard&&night&&!storm&&!this.nightMesh){const geo=bakeNightGeometry(v.architecture,v.level.solids,this.lamps);this.nightMesh=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true}));this.nightMesh.material.userData.atomicBaked=true;this.nightMesh.material.onBeforeCompile=shader=>{Object.assign(shader.uniforms,this.alarmUniforms);shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 nightAmbient;attribute vec3 nightLamp;uniform float uAlarmMix;uniform float uAlarmPulse;uniform float uAfterImpact;').replace('#include <color_vertex>','#include <color_vertex>\nvColor.rgb=mix(nightAmbient+nightLamp,nightAmbient*mix(.004,1.0,uAfterImpact)+vec3(nightLamp.r*2.65,nightLamp.g*.002,nightLamp.b*.0005)*uAlarmPulse,uAlarmMix);');};this.nightMesh.material.customProgramCacheKey=()=>'night-alarm-v2';v.scene.add(this.nightMesh);}
+  if(!this.yard){
+   for(const mesh of v.architecture)mesh.visible=!night||storm;
+   if(this.nightMesh)this.nightMesh.visible=night&&!storm;
+  }
   const attribute=v.sky.geometry.attributes.color,pos=v.sky.geometry.attributes.position;
   if(night){const horizon=new T.Color(0x171e2a),top=new T.Color(0x02050c),color=new T.Color();for(let i=0;i<pos.count;i++){color.copy(horizon).lerp(top,Math.pow(clamp(pos.getY(i)/145,0,1),.55));attribute.setXYZ(i,color.r,color.g,color.b);}v.scene.fog.color.copy(horizon);}
   else{attribute.array.set(this.daySky);v.scene.fog.color.copy(this.dayFog);}attribute.needsUpdate=true;v.renderer?.setClearColor(v.scene.fog.color);
