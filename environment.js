@@ -1,3 +1,4 @@
+import {buildTerminal} from './terminal-finish.js';
 import {isNodo,buildYard} from './nodo-finish.js';
 import {buildInterior} from './complex-finish.js';
 import {atomicAlarm} from './nuclear.js';
@@ -114,6 +115,7 @@ export class NightEnvironment{
  dispose(){
   this.interior?.dispose();
   this.yard?.dispose();
+  this.terminal?.dispose();
   if(!this.surfacePairs)return;
   this.setStormSurfaces(false);
   for(const material of new Set(this.surfacePairs.map(p=>p.storm)))material.dispose();
@@ -140,9 +142,12 @@ export class NightEnvironment{
   if(isNodo(v.level)){
    this.yard??=buildYard(v,this.lamps);
    this.yard.setMode(mode);
+  }else if(v.level.id==='airport'){
+   this.terminal??=buildTerminal(v);
+   this.terminal.setMode(mode);
   }else this.setStormSurfaces(storm);
-  if(!this.yard&&night&&!storm&&!this.nightMesh){const geo=bakeNightGeometry(v.architecture,v.level.solids,this.lamps);this.nightMesh=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true}));this.nightMesh.material.userData.atomicBaked=true;this.nightMesh.material.onBeforeCompile=shader=>{Object.assign(shader.uniforms,this.alarmUniforms);shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 nightAmbient;attribute vec3 nightLamp;uniform float uAlarmMix;uniform float uAlarmPulse;uniform float uAfterImpact;').replace('#include <color_vertex>','#include <color_vertex>\nvColor.rgb=mix(nightAmbient+nightLamp,nightAmbient*mix(.004,1.0,uAfterImpact)+vec3(nightLamp.r*2.65,nightLamp.g*.002,nightLamp.b*.0005)*uAlarmPulse,uAlarmMix);');};this.nightMesh.material.customProgramCacheKey=()=>'night-alarm-v2';v.scene.add(this.nightMesh);}
-  if(!this.yard){
+  if(!this.yard&&!this.terminal&&night&&!storm&&!this.nightMesh){const geo=bakeNightGeometry(v.architecture,v.level.solids,this.lamps);this.nightMesh=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true}));this.nightMesh.material.userData.atomicBaked=true;this.nightMesh.material.onBeforeCompile=shader=>{Object.assign(shader.uniforms,this.alarmUniforms);shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 nightAmbient;attribute vec3 nightLamp;uniform float uAlarmMix;uniform float uAlarmPulse;uniform float uAfterImpact;').replace('#include <color_vertex>','#include <color_vertex>\nvColor.rgb=mix(nightAmbient+nightLamp,nightAmbient*mix(.004,1.0,uAfterImpact)+vec3(nightLamp.r*2.65,nightLamp.g*.002,nightLamp.b*.0005)*uAlarmPulse,uAlarmMix);');};this.nightMesh.material.customProgramCacheKey=()=>'night-alarm-v2';v.scene.add(this.nightMesh);}
+  if(!this.yard&&!this.terminal){
    for(const mesh of v.architecture)mesh.visible=!night||storm;
    if(this.nightMesh)this.nightMesh.visible=night&&!storm;
   }
@@ -156,6 +161,7 @@ export class NightEnvironment{
  update(dt,player){
   if(this.mode==="interior")return;
   const v=this.view,m=v.match,t=m?.time||0,cycle=.5-.5*Math.cos(t*Math.PI*2/(this.night?112:148));
+  this.terminal?.update(dt,m?.weather?.flash);
   if(this.mode==='storm'){
    const flash=m?.weather?.flash||0;this.emitMaterial.color.setHex(0x20252a);
    for(const {light} of this.savedLights){

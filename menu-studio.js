@@ -1,3 +1,4 @@
+import {buildTerminal} from './terminal-finish.js';
 import {buildYard,isNodo} from './nodo-finish.js';
 import {LAMPS} from './environment.js';
 import * as T from './three.module.min.js';
@@ -50,16 +51,16 @@ function arenaImage(renderer,level,id){
  scene.add(new T.HemisphereLight(0xe8ebf3,0x716141,1.35));
  const sun=new T.DirectionalLight(0xffdea8,2.2);sun.position.set(-10,17,-7);scene.add(sun);
  let yard;
- if(isNodo(level)){
+ if(isNodo(level)||airport){
   architecture.architecture=architecture.shootables;
   architecture.mapBackdrop=scene.children.slice();
-  yard=buildYard(architecture,LAMPS);
+  yard=airport?buildTerminal(architecture):buildYard(architecture,LAMPS);
   scene.background.setHex(0xa5bbc2);scene.fog.color.copy(scene.background);
   sun.position.set(-40,75,35);
  }
  const camera=new T.PerspectiveCamera(41,2.45,.1,200);
  if(level.indoor){camera.position.set(3,2.5,28);camera.lookAt(5,1.9,14);}
- else if(airport){camera.position.set(6,5,17);camera.lookAt(-17,8,39);}
+ else if(airport){camera.position.set(17,5.45,-18.9);camera.lookAt(-1,4.3,29);}
  else{camera.position.set(10,3.6,29);camera.lookAt(-8,3,-13);}
  renderer.setSize(490,200,false);renderer.render(scene,camera);
  const url=renderer.domElement.toDataURL('image/jpeg',.89);
