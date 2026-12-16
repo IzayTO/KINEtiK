@@ -4,7 +4,7 @@ import {LAMPS} from './environment.js';
 import * as T from './three.module.min.js';
 import {HelmetPreview} from './visor-preview.js';
 import {visors} from './visor-designs.js';
-import {charms,CHARMS,COLS,ROWS} from './charm-designs.js';
+import {charms,CHARMS,COLS,ROWS,WEAPON_KEYS} from './charm-designs.js';
 import {ledAlpha,ledRGB} from './led-opacity.js';
 import {PALETTE} from './level.js';
 import {WorldView} from './render.js';
@@ -94,7 +94,14 @@ export class MenuStudio{
    const tag=document.createElement('canvas'),name=document.createElement('b');name.textContent=CHARMS[k].split(' ·')[0];
    b.append(icon,name,tag);byId('charm-rack').append(b);this.tiles.set(k,tag);
   }
-  this.refreshTiles();charms.subscribe(()=>this.refreshTiles());
+  this.refreshTiles();charms.subscribe(keys=>{
+   if(!keys){this.refreshTiles();return;}
+   for(const key of keys){
+    if(key>=WEAPON_KEYS.length)continue;
+    const kind=WEAPON_KEYS[key],canvas=this.tiles.get(kind);
+    if(canvas)ink(canvas,charms.get(0,kind),COLS,ROWS,0x12191e);
+   }
+  });
   visors.subscribe(slot=>{if(!slot){this.head?.setDesign(visors.get(0));this.dirty=true;}});
   this.observer=new ResizeObserver(()=>{this.dirty=true;});this.observer.observe(this.home);this.observer.observe(this.custom);
  }

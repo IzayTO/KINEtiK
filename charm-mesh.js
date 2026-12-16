@@ -52,9 +52,31 @@ export class CharmAtlas{
   this.coarse=new Float32Array(glowWidth*glowHeight*4);
   this.blur=new Float32Array(this.coarse.length);
   if(library){
+   // Only remap duplicates within this update. Earlier tiles may have
+   // changed since the previous notification, including after Undo.
+   const count=WEAPON_KEYS.length;
+   function copy(data,width,height,from,to){
+    const stride=width*count*4;
+    let src=Math.floor(from/count)*height*stride+(from%count)*width*4;
+    let dst=Math.floor(to/count)*height*stride+(to%count)*width*4;
+    for(let y=0;y<height;y++,src+=stride,dst+=stride)data.copyWithin(dst,src,src+width*4);
+   }
    const refresh=keys=>{
-    if(keys){for(const key of keys){const id=Math.floor(key/WEAPON_KEYS.length),kind=WEAPON_KEYS[key%WEAPON_KEYS.length];this.write(id,kind,library.get(id,kind));}}
-    else for(let id=0;id<this.rows;id++)for(const kind of WEAPON_KEYS)this.write(id,kind,library.get(id,kind));
+    const seen=new Map(),size=this.rows*count;
+    for(let i=0;i<(keys?keys.length:size);i++){
+     const key=keys?keys[i]:i;
+     if(key>=size)continue;
+     const id=Math.floor(key/count),kind=WEAPON_KEYS[key%count];
+     const tile=library.tileId?.(key)??key;
+     const first=seen.get(tile);
+     if(first===undefined){
+      this.write(id,kind,library.get(id,kind));
+      seen.set(tile,key);
+     }else{
+      copy(this.bytes,COLS,ROWS,first,key);
+      copy(this.halo.image.data,glowWidth,glowHeight,first,key);
+     }
+    }
    };
    refresh(null);this.unsubscribe=library.subscribe(refresh);
   }
