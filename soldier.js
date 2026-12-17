@@ -1,3 +1,4 @@
+import {compactArms} from './compact-arms.js';
 import {armorGeometry,helmetParts,VisorAtlas,visorMaterial} from './visor-mesh.js';
 import {PropParts} from './prop-geometry.js';
 import {visors} from './visor-designs.js';
@@ -41,6 +42,11 @@ export class SoldierBatch{
   if(this.ownsAppearance){
    this.rangedMaterial=new T.MeshLambertMaterial({vertexColors:true,flatShading:true});
    this.ranged=[rangedMesh(scene,'pistol',this.rangedMaterial,bots.length),rangedMesh(scene,'sniper',this.rangedMaterial,bots.length)];
+   for(const kind of ['revolver','crossbow','flamer']){
+    const mesh=new T.InstancedMesh(compactArms(kind),this.rangedMaterial,bots.length);
+    mesh.visible=false;mesh.count=0;mesh.frustumCulled=false;mesh.userData.soldier=true;
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);this.ranged.push(mesh);
+   }
   }
   for(const type of ['armor','box']){const parts=this.parts.filter(p=>p.type===type),mesh=new T.InstancedMesh(type==='armor'?this.geometry:this.boxGeometry,type==='armor'?this.material:this.ledMaterial,parts.length);if(type==='box')this.boxGeometry.setAttribute('visorSlot',new T.InstancedBufferAttribute(Float32Array.from(parts,p=>p.visorSlot??-1),1));mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.frustumCulled=false;mesh.userData.soldier=true;this.scene.add(mesh);parts.forEach((p,i)=>{p.index=i;mesh.setColorAt(i,color.setHex(p.color));});this.batches.push({mesh,parts,botCount:parts.filter(p=>!p.bot.human).length});}
  }
@@ -107,12 +113,12 @@ export class SoldierBatch{
     if(p.sliding){l.hip.rotation.x=1.5;l.hip.rotation.z=l.side*.08;l.knee.rotation.x=i===0?-.2:-2.7;}
     l.ankle.rotation.x=-(l.hip.rotation.x+l.knee.rotation.x+r.pelvis.rotation.x)+Math.sin(swing*Math.PI)*.14*r.moving;l.ankle.rotation.z=-l.hip.rotation.z-r.pelvis.rotation.z;
    }
-   const reload=b.arsenal.reloadProgress,attack=b.arsenal.attack,shot=b.shotUntil>time,knife=b.arsenal.selected===0;
+   const reload=b.arsenal.reloadProgress,attack=b.arsenal.attack,shot=b.shotUntil>time&&b.arsenal.selected!==7,knife=b.arsenal.selected===0;
    r.recoil=damp(r.recoil,shot?1:0,shot?40:16,dt);r.gun.rotation.set(-lean+b.pitch*1.25+r.recoil*.07,0,reload?-.35*Math.sin(reload*Math.PI):0);const chestY=r.pelvis.position.y+r.abdomen.position.y+.23*Math.cos(lean),gunDY=p.height*.78-chestY,gunDZ=-.32;
    r.gun.position.y=gunDY*Math.cos(lean)+gunDZ*Math.sin(lean)-(reload?.07:0)-clamp((b.arsenal.switchUntil-b.arsenal.time)/.24,0,1)*.20;r.gun.position.z=-gunDY*Math.sin(lean)+gunDZ*Math.cos(lean)+r.recoil*.035;
    if(reload&&b.arsenal.reload?.variant){const side=b.arsenal.reload.variant===1?1:-1;
     r.gun.rotation.y+=side*Math.sin(Math.PI*reload)*.24;r.gun.rotation.z+=side*Math.sin(Math.PI*reload)*.28;}
-   for(const arm of r.arms){const left=arm.side<0;let target=ikTarget.set(left?-.10:.02,-.045,left?(b.arsenal.selected===3?.012:-.09):.04).applyQuaternion(r.gun.quaternion).add(r.gun.position);if(reload&&left){target.set(-.04,-.25-Math.sin(reload*Math.PI)*.12,-.21);}if(knife){const t=attack?clamp((b.arsenal.time-attack.start)/attack.duration,0,1):0,w=Math.sin(t*Math.PI);target.set(arm.side*.25+(left?0:(attack?.combo===1?-1:1)*w*.28),-.15+(left?0:attack?.combo===2?w*.25:0),-.25-w*.18);}
+   for(const arm of r.arms){const left=arm.side<0;let target=ikTarget.set(left?-.10:.02,-.045,left?(b.arsenal.selected===3||b.arsenal.selected===5?.012:-.09):.04).applyQuaternion(r.gun.quaternion).add(r.gun.position);if(reload&&left){target.set(-.04,-.25-Math.sin(reload*Math.PI)*.12,-.21);}if(knife){const t=attack?clamp((b.arsenal.time-attack.start)/attack.duration,0,1):0,w=Math.sin(t*Math.PI);target.set(arm.side*.25+(left?0:(attack?.combo===1?-1:1)*w*.28),-.15+(left?0:attack?.combo===2?w*.25:0),-.25-w*.18);}
     if(b.held||b.throwAction||time-b.antidoteAt<.6){const t=b.throwAction?clamp((time-b.throwAction.start)/.68,0,1):0,wind=Math.sin(Math.min(1,t/.35)*Math.PI*.5),follow=t>.35?Math.sin((t-.35)/.65*Math.PI):0;const inject=time-b.antidoteAt<.6?Math.sin(clamp((time-b.antidoteAt)/.6,0,1)*Math.PI):0;target.set(left?-.28:.30-inject*.24,left?-.28:.03+wind*.17-follow*.12-inject*.13,left?-.12:-.15+wind*.14-follow*.29-inject*.08);}
     if(!fighting&&!reload&&!knife){target.y+=Math.sin(r.phase+(left?Math.PI:0))*.025;target.z+=s>9?.06:0;}this.armIK(arm,target);if(knife)arm.wrist.rotation.set(.1,0,left?-.1:.1);else arm.wrist.quaternion.copy(q.copy(arm.shoulder.quaternion).multiply(arm.elbow.quaternion).invert()).multiply(r.gun.quaternion);
    }

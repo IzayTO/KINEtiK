@@ -23,6 +23,7 @@ export class Supplies{
   // Fixed positions over the valid crate footprint: no loot behind walls or on another floor.
   const amounts=[c.rifle,c.shotgun,c.id%2===0?3:0,c.id%2===1?3:0,m.rng()<.32?1:0,c.rifle?12:0,c.shotgun?4:0];
   for(let i=0;i<types.length;i++){const d=this.drops[c.id*types.length+i];d.amount=amounts[i];d.active=d.amount>0;d.born=m.time;d.flyStart=-100;d.collector=null;d.x=c.x+(i%2?1:-1)*.24;d.y=c.y+.52+(i>1?.3:0);d.z=c.z+(i>=5?-.31:i>1?.18:-.18);if(i>=5)d.x=c.x+(i===5?-.36:.36);}
+  a.arsenal.supplySpecial();
   if(!a.human)a.lootUntil=m.time+.8;
   m.events.push({type:'crate',actor:a.id,position:{x:c.x,y:c.y,z:c.z}});return true;
  }
@@ -43,11 +44,12 @@ export class Supplies{
   const missing=i=>slots[i].ammo+slots[i].reserve===0;
   const rifle=missing(3)||slots[1].ammo<12&&slots[1].reserve<35,shells=missing(2)||missing(4);
   const hurt=b.health<76&&!b.inventory.bandage,weak=b.shield<76&&!b.inventory.mini;
-  if(!rifle&&!shells&&!hurt&&!weak)return false;
-  if(b.target&&slots.slice(1).some(s=>s.ammo>0))return false;
+  const specialty=missing(5)||missing(6)||missing(7);
+  if(!rifle&&!shells&&!hurt&&!weak&&!specialty)return false;
+  if(b.target&&slots.some((s,i)=>i>0&&s.ammo>0&&(i!==7||flat(b.body,b.target.body)<=6)))return false;
   let best=null,nearest=Infinity;
   for(const c of m.crates){
-   if(!c.available||!(rifle&&c.rifle||shells&&c.shotgun||hurt&&c.id%2===0||weak&&c.id%2===1))continue;
+   if(!c.available||!(specialty||rifle&&c.rifle||shells&&c.shotgun||hurt&&c.id%2===0||weak&&c.id%2===1))continue;
    const d=Math.hypot(c.x-b.body.x,c.y-b.body.y,c.z-b.body.z);
    if(d<nearest){best=c;nearest=d;}
   }
@@ -60,7 +62,7 @@ export class Supplies{
    if(a.consuming){const use=a.consuming,def=CONSUMABLES[use.kind];if(m.time+1e-8>=use.end){a[def.stat]=Math.min(100,a[def.stat]+def.value);a.inventory[use.kind]--;a.consuming=null;a.consumedKind=use.kind;a.consumedAt=m.time;a.consumeUntil=m.time+.25;m.events.push({type:'healed',actor:a.id,kind:use.kind});}}
    if(!a.human&&m.botRemote?.active&&m.botRemote.owner===a)continue;
    if(!a.human){if(!a.consuming&&!a.target){if(a.health<76&&a.inventory.bandage)this.request(a,'bandage');else if(a.shield<76&&a.inventory.mini)this.request(a,'mini');}
-    const needy=a.arsenal.slots[1].reserve<180||a.arsenal.slots[2].reserve<28||a.arsenal.slots[3].reserve<12||a.arsenal.slots[4].reserve<4||a.health<76||a.shield<76;
+    const needy=a.arsenal.slots[1].reserve<180||a.arsenal.slots[2].reserve<28||a.arsenal.slots[3].reserve<12||a.arsenal.slots[4].reserve<4||a.arsenal.slots[5].reserve<4||a.arsenal.slots[6].reserve<3||a.arsenal.slots[7].reserve<40||a.health<76||a.shield<76;
     const c=needy?this.nearest(a):null;this.hold(a,c?.id,dt,!!c&&flat(a.body,c)<1.55);
    }
    for(const d of this.drops)if(d.active)this.pickup(a,d);

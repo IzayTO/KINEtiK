@@ -1,5 +1,8 @@
 import * as T from './three.module.min.js';
 import {paneledBody,PropParts} from './prop-geometry.js';
+import {armFinish} from './arsenal-finish.js';
+import {upgradeRack} from './rack-detail.js';
+import {buildSpecial} from './special-models.js';
 import {buildTalon} from './talon-model.js';
 // Batch material-compatible fixed components. Movable magazines, pump and joints remain separate.
 function batch(root,exclude=[]){root.updateMatrixWorld(true);const inv=root.matrixWorld.clone().invert(),groups=new Map(),remove=[];root.traverse(o=>{if(!o.isMesh||exclude.includes(o)||exclude.some(e=>e.getObjectById(o.id)))return;const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();g.applyMatrix4(new T.Matrix4().multiplyMatrices(inv,o.matrixWorld));if(!groups.has(o.material))groups.set(o.material,[]);groups.get(o.material).push(g);remove.push(o);});for(const o of remove)o.removeFromParent();for(const [m,gs]of groups){let size=0;for(const g of gs)size+=g.attributes.position.array.length;const p=new Float32Array(size);let offset=0;for(const g of gs){p.set(g.attributes.position.array,offset);offset+=g.attributes.position.array.length;g.dispose();}const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));g.computeVertexNormals();root.add(new T.Mesh(g,m));}}
@@ -154,13 +157,18 @@ export function buildModels(){
  const ns=sight(sniper,.092,-.383,false),nf=flash(sniper,-1.218);
  batch(bolt);batch(sniperMag);batch(sniper,[bolt,sniperMag,nf]);
 
- return [
+ const rack=[
   buildTalon(),
   {root:rifle,mag,barrel,kind:'rifle',...rs,flash:rf,muzzle:rf},
   {root:shotgun,pump,shell,kind:'shotgun',...ss,flash:sf,muzzle:sf},
   {root:pistol,slide,mag:pistolMag,kind:'pistol',...ps,flash:pf,muzzle:pf},
   {root:sniper,bolt,mag:sniperMag,kind:'sniper',...ns,flash:nf,muzzle:nf}
  ];
+ const finish=armFinish();
+ upgradeRack(rack,finish);
+ rack.push(...buildSpecial(finish));
+ rack.finish=finish;
+ return rack;
 }
 export function aimTransform(model){
  const dir=model.front.position.clone().sub(model.rear.position).normalize(),q=new T.Quaternion().setFromUnitVectors(dir,new T.Vector3(0,0,-1));

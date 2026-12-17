@@ -4,6 +4,7 @@ import {LAMPS} from './environment.js';
 import * as T from './three.module.min.js';
 import {HelmetPreview} from './visor-preview.js';
 import {visors} from './visor-designs.js';
+import {rackIcons} from './field-hud.js';
 import {charms,CHARMS,COLS,ROWS,WEAPON_KEYS} from './charm-designs.js';
 import {ledAlpha,ledRGB} from './led-opacity.js';
 import {PALETTE} from './level.js';
@@ -88,9 +89,9 @@ export class MenuStudio{
   this.maps=[...document.querySelectorAll('[data-arena]')];
   for(const b of this.maps)b.onclick=()=>{const s=byId('match-map');s.value=b.dataset.arena;s.dispatchEvent(new Event('change',{bubbles:true}));};
   this.tiles=new Map();
-  for(const k of ['knife','grenade','molotov','gas','rifle','shotgun','pistol','sniper','antidote','rocket']){
+  for(const k of ['knife','grenade','molotov','gas','rifle','shotgun','pistol','sniper','antidote','rocket','revolver','crossbow','flamer']){
    const b=document.createElement('button');b.dataset.charm=k;b.setAttribute('aria-label','Editar llavero · '+CHARMS[k]);
-   const icon=byId('slot-'+k).querySelector('img').cloneNode(false);icon.alt='';
+   const icon=document.createElement('img');icon.alt='';icon.src=rackIcons[k];
    const tag=document.createElement('canvas'),name=document.createElement('b');name.textContent=CHARMS[k].split(' ·')[0];
    b.append(icon,name,tag);byId('charm-rack').append(b);this.tiles.set(k,tag);
   }

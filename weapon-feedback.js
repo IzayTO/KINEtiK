@@ -6,13 +6,14 @@ import {segment} from './weapon-models.js';
 
 const coolingSeconds=4.5;
 const cool=(heat,seconds)=>Math.max(0,heat-seconds/coolingSeconds);
-const remoteBarrels={rifle:[-.487,.015,.021,.30],shotgun:[-.49,.015,.019,.19],pistol:[-.183,.015,.026,.042],sniper:[-.56,.014,.025,.24],rocket:[-.648,0,.128,.061]};
+const remoteBarrels={revolver:[-.253,.031,.026,.049],rifle:[-.487,.015,.021,.30],shotgun:[-.49,.015,.019,.19],pistol:[-.183,.015,.026,.042],sniper:[-.56,.014,.025,.24],rocket:[-.648,0,.128,.061]};
 const pose=new T.Object3D(),matrix=new T.Matrix4(),mount=new T.Matrix4(),hotColor=new T.Color();
 const launcherPose=new T.Matrix4().makeRotationX(.3).setPosition(0,-.015,0);
 const forward=new T.Vector3(0,0,-1),axis=new T.Vector3(0,0,1),turn=new T.Quaternion();
 const impactNormal=new T.Vector3(),local=new T.Vector3(),world=new T.Vector3(),direction=new T.Vector3();
 const tilt=new T.Euler(),anchor=new T.Vector3(),start=new T.Vector3(),end=new T.Vector3();
 const specs={
+ revolver:[-.382,.046,-.371,.0325,.019,.44],
  // Muzzle tip, visible barrel center, sleeve radius / length and heat per shot.
  rifle:[-.916,.025,-.759,.0244,.14,.16],shotgun:[-.925,.028,-.793,.0324,.14,.31],
  pistol:[-.271,.043,-.257,.0243,.024,.19],sniper:[-1.18,.028,-.94,.0254,.26,.43],
@@ -59,7 +60,7 @@ export class WeaponFeedback{
  reset(){
   this.smoke.visible=false;this.hotActors=new Map();this.hotBarrels.count=0;
   this.rifleMetal.emissiveIntensity=0;this.rifleMetal.color.setRGB(1,1,1);
-  this.heat={rifle:0,shotgun:0,pistol:0,sniper:0,rocket:0};this.inspectKind=null;this.shotKind=null;
+  this.heat={revolver:0,rifle:0,shotgun:0,pistol:0,sniper:0,rocket:0};this.inspectKind=null;this.shotKind=null;
   this.hand.visible=this.patch.visible=this.sleeve.visible=false;this.handLight.intensity=this.light.intensity=0;
   this.handEnd=this.lightEnd=this.patchEnd=-1;this.lightDistance=Infinity;this.next=0;this.cant=0;
   for(const mesh of [this.hand,...this.others]){mesh.visible=false;mesh.userData.born=-Infinity;}
@@ -80,7 +81,7 @@ export class WeaponFeedback{
   this.cant+=(target-this.cant)*(1-Math.exp(-14*dt));
   if(Math.abs(target-this.cant)<.0001)this.cant=target;
   v.cantedScope=v.scoped&&Math.abs(this.cant)>.01;
-  const lean=specs[kind]?this.cant*v.aim:0;
+  const lean=(specs[kind]||kind==='flamer'||kind==='crossbow')?this.cant*v.aim:0;
   if(lean){
    // Turn around the rear aperture so opening the receiver toward the eye keeps the reticle centered.
    const rear=usingField?null:v.models[a.arsenal.selected].rear;
@@ -100,7 +101,7 @@ export class WeaponFeedback{
    rig.rotation.x+=w*.11;rig.rotation.y+=w*.76;rig.rotation.z-=w*.32;
   }
   rig.updateMatrixWorld(true);
-  if(!usingField&&specs[kind])this.fitSleeves(w);
+  if(!usingField&&v.models[a.arsenal.selected].rear)this.fitSleeves(w);
   else if(kind==='knife'&&!usingField){
    const model=v.models[0],s=model.support,weight=Math.min(1,Math.abs(w));
    end.copy(s.end);
@@ -141,7 +142,7 @@ export class WeaponFeedback{
   const v=this.view,kind=e.weapon||e.kind,spec=specs[kind];if(!spec)return;
   const rig=v.soldiers.rigs.find(r=>r.bot.id===e.actor);if(!rig)return;
   const isLocal=rig.bot.human&&!v.match.remote.engaged;
-  const strength=kind==='shotgun'||kind==='rocket'?1.34:kind==='pistol'?.79:1;
+  const strength=kind==='shotgun'||kind==='revolver'||kind==='rocket'?1.34:kind==='pistol'?.79:1;
   if(isLocal){
    this.inspectKind=null;this.shotKind=kind;this.handEnd=v.time+.085;this.strength=strength;
    this.heat[kind]=Math.min(1,this.heat[kind]+spec[5]);
@@ -149,16 +150,16 @@ export class WeaponFeedback{
    local.set(0,spec[1],spec[0]);root.localToWorld(local);
    world.copy(local).applyQuaternion(v.camera.quaternion).add(v.camera.position);
    this.handLight.position.copy(local);this.handLight.position.z+=.17;
-   igniteFlare(this.hand,kind,v.time);this.placeHand(root,local);
+   igniteFlare(this.hand,kind==='revolver'?'shotgun':kind,v.time);this.placeHand(root,local);
   }else{
    const o=this.others[this.next++%this.others.length],a=rig.bot;
    let temperatures=this.hotActors.get(a.id);if(!temperatures){temperatures={};this.hotActors.set(a.id,temperatures);}
    const prev=temperatures[kind],heat=prev?cool(prev.value,v.time-prev.at):0;
    temperatures[kind]={value:Math.min(1,heat+spec[5]),at:v.time};
    direction.set(-Math.sin(a.gunYaw)*Math.cos(a.pitch),Math.sin(a.pitch),-Math.cos(a.gunYaw)*Math.cos(a.pitch));
-   rig.gun.getWorldPosition(world);world.addScaledVector(direction,kind==='pistol'?.21:kind==='sniper'?.79:.63);
+   rig.gun.getWorldPosition(world);world.addScaledVector(direction,kind==='revolver'?.28:kind==='pistol'?.21:kind==='sniper'?.79:.63);
    if(kind==='rocket'){mount.multiplyMatrices(rig.arms[1].wrist.matrixWorld,launcherPose);world.set(0,0,spec[0]).applyMatrix4(mount);}
-   igniteFlare(o,kind,v.time);o.position.copy(world);o.quaternion.setFromUnitVectors(forward,direction);o.rotateZ(o.userData.roll);
+   igniteFlare(o,kind==='revolver'?'shotgun':kind,v.time);o.position.copy(world);o.quaternion.setFromUnitVectors(forward,direction);o.rotateZ(o.userData.roll);
   }
   const distance=world.distanceToSquared(v.camera.position);
   if(isLocal||v.time>=this.lightEnd||distance<this.lightDistance){

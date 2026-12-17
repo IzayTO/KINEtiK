@@ -1,6 +1,7 @@
 import * as T from './three.module.min.js';
 import {WorldView} from './render.js';
 import {clamp,horizontalToVertical,CollisionWorld} from './physics.js';
+import {specialPose} from './special-models.js';
 import {buildModels,aimTransform,segment} from './weapon-models.js';
 import {damageFor,knifePose} from './combat.js';
 const zero=new T.Vector2(),up=new T.Vector3(0,1,0),down=new T.Vector3(0,-1,0);
@@ -76,6 +77,7 @@ export class V2World extends WorldView{
    knifeElbow.set(.16+pose[0]*.3,-.16+pose[1]*.4,.22+pose[2]*.2);
    segment(m.fore,m.wrist.position,knifeElbow);segment(m.upper,knifeElbow,knifeShoulder);
   }
+  if(selected>=5)specialPose(this,m,a);
   if(a?.reload?.variant){
    const q=a.reloadProgress,reach=Math.sin(Math.PI*q),seat=Math.sin(Math.PI*2*q)*reach;
    const side=a.reload.variant===1?1:-1,weight=selected===3?1.16:selected===4?.78:1;

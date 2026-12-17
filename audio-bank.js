@@ -1,6 +1,6 @@
 // Original mono sample synthesis, once per AudioContext. No downloads or convolution.
 // Short impulses, resonant body, mechanical transients and a restrained diffuse tail.
-export const BANK_SECONDS={'atomic-impact':2,'atomic-roar':8.4,'atomic-pulse':.48,medal:.32,chain:.20,rifle:.32,shotgun:.52,pistol:.21,sniper:.69,explosion:1.15,'airstrike-impact':1.9,step:.16,sprint:.18,land:.28,jump:.20,pump:.26,reload:.40,shell:.18,loaded:.22,switch:.15,casing:.28,glass:.52,gas:.72,throw:.24,'fire-loop':.62,antidote:.27};
+export const BANK_SECONDS={revolver:.62,crossbow:.44,flamer:.43,cylinder:.38,tension:.72,valve:.56,'bolt-impact':.21,'atomic-impact':2,'atomic-roar':8.4,'atomic-pulse':.48,medal:.32,chain:.20,rifle:.32,shotgun:.52,pistol:.21,sniper:.69,explosion:1.15,'airstrike-impact':1.9,step:.16,sprint:.18,land:.28,jump:.20,pump:.26,reload:.40,shell:.18,loaded:.22,switch:.15,casing:.28,glass:.52,gas:.72,throw:.24,'fire-loop':.62,antidote:.27};
 export function createAudioBank(ctx){const bank={};for(const [kind,duration]of Object.entries(BANK_SECONDS)){const buffer=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*duration),ctx.sampleRate),data=buffer.getChannelData(0);let low=0,rumble=0,previous=0,crackle=0,seed=kind.split('').reduce((s,c)=>s+c.charCodeAt(0),197),peak=0;
  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/2147483648-1;};
  for(let i=0;i<data.length;i++){const t=i/ctx.sampleRate,n=rnd();low+=.14*(n-low);rumble+=.016*(n-rumble);const high=n-previous;previous=n;let v=0;
@@ -8,6 +8,25 @@ export function createAudioBank(ctx){const bank={};for(const [kind,duration]of O
   else if(kind==='atomic-roar'){const rise=Math.min(1,t/.45),tail=Math.min(1,(duration-t)/2.1),swell=.72+.16*Math.sin(t*2.1)+.12*Math.sin(t*5.7);crackle*=Math.exp(-1/(ctx.sampleRate*.014));if(n>.9987)crackle=.4+rnd()*.2;const bass=Math.sin(2*Math.PI*(47*t+.35*Math.sin(t*.7)))*.13+Math.sin(2*Math.PI*71*t)*.055;v=(rumble*4.1+low*.65+bass+high*crackle*.48)*rise*tail*swell;}
   else if(kind==='atomic-pulse'){v=Math.sin(2*Math.PI*(92*t-42*t*t))*Math.exp(-t/.13)*.7+rumble*Math.exp(-t/.16)*1.8;}
   else if(kind==='medal'||kind==='chain'){v=Math.sin(t*2*Math.PI*(kind==='medal'?740:580))*Math.exp(-t/.075)*.40;if(t>.07)v+=Math.sin((t-.07)*2*Math.PI*(kind==='medal'?1110:870))*Math.exp(-(t-.07)/.09)*.3;}
+  else if(kind==='revolver'){
+   const kick=2*Math.PI*(62*t+2.15*(1-Math.exp(-55*t)));
+   v=(n*.9+high*.32)*Math.exp(-t/.008)+Math.sin(kick)*Math.exp(-t/.078)*.86+rumble*2.5*Math.exp(-t/.17);
+   if(t>.043)v+=low*.96*Math.exp(-(t-.043)/.079);
+   if(t>.107)v+=low*.38*Math.exp(-(t-.107)/.105);
+  }else if(kind==='crossbow'){
+   const f=2*Math.PI*(141*t+.87*(1-Math.exp(-43*t)));
+   v=(Math.sin(f)+.35*Math.sin(f*2.04)+.21*Math.sin(3.13*f))*.55*Math.exp(-t/.087)+n*.47*Math.exp(-t/.018)+low*Math.exp(-Math.abs(t-.05)/.04);
+  }else if(kind==='flamer'){
+   crackle*=.96;if(n>.991)crackle=.8;
+   v=(rumble*4.2+low*.72+high*.095*crackle+Math.sin(340*t+low)*.052)*Math.sin(Math.PI*t/duration)**.55;
+  }else if(kind==='bolt-impact'){
+   v=(high*.3+low*1.9+Math.sin(1120*t)*.54)*Math.exp(-t/.03)+Math.sin(9410*t)*.09*Math.exp(-t/.08);
+  }else if(kind==='cylinder'||kind==='valve'||kind==='tension'){
+   const draw=kind==='tension',valve=kind==='valve',q=t/duration;
+   const click=draw?(.11+q)*Math.pow(Math.max(0,Math.cos(94*t-24*t*t)),12):
+    Math.exp(-Math.abs(q-.12)*58)+.8*Math.exp(-Math.abs(q-.78)*38);
+   v=click*(high*.23+Math.sin((valve?2290:5450)*t)*.19+low)+(valve?n*.23:draw?(Math.sin(880*t+430*t*t)*.08+low*.23):.023*n)*Math.sin(q*Math.PI);
+  }
   else if(kind==='pistol'){v=high*.43*Math.exp(-t/.006)+Math.sin(2*Math.PI*185*t)*.30*Math.exp(-t/.029)+low*.95*Math.exp(-t/.054);}
   else if(kind==='sniper'){v=n*.83*Math.exp(-t/.013)+Math.sin(2*Math.PI*(71*t-12*t*t))*.49*Math.exp(-t/.10)+rumble*2.1*Math.exp(-t/.23);if(t>.09)v+=low*.44*Math.exp(-(t-.09)/.14);if(t>.19)v+=high*.13*Math.exp(-(t-.19)/.02);if(t>.52)v+=n*.16*Math.exp(-(t-.52)/.012);}
   else if(kind==='rifle'||kind==='shotgun'||kind==='explosion'||kind==='airstrike-impact'){const heavy=kind!=='rifle',boom=kind==='explosion'||kind==='airstrike-impact',body=kind==='airstrike-impact'?32:boom?42:heavy?73:127;

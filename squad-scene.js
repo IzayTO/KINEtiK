@@ -3,7 +3,7 @@ import {CharmBatch} from './charm-mesh.js';
 import * as T from './three.module.min.js';
 import {SoldierBatch} from './soldier.js';
 import {itemGeometry} from './field-models.js';
-import {PropParts} from './prop-geometry.js';
+import {portraitArms} from './compact-arms.js';
 
 // The presentation camera sees the map, its ordinary lighting and the posing squad.
 const PHOTO_LAYER=1;
@@ -20,7 +20,7 @@ export const REVEAL_SECONDS=2.5;
 const {lerp,smoothstep,smootherstep,radToDeg,degToRad}=T.MathUtils;
 const longPoses=['relaxed','raised','shoulder'];
 const shortPoses=['low','chest','forward'];
-const isLong=weapon=>weapon==='rifle'||weapon==='shotgun'||weapon==='sniper'||weapon==='rocket';
+const isLong=weapon=>weapon==='rifle'||weapon==='shotgun'||weapon==='sniper'||weapon==='rocket'||weapon==='crossbow'||weapon==='flamer';
 const rightHand=new T.Vector3(),leftHand=new T.Vector3(),palmOffset=new T.Vector3();
 
 export function formation(map,count){
@@ -85,22 +85,6 @@ export function frameSquad(camera,layout,width,height,frame){
  });
 }
 
-function firearmGeometry(model,rest){
- const parts=new PropParts();
- function visit(node,parent){
-  if(!node.visible||node===model.flash||node===model.shell)return;
-  node.updateMatrix();
-  const matrix=new T.Matrix4().multiplyMatrices(parent,rest.get(node)||node.matrix);
-  if(node.isMesh&&!node.material.transparent){
-   parts.add(node.geometry.clone().applyMatrix4(matrix),node.material.color.getHex());
-  }
-  for(const child of node.children)visit(child,matrix);
- }
- const identity=new T.Matrix4();
- for(const child of model.root.children)visit(child,identity);
- return parts.finish();
-}
-
 function poseWeapon(rig,breath,sway,weight,density){
  const {gun,portraitPose}=rig,weapon=rig.bot.weapon;
  gun.rotation.order='YXZ';
@@ -138,7 +122,7 @@ function poseWeapon(rig,breath,sway,weight,density){
    default: gun.position.set(.29,-.145+breath*.017,-.16);
   }
   gun.rotation.set((knife?.16:.06)+breath*.068,-1.16+.12*weight+.062*sway,(portraitPose==='chest'?-.24:.03)+weight*.10+.058*sway);
-  if(weapon==='pistol')rightHand.set(0,-.10,.04).applyQuaternion(gun.quaternion).add(gun.position);else rightHand.copy(gun.position);
+  if(weapon==='pistol'||weapon==='revolver')rightHand.set(0,-.10,.04).applyQuaternion(gun.quaternion).add(gun.position);else rightHand.copy(gun.position);
   leftHand.set(-.25,-.23+breath*.012,-.15);
  }
  // armIK takes wrist positions. Offset from each grip to its wrist in the
@@ -230,11 +214,10 @@ export class SquadScene{
   this.weaponMaterial=new T.MeshLambertMaterial({vertexColors:true,flatShading:true});
   for(const kind of new Set(members.map(a=>a.weapon))){
    const model=view.models.find(m=>m.kind===kind);
-   const merged=!!model?.rear;
-   const geometry=merged?firearmGeometry(model,view.restingWeaponParts):
-    kind==='knife'?model.item.geometry:itemGeometry(kind);
+   const merged=!!model;
+   const geometry=model?portraitArms(model,view.restingWeaponParts):itemGeometry(kind);
    const rigs=this.soldiers.rigs.filter(r=>r.bot.weapon===kind);
-   const mesh=new T.InstancedMesh(geometry,kind==='knife'?model.item.material:this.weaponMaterial,rigs.length);
+   const mesh=new T.InstancedMesh(geometry,this.weaponMaterial,rigs.length);
    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
    mesh.frustumCulled=false;
    this.group.add(mesh);

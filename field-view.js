@@ -1,6 +1,7 @@
 import {FieldEffects} from './field-effects.js';
 import * as T from './three.module.min.js';
-import {itemGeometry,itemModel} from './field-models.js';
+import {heldEquipment,throwGrip} from './rack-detail.js';
+import {itemGeometry} from './field-models.js';
 import {trajectory,PROJECTILE_LIMIT} from './ordnance.js';
 import {ThrowGuide} from './throw-guide.js';
 import {gripGloveGeometry} from './talon-model.js';
@@ -16,7 +17,7 @@ export class FieldView{
   this.preview=new ThrowGuide();view.scene.add(this.preview);
   this.prediction=null;
   this.landingMarker=new T.Mesh(new T.RingGeometry(.25,.29,32),new T.MeshBasicMaterial({color:0xb7f7da,transparent:true,opacity:.8,side:T.DoubleSide,depthWrite:false}));view.scene.add(this.landingMarker);this.landingMarker.visible=false;this.landingNormal=new T.Vector3();this.markerAxis=new T.Vector3(0,0,1);
-  this.hand=new T.Group();view.gunScene.add(this.hand);this.wrist=new T.Group();this.hand.add(this.wrist);this.handItems=Object.fromEntries(kinds.map(k=>{const mesh=itemModel(k);this.wrist.add(mesh);return[k,mesh];}));const mat=new T.MeshLambertMaterial({color:0x897f61});this.fore=new T.Mesh(new T.BoxGeometry(.085,1,.10),mat);this.upper=new T.Mesh(new T.BoxGeometry(.12,1,.13),mat);this.glove=new T.Mesh(new T.BoxGeometry(.10,.09,.11),new T.MeshLambertMaterial({color:0x304c50}));this.wrist.add(this.glove);this.glove.position.y=-.065;this.hand.add(this.fore,this.upper);
+  this.hand=new T.Group();view.gunScene.add(this.hand);this.wrist=new T.Group();this.hand.add(this.wrist);this.handItems=Object.fromEntries(kinds.map(k=>{const mesh=heldEquipment(k,view.models.finish,k==='rocket'?itemGeometry(k):null);this.wrist.add(mesh);return[k,mesh];}));const mat=new T.MeshLambertMaterial({color:0x897f61});this.fore=new T.Mesh(new T.BoxGeometry(.085,1,.10),mat);this.upper=new T.Mesh(new T.BoxGeometry(.12,1,.13),mat);this.glove=throwGrip(view.models.finish);this.wrist.add(this.glove);this.glove.position.y=-.065;this.hand.add(this.fore,this.upper);
   this.grip=new T.Mesh(gripGloveGeometry(),new T.MeshLambertMaterial({vertexColors:true}));
   this.wrist.add(this.grip);this.grip.visible=false;this.palmPoint=new T.Vector3();
   this.rings=[];this.flags=[];this.match=null;this.elbowPoint=new T.Vector3(.13,-.15,.2);this.shoulderPoint=new T.Vector3(.25,-.30,.42);this.preview.visible=false;this.hand.visible=false;
@@ -35,7 +36,6 @@ export class FieldView{
    if(charms)charms.actors.add(b.id,kind,this.matrix,charms.angles[b.id],charms.angles[b.id]*.28);
   }mesh.count=count;mesh.visible=count>0;mesh.instanceMatrix.needsUpdate=true;}
   this.launchers.visible=this.launchers.count>0;if(this.launchers.visible)this.launchers.instanceMatrix.needsUpdate=true;
-  this.effects.update(time);
   this.rings.forEach((mesh,i)=>{const z=m.objectives.zones[i],team=z.contested?null:z.occupant||z.owner;mesh.material.color.set(team==='blue'?0x56baff:team==='red'?0xff7565:0xa8b1af);});
   this.flags.forEach((root,i)=>{const f=m.objectives.flags[i];root.position.set(f.x,f.y+(f.state==='carried'?.5:0),f.z);root.children[1].rotation.y=Math.sin(time*2+i)*.09;});
   const a=m.player,action=a.throwAction,syringe=time-a.antidoteAt<.6,kind=syringe?'antidote':action?.kind||a.held;this.hand.visible=!!kind&&a.alive;this.view.weapon.visible=!this.hand.visible;
@@ -49,6 +49,11 @@ export class FieldView{
     else this.grip.position.set(.017,-.166,-.076);
     this.grip.rotation.z=syringe?.28:0;
     this.palmPoint.copy(this.grip.position).applyQuaternion(this.wrist.quaternion).add(this.wrist.position);
+   }
+   if(this.glove.visible){
+    const factor=kind==='molotov'?.88:kind==='gas'?.96:1.06;
+    this.glove.scale.set(factor,1,factor);
+    this.palmPoint.set(.058*factor,-.075,.091*factor).applyQuaternion(this.wrist.quaternion).add(this.wrist.position);
    }
    segment(this.fore,this.palmPoint,this.elbowPoint);segment(this.upper,this.elbowPoint,this.shoulderPoint);
   }

@@ -8,14 +8,15 @@ export {CUTOUT};
 export const CHARMS=Object.freeze({
  knife:'FILO',rifle:'K-09 · Rifle',shotgun:'S-07 · Escopeta',pistol:'P-12 · Pistola',
  sniper:'L-04 · Francotirador',grenade:'Granada',molotov:'Molotov',gas:'N-09 · Gas',
- antidote:'Antídoto',rocket:'R-12 · Lanzador'
+ antidote:'Antídoto',rocket:'R-12 · Lanzador',
+ revolver:'R-01 · Revólver',crossbow:'B-09 · Ballesta',flamer:'F-06 · Lanzallamas'
 });
 export const WEAPON_KEYS=Object.keys(CHARMS);
 export const MAX_JSON=5*1024*1024;
 const KEY='kinetik-charms-v1', kinds=WEAPON_KEYS.length;
 // Reserve room in a portable backup for every actor's loadout, even with full RGB designs.
 const MAX_PRESETS=192;
-const accents=[0x8cd9be,0x6fddca,0xf5b566,0x73cffa,0xbb9afa,0xb3e373,0xff895a,0xd9e769,0x5fe8db,0xe8a675];
+const accents=[0x8cd9be,0x6fddca,0xf5b566,0x73cffa,0xbb9afa,0xb3e373,0xff895a,0xd9e769,0x5fe8db,0xe8a675,0xf8b65c,0x4fdacc,0xf57b4d];
 function designKey(actor,weapon){
  const index=WEAPON_KEYS.indexOf(weapon);
  if(!Number.isInteger(actor)||actor<0||actor>BOTS||index<0)throw Error('Arma o personaje desconocido.');
@@ -162,7 +163,7 @@ export class CharmLibrary{
   const presets=Array.from(this.presets,([name,p])=>[name,ref(p)]);
   const designs=Array.from(this.designs,([key,p])=>[key,ref(p),this.names.get(key)]);
   const undo=Array.from(this.undoBatch||[],([key,v])=>[key,ref(v.pixels),v.name]);
-  return JSON.stringify({format:'kinetik-llaveros',version:2,columns:COLS,rows:ROWS,tiles:[...table.keys()],designs,presets,undo});
+  return JSON.stringify({format:'kinetik-llaveros',version:2,weapons:WEAPON_KEYS,columns:COLS,rows:ROWS,tiles:[...table.keys()],designs,presets,undo});
  }
  save(){try{this.storage.setItem(KEY,this.pack());return this.lastSaved=true;}catch{return this.lastSaved=false;}}
  export(){
@@ -178,6 +179,14 @@ export class CharmLibrary{
   if(data.presets!==undefined&&(!Array.isArray(data.presets)||data.presets.length>MAX_PRESETS))throw Error('La colección de diseños es inválida.');
   const packed=data.version===2,designs=new Map(),names=new Map(),presets=new Map(),undo=new Map();
   if(packed&&(!Array.isArray(data.tiles)||data.tiles.length>MAX_PRESETS+2*limit||!Array.isArray(data.undo)||data.undo.length>limit))throw Error('Índice de llaveros inválido.');
+  // The original packed format had ten columns and no weapon header.
+  // Translate *both* active and undo references before expanding the stride.
+  const stored=packed?(data.weapons===undefined?WEAPON_KEYS.slice(0,10):data.weapons):WEAPON_KEYS;
+  if(!Array.isArray(stored)||!stored.length||stored.length>kinds||new Set(stored).size!==stored.length||!stored.every(k=>WEAPON_KEYS.includes(k)))throw Error('Arsenal de llaveros inválido.');
+  function translate(id){
+   if(!Number.isInteger(id)||id<0)throw Error('Índice de llavero inválido.');
+   return designKey(Math.floor(id/stored.length),stored[id%stored.length]);
+  }
   const tiles=packed?data.tiles.map(code=>readDesign(data,unpack(code,data.rows*data.columns))):[];
   function tile(i){
    if(!Number.isInteger(i)||!tiles[i])throw Error('Referencia de llavero inválida.');
@@ -196,14 +205,15 @@ export class CharmLibrary{
    if(!Number.isInteger(key)||key<0||key>=limit||map.has(key))throw Error('Espacio de llavero inválido o duplicado.');
   }
   for(const entry of data.designs){
-   const key=packed?entry[0]:designKey(entry?.actor,entry?.weapon);
+   const key=packed?translate(entry[0]):designKey(entry?.actor,entry?.weapon);
    check(key,designs);
    const name=packed?entry[2]:entry.preset;
    if(name!=null)names.set(key,label(name));
    const p=packed?tile(entry[1]):readDesign(data,entry.pixels);
    designs.set(key,presets.has(name)&&sameDesign(presets.get(name),p)?presets.get(name):p);
   }
-  if(packed)for(const [key,id,name]of data.undo){
+  if(packed)for(const [oldKey,id,name]of data.undo){
+   const key=translate(oldKey);
    check(key,undo);
    undo.set(key,{pixels:id===-1?undefined:tile(id),name:name==null?undefined:label(name)});
   }

@@ -10,6 +10,7 @@ export function previewModel(view,kind){
  function rest(original,copy){
   const matrix=view.restingWeaponParts?.get(original);
   if(matrix)matrix.decompose(copy.position,copy.quaternion,copy.scale);
+  if(model?.moving?.includes(original))copy.visible=true;
   if(original===model?.flash||original===model?.shell)copy.visible=false;
   for(let i=0;i<original.children.length;i++)rest(original.children[i],copy.children[i]);
  }
