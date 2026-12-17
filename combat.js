@@ -48,7 +48,15 @@ export class Arsenal{
   }
  }
  supply(rifle=0,shotgun=0,pistol=0,sniper=0){let added=0;for(const [i,n]of [[1,rifle],[2,shotgun],[3,pistol],[4,sniper]]){const s=this.slots[i],a=Math.min(Math.max(0,n),Math.max(0,WEAPONS[i].reserve-s.reserve));s.reserve+=a;added+=a;}return added;}
- select(slot){if(slot===this.selected||!WEAPONS[slot])return false;this.selected=slot;this.pumpAt=Infinity;this.reload=null;this.attack=null;this.queuedAttack=false;this.switchUntil=this.time+(this.weapon.draw??.24);return true;}
+ // Only the human Arsenal receives a loadout. Slots and reserves stay keyed
+ // by the original weapon index, even when HUD positions are reordered.
+ allows(id){return id==='knife'||!this.loadout||this.loadout.includes(id);}
+ get firstGun(){
+  if(!this.loadout)return 1;
+  const id=this.loadout.find(id=>id!=='rocket');
+  return WEAPONS.findIndex(w=>w.id===id);
+ }
+ select(slot){if(slot===this.selected||!WEAPONS[slot]||!this.allows(WEAPONS[slot].id))return false;this.selected=slot;this.pumpAt=Infinity;this.reload=null;this.attack=null;this.queuedAttack=false;this.switchUntil=this.time+(this.weapon.draw??.24);return true;}
  get triggerMode(){
   if(this.selected===1)return this.mode;
   if(this.selected===3)return this.pistolMode;

@@ -36,9 +36,16 @@ export class Ordnance{
  constructor(match){this.match=match;this.projectiles=Array.from({length:PROJECTILE_LIMIT},()=>({active:false}));this.areas=Array.from({length:AREA_LIMIT},()=>({active:false}));this.serial=0;this.reset();}
  reset(){for(const p of this.projectiles)p.active=false;for(const z of this.areas)z.active=false;this.serial=0;for(const a of this.match.actors)this.resetActor(a);}
  resetActor(a){a.equipment={grenade:3,molotov:3,gas:2,antidote:2,rocket:0};a.held=null;a.throwAction=null;a.throwReady=0;a.throwPrevious=false;a.poison=null;a.exposure=0;a.gasImmuneUntil=0;a.antidoteAt=-100;a.burnUntil=-100;a.hazardMemory=new Map();a.knownAt=-100;a.knownHazards=[];a.nextThrow=this.match.time+3+a.id*.3;a.evadeUntil=0;}
- select(a,kind){if(!THROWABLES[kind]||!a.alive||!a.equipment[kind]||a.throwAction)return false;this.match.supplies.cancel(a);a.arsenal.reload=null;a.arsenal.attack=null;if(kind==='rocket')a.arsenal.select(1);a.held=kind;return true;}
+ select(a,kind){
+  const primary=kind==='rocket'&&a.human&&a.arsenal.loadout;
+  if(!THROWABLES[kind]||!a.alive||a.throwAction||(!a.equipment[kind]&&!primary))return false;
+  if(primary&&!a.arsenal.allows('rocket'))return false;
+  this.match.supplies.cancel(a);a.arsenal.reload=null;a.arsenal.attack=null;
+  if(kind==='rocket')a.arsenal.select(a.arsenal.firstGun);
+  a.held=kind;return true;
+ }
  antidote(a){if(!a.alive||!a.poison||!a.equipment.antidote)return false;a.equipment.antidote--;a.poison=null;a.exposure=0;a.gasImmuneUntil=this.match.time+3.5;a.antidoteAt=this.match.time;this.match.events.push({type:'antidote',actor:a.id,position:pos(a)});return true;}
- trigger(a,yaw,pitch){const m=this.match;if(m.nuclear?.restricted||m.staging||!a.alive||!m.running||m.ended||!a.held||!a.equipment[a.held]||a.throwAction||m.time<a.throwReady||a.consuming)return false;
+ trigger(a,yaw,pitch){const m=this.match;if(m.nuclear?.restricted||m.staging||!a.alive||!m.running||m.ended||!a.held||(a.held==='rocket'&&a.human&&!a.arsenal.allows('rocket'))||!a.equipment[a.held]||a.throwAction||m.time<a.throwReady||a.consuming)return false;
  if(!this.projectiles.some(p=>!p.active)||this.areas.filter(z=>z.active).length+this.projectiles.filter(p=>p.active).length>=AREA_LIMIT)return false;
  a.throwAction={design:a.held==='dummy'?m.dummyDesign:null,kind:a.held,start:m.time,release:m.time+(a.held==='rocket'?.035:.24),end:m.time+.68,yaw,pitch,released:false};a.throwReady=m.time+.9;this.match.supplies.cancel(a);a.spawnUntil=Math.min(a.spawnUntil,m.time);return true;}
  release(a,action){const p=this.projectiles.find(p=>!p.active);if(!p)return;const state=launchState(a,action.yaw,action.pitch);if(action.kind==='rocket'){const cp=Math.cos(action.pitch);state.vx=-Math.sin(action.yaw)*cp*52;state.vy=Math.sin(action.pitch)*52;state.vz=-Math.cos(action.yaw)*cp*52;}Object.assign(p,state,{previous:{x:state.x,y:state.y,z:state.z},active:true,design:action.design,id:++this.serial,kind:action.kind,owner:a,born:this.match.time,spin:a.id*.7});if(action.kind==='rocket')this.match.nuclear?.recordUse('rocket',a);a.arsenal.lastUsed=action.kind;a.equipment[action.kind]--;action.released=true;this.match.events.push({type:action.kind==='rocket'?'rocket-shot':'throw',actor:a.id,kind:action.kind,position:pos(a)});this.match.hear(a,12,'throw');}
@@ -55,7 +62,7 @@ export class Ordnance{
  return obstruction(this.match.world.colliders,{x:z.x,y:z.y+.18,z:z.z},{x:p.x,y:p.y+.3,z:p.z})>.999;
  }
  step(dt){const m=this.match,time=m.time;
- for(const a of m.actors){const action=a.throwAction;if(action){if(!a.alive){a.throwAction=null;a.held=null;}else{if(!action.released&&time>=action.release)this.release(a,action);if(time>=action.end){a.throwAction=null;if(!a.equipment[action.kind]||!a.human){a.held=null;a.arsenal.select(1);}}}}
+ for(const a of m.actors){const action=a.throwAction;if(action){if(!a.alive){a.throwAction=null;a.held=null;}else{if(!action.released&&time>=action.release)this.release(a,action);if(time>=action.end){a.throwAction=null;if(!a.equipment[action.kind]||!a.human){a.held=null;a.arsenal.select(a.arsenal.firstGun);}}}}
  }
  for(const p of this.projectiles){if(!p.active)continue;p.previous.x=p.x;p.previous.y=p.y;p.previous.z=p.z;
   if(p.kind==='rocket'){const v=Math.hypot(p.vx,p.vy,p.vz),ray={x:p.vx/v,y:p.vy/v,z:p.vz/v},target=m.lineTarget(p.owner,p,ray,v*dt);if(target.actor||target.prop){if(target.prop)m.reactive.ignite(target.prop,p.owner);Object.assign(p,target.point);this.createArea(p);p.active=false;continue;}}

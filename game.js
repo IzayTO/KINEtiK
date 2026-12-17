@@ -13,7 +13,7 @@ import {configurationSnapshot,parseConfiguration,downloadConfiguration} from './
 import {DEFAULTS,Player,CollisionWorld,FixedClock,clamp} from './physics.js';
 import {createLevel} from './level.js';
 import {V3World} from './world-v3.js';
-import {Match,MATCH_DEFAULTS} from './match.js';
+import {Match,MATCH_DEFAULTS,MATCH_MODES} from './match.js';
 import {Arsenal,WEAPONS} from './combat.js';
 import {HUDEditor,Minimap,Reticle} from './hud.js';
 import {loadPreferences,savePreferences,assistDelta} from './preferences.js';
@@ -25,7 +25,9 @@ import {MenuStudio} from './menu-studio.js';
 import {InterfaceAudio} from './interface-audio.js';
 import {AimSupport} from './aim-support.js';
 import {CombatUI} from './combat-ui.js';
-import {FieldHUD} from './field-hud.js';
+import {FieldHUD,rackIcons} from './field-hud.js';
+import {LoadoutDraft,normalizeLoadout,usesPersonalLoadout} from './armament.js';
+import {ArmamentPanel} from './armament-ui.js';
 
 const $=id=>document.getElementById(id),canvas=$('game');
 const settingsKey='kinetic-fps-settings-v1';
@@ -50,12 +52,13 @@ let playing=false,started=false,view,input,player,level,clock,frame=0,lastTime=0
 let fps=60,frameCount=0,frameSum=0,hudTime=0,hitTimer=0,hits=0,shots=0,playTime=0,footDistance=0,autoTime=0;
 const audio=new AudioFX(params),preferences=loadPreferences(),arsenal=new Arsenal();
 const motion=new MovementFeedback();
-let menuStudio;
+let menuStudio,armamentPanel;
 const interfaceAudio=new InterfaceAudio(audio);
 // Explicit diagnostic mode does not pretend to render a game. Normal startup always requires WebGL.
 const diagnostic=new URLSearchParams(location.search).has('qa');
 let presentation,visorEditor,charmEditor,editor,minimap,reticle,refreshV2,assistCache=null,assistTime=0,match,aimSupport,combatUI,fieldHUD,gameUI,supportUI,operationUI;
 let matchConfig={...MATCH_DEFAULTS};try{const saved=JSON.parse(localStorage.getItem('kinetic-match-v3'));if(saved)Object.assign(matchConfig,saved);}catch{}
+matchConfig.loadout=normalizeLoadout(matchConfig.loadout);
 audio.preferences=preferences;arsenal.autoReload=preferences.autoReload;
 const events=[],metrics={physicsMS:0,renderMS:0,hudMS:0,minimapMS:0,physicsSteps:0};
 
@@ -68,15 +71,15 @@ function tab(name){
  $('tab-'+name).scrollTop=0;
  for(const button of document.querySelectorAll('[data-tab]'))button.classList.toggle('active',button.dataset.tab===name);for(const id of ['settings','map','controls','reticle','match','audio','personalization'])$('tab-'+id).hidden=id!==name;if(name==='map')drawMap($('pause-map'),true);}
 function pause(settings=false){
-  if(presentation?.active||!$('match-result').hidden||visorEditor?.opened||charmEditor?.opened||$('pixel-page').open||match?.nuclear.impacted)return;
+  if(armamentPanel?.draft||presentation?.active||!$('match-result').hidden||visorEditor?.opened||charmEditor?.opened||$('pixel-page').open||match?.nuclear.impacted)return;
   if(supportUI?.opened){supportUI.close();return;}
   if(editor?.editing){editor.close(false);return;}if(!started){openOptions();return;}playing=false;input.active=false;input.clear();clock.reset();audio.suspend();
   $('resume').hidden=false;$('pause').hidden=false;$('touch-controls').hidden=true;$('hud').hidden=true;
   if(document.pointerLockElement)document.exitPointerLock();tab(settings?'controls':'settings');
 }
 async function start(){
-  if(!view||editor?.editing||presentation?.active)return;
-  if((!started||match.ended)&&!match.running)beginSimulation();
+  if(!view||editor?.editing||presentation?.active||armamentPanel?.draft)return;
+  if((!started||match.ended)&&!match.running)return requestArmament();
   audio.unlock();audio.ambient();
   if(!input.touchMode&&!diagnostic){
     try{
@@ -88,7 +91,7 @@ async function start(){
     }
   }
   gameUI.releaseCapture();$('deployment-curtain').hidden=false;clearTimeout(start.curtain);start.curtain=setTimeout(()=>$('deployment-curtain').hidden=true,700);
-  playing=true;started=true;input.active=true;input.clear();clock.reset();lastTime=performance.now();frameCount=0;frameSum=0;autoTime=0;
+  playing=true;started=true;input.active=match.player.alive;input.clear();clock.reset();lastTime=performance.now();frameCount=0;frameSum=0;autoTime=0;
   $('welcome').hidden=true;$('pause').hidden=true;$('match-result').hidden=true;$('hud').hidden=false;$('touch-controls').hidden=!input.touchMode;
   // Fullscreen is optional. Safari can play directly in the normal viewport.
   if(!diagnostic&&input.touchMode){
@@ -148,6 +151,7 @@ function refreshSettings(){
 function tick(now){
   frame=requestAnimationFrame(tick);const rawDt=Math.max(0,(now-lastTime)/1000||0),dt=Math.min(rawDt,0.1);lastTime=now;
   if(presentation?.active){presentation.frame(now);return;}
+  if(armamentPanel?.draft&&!armamentPanel.draft.timed)return;
   if(!playing&&!editor?.editing&&(!$('welcome').hidden||!$('pause').hidden)){
    if(!document.hidden&&!visorEditor?.opened&&!charmEditor?.opened&&!$('pixel-page').open)menuStudio?.frame(now);
    return;
@@ -180,13 +184,19 @@ function tick(now){
         else if(action==='airstrike'){if(!supportUI.open())toast(match.support.flight?'Apoyo aéreo ya en curso':'Consigue 20 bajas para desbloquear apoyo aéreo');sample.fire=sample.fireStart=sample.aim=false;sample.x=sample.z=0;sample.fireRelease=null;if(supportUI.opened)break;}
         else if(action==='rc'){if(match.remote.deploy(input.yaw,input.pitch)){gameUI.prepareRemote();input.clear();input.remoteMode=true;input.pitch=match.remote.pitch;sample.pitch=input.pitch;sample.fire=sample.fireStart=false;sample.jump=false;}else toast(match.player.rcCharges?'Busca espacio en el suelo para desplegar el RC':'Consigue 10 bajas para desbloquear un RC');}
         else if(action==='scope-zoom'){if(arsenal.selected===4&&sample.aim&&!match.player.held&&!arsenal.reload)view.scopeMark=nextOpticMark(view.scopeMark??1.2);}
-        else if(action.startsWith('slot')){if(match.player.throwAction)continue;match.player.held=null;input.throwableMode=false;match.supplies.cancel(match.player);if(arsenal.select(+action.slice(4))){audio.sound('switch');if(arsenal.selected>=5)toast(arsenal.weapon.name+' · '+arsenal.weapon.label);}}
+        else if(action.startsWith('slot')){
+          if(match.selectPlayerSlot(Number(action.slice(4)))){
+            input.throwableMode=false;input.throwArmed=false;input.releaseQueued=null;
+            if(match.player.held==='rocket')input.aimToggle=input.aim=false;
+            audio.sound('switch');hudTime=.12;
+          }
+        }
         else if(action.startsWith('equip-')){if(match.ordnance.select(match.player,action.slice(6))){input.aimToggle=false;input.aim=false;input.throwableMode=match.player.held!=='rocket';input.throwArmed=false;input.releaseQueued=null;audio.sound('switch');}}
         else if(action==='antidote'){if(!match.ordnance.antidote(match.player))toast('Sin intoxicación o sin antídotos');}
-        else if(action==='reload'){if(match.player.throwAction)continue;match.player.held=null;input.throwableMode=false;match.supplies.cancel(match.player);if(arsenal.requestReload())audio.sound(arsenal.weapon.loadSound||'reload');}
+        else if(action==='reload'){if(match.player.throwAction||match.player.held==='rocket')continue;match.player.held=null;input.throwableMode=false;match.supplies.cancel(match.player);if(arsenal.requestReload())audio.sound(arsenal.weapon.loadSound||'reload');}
         else if(action==='bandage'||action==='mini'){if(!match.supplies.request(match.player,action))toast(match.player.consuming?'Ya estás usando un consumible':arsenal.reload?'Termina la recarga primero':'No necesitas ese consumible o no tienes unidades');}
         else if(action==='autofire'){preferences.autoFire=!preferences.autoFire;aimSupport.fireId=null;savePreferences(preferences);interfaceAudio.play('tap');toast('Autodisparo ADS '+(preferences.autoFire?'activado':'desactivado'));}
-        else if(action==='mode'){arsenal.toggleMode();interfaceAudio.play('tap');}
+        else if(action==='mode'&&match.player.held!=='rocket'){arsenal.toggleMode();interfaceAudio.play('tap');}
         else if(action==='assist'){preferences.assist=!preferences.assist;savePreferences(preferences);refreshV2();interfaceAudio.play('tap');}
         else if(action==='ping')events.push({type:'ping'});
       }
@@ -203,7 +213,10 @@ function tick(now){
         const automatic=!remote&&!match.player.held&&!match.player.throwAction&&!manual&&!!aimSupport.autoTarget(autoOrigin,autoRay,sample.aim&&view.aim>.65);
         if(automatic){sample.fire=true;if(arsenal.triggerMode==='semi'&&arsenal.time+h>=arsenal.slots[arsenal.selected].ready)sample.fireStart=true;}
         const throwing=!!match.player.held||!!match.player.throwAction;
-        if(!remote&&match.player.held==='rocket'&&sample.fireStart)match.ordnance.trigger(match.player,input.yaw,input.pitch);
+        if(!remote&&match.player.held==='rocket'&&sample.fireStart){
+          if(!match.player.equipment.rocket)toast('Recoge cohetes en las cajas');
+          else match.ordnance.trigger(match.player,input.yaw,input.pitch);
+        }
         if(!remote&&throwing&&match.player.held!=='rocket'&&sample.fireRelease)match.ordnance.trigger(match.player,sample.fireRelease.yaw,sample.fireRelease.pitch);
         match.player.throwPrevious=sample.fire;input.throwableMode=!!match.player.held&&match.player.held!=='rocket';
         if(remote||supportUI.opened||throwing||match.player.consuming||match.player.opening){sample.fire=false;sample.fireStart=false;}
@@ -216,6 +229,7 @@ function tick(now){
       if(!wasSlide&&player.sliding)audio.sound('slide');if(wasSpeed>6&&player.speed<wasSpeed-2&&player.grounded)audio.sound('brake');
       if(player.grounded&&!player.sliding&&player.speed>1.5){footDistance+=player.speed*h;if(footDistance>2.6){footDistance=0;audio.sound(player.speed>9?'sprint':'step');if(player.speed>9)match.hear(match.player,13,'sprint');}}}
     });
+    if(armamentPanel.draft?.timed)updateArmament(performance.now());
     metrics.physicsMS=performance.now()-physicsStart;metrics.physicsSteps=steps;
     audio.setListener(match.remote.engaged?match.remote.body:player,input.yaw);updateWeather(audio,match.weather);audio.motor(match.remote.ready,match.remote.body.speed,match.remote.command.sprint);audio.aircraft(match.support.flight);const sampled=match.staging?{yaw:input.yaw,pitch:input.pitch,x:0,z:0,aim:false,fire:false}:input.sample(false);match.nuclear.filterInput(sampled);
     motion.step(dt,player,params,match.player.alive&&!match.staging&&!match.remote.engaged&&!match.nuclear.restricted&&!match.ended);
@@ -252,8 +266,10 @@ function tick(now){
     view.update(dt,player,{yaw:0,pitch:0.01,x:0},1);
   }
   combatUI.frame(dt,editor.editing);fieldHUD.frame(dt,editor.editing);gameUI.frame(dt,editor.editing,playing);supportUI.frame(dt,editor.editing,playing);operationUI.frame(dt,editor.editing,playing);audio.atomic(playing?match.nuclear:null);minimap.updateRadar(match,player,input.yaw,preferences.mapRotate,dt);
-  // Reused squad labels are projected every frame by SupportUI.
-  // Menu previews render independently of the simulation.
+  if(!input.touchMode&&(!match.player.alive||armamentPanel.locked))armamentPanel.trackPointer();
+  // The opaque picker covers the scene. Simulation, audio and match events
+  // keep running. Skip only the covered draw and its adaptive FPS sample.
+  if(armamentPanel.draft?.timed)return;
   if(!editor.editing&&playing){const renderStart=performance.now();view.render();metrics.renderMS=diagnostic?0:performance.now()-renderStart;}
   frameCount++;frameSum+=rawDt;hudTime+=dt;if(playing)autoTime+=dt;
   if(frameSum>=0.5){fps=frameCount/frameSum;frameCount=0;frameSum=0;}
@@ -267,8 +283,8 @@ function tick(now){
     $('ammo-status').textContent=arsenal.reload?'RECARGANDO':arsenal.selected===0?'AGARRE INVERTIDO':'/ '+arsenal.weapon.capacity+(arsenal.selected===7?' · COMBUSTIBLE ':' · RESERVA ')+(arsenal.reserve===Infinity?'∞':arsenal.reserve);
     $('reload-progress').style.width=(arsenal.reloadProgress*100)+'%';
     document.querySelector('.assist-button').classList.toggle('selected',preferences.assist);
-    document.querySelector('.mode-button').classList.toggle('selected',arsenal.triggerMode==='semi');
-    document.querySelector('.mode-button small').textContent=arsenal.weapon.short||triggerLabel||(arsenal.selected===2?(arsenal.shotgunMode==='pump'?'BOMBA':'TÁCTICO'):arsenal.selected===4?'CERROJO':'FILO');
+    document.querySelector('.mode-button').classList.toggle('selected',match.player.held!=='rocket'&&arsenal.triggerMode==='semi');
+    document.querySelector('.mode-button small').textContent=match.player.held==='rocket'?'R-12':arsenal.weapon.short||triggerLabel||(arsenal.selected===2?(arsenal.shotgunMode==='pump'?'BOMBA':'TÁCTICO'):arsenal.selected===4?'CERROJO':'FILO');
     updateMatchHUD();fieldHUD.refresh();
     document.body.classList.toggle('rifle-equipped',arsenal.selected===1&&!match.player.held&&match.player.alive);
     if((match.level.indoor||match.weather?.storm))document.querySelector('.lamp-button').setAttribute('aria-pressed',String(match.player.lampOn));
@@ -289,8 +305,52 @@ function setupConfigTransfer(){
  $('import-configuration').onclick=()=>$('configuration-file').click();
  $('configuration-file').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;status.textContent='Cargando configuración…';try{if(file.size>262144)throw new Error('El archivo de ajustes es demasiado grande.');const data=parseConfiguration(JSON.parse(await file.text()),snapshot(),controls);Object.assign(params,data.settings);Object.assign(preferences,data.preferences);editor.store.layouts=data.hud;editor.store.draft=null;editor.store.save();editor.apply();matchConfig=data.match;saveSettings();savePreferences(preferences);localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));for(const [key,val]of Object.entries(matchConfig)){const el=$('match-'+key);if(el){if(el.tagName==='SELECT'&&![...el.options].some(o=>o.value===String(val))){const option=document.createElement('option');option.value=String(val);option.textContent=String(val);el.append(option);}el.value=String(val);}}$('map-select').value=matchConfig.map;$('match-mode').onchange();$('match-bots').oninput();arsenal.autoReload=preferences.autoReload;refreshSettings();refreshV2();resizeGame(true);status.textContent='Configuración personalizada aplicada. El mapa elegido se usa en la siguiente partida.';toast('Configuración personalizada aplicada');}catch(error){status.textContent='No se pudo importar: '+error.message;}finally{e.target.value='';}};
 }
+// All new-round paths go through this gate. Resume never replaces a live kit.
+function requestArmament(config=matchConfig){
+ if(playing||armamentPanel.draft||presentation?.active||editor.editing)return;
+ const mode=MATCH_MODES.includes(config.mode)?config.mode:MATCH_DEFAULTS.mode;
+ if(!usesPersonalLoadout(mode)){beginSimulation(config);return start();}
+ const draft=new LoadoutDraft(config.loadout);
+ draft.config={...config,mode};
+ armamentPanel.open(draft,mode);
+}
+function changeArmament(){
+ if(!playing||armamentPanel.draft||editor.editing||!match.canEditLoadout)return;
+ input.active=false;input.clear();
+ const draft=match.beginLoadout(performance.now());
+ armamentPanel.open(draft,match.config.mode);
+}
+function confirmArmament(draft){
+ if(draft!==armamentPanel.draft)return;
+ if(draft.timed){
+  // A click only requests the commit. The frame resolves it once, after
+  // scoring and all other events which can finish the round.
+  if(draft===match.pendingLoadout)draft.requested=true;
+  return;
+ }
+ const loadout=draft.result();if(!loadout)return;
+ armamentPanel.close();
+ beginSimulation({...draft.config,loadout});
+ start();
+}
+function updateArmament(now){
+ const draft=armamentPanel.draft;
+ if(match.pendingLoadout!==draft||!match.running||match.ended){
+  armamentPanel.close();return;
+ }
+ armamentPanel.updateTime(now);
+ const loadout=match.resolveLoadout(draft,now);
+ if(!loadout)return;
+ armamentPanel.close();
+ if(!input.touchMode&&!diagnostic&&!document.pointerLockElement)toast('Haz clic para recuperar el control del mouse');
+ input.yaw=match.player.yaw;input.pitch=0;
+ matchConfig.loadout=loadout;saveMatchConfig();
+}
+function saveMatchConfig(){
+ try{localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));}catch{}
+}
 function beginSimulation(config=matchConfig){
- $('assist-toast').replaceChildren();$('prop-haze').style.opacity='0';presentation?.close();supportUI?.reset();selectLevel(config.map||'nodo09');matchConfig={...matchConfig,...config};try{localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));}catch{}match.start(matchConfig);document.body.classList.toggle('lab-round',match.config.mode==='lab');$('dummy-design').value='1';document.body.classList.toggle('storm-round',match.level.indoor||match.config.environment==='storm');aimSupport.reset();combatUI.reset();fieldHUD.reset();gameUI.reset();operationUI.reset();view.attachMatch(match);player.previous={x:player.x,y:player.y,z:player.z};input.yaw=match.player.yaw;input.pitch=0;input.clear();clock.reset();events.length=0;arsenal.autoReload=preferences.autoReload;view.eye=1.67;view.landing=0;playTime=0;hits=shots=0;$('hits').textContent='00';$('match-result').hidden=true;$('death-feedback').hidden=true;updateMatchHUD();
+ $('assist-toast').replaceChildren();$('prop-haze').style.opacity='0';presentation?.close();supportUI?.reset();selectLevel(config.map||'nodo09');matchConfig={...matchConfig,...config};saveMatchConfig();match.start(matchConfig);document.body.classList.toggle('lab-round',match.config.mode==='lab');$('dummy-design').value='1';document.body.classList.toggle('storm-round',match.level.indoor||match.config.environment==='storm');aimSupport.reset();combatUI.reset();fieldHUD.reset();gameUI.reset();operationUI.reset();view.attachMatch(match);player.previous={x:player.x,y:player.y,z:player.z};input.yaw=match.player.yaw;input.pitch=0;input.clear();clock.reset();events.length=0;arsenal.autoReload=preferences.autoReload;view.eye=1.67;view.landing=0;playTime=0;hits=shots=0;$('hits').textContent='00';$('match-result').hidden=true;$('death-feedback').hidden=true;updateMatchHUD();
 }
 function registerHits(result){if(result.length){hits+=result.length;hitTimer=.12;audio.sound('hit');$('hits').textContent=String(hits).padStart(2,'0');}}
 function processMatchEvents(){
@@ -320,7 +380,7 @@ function processMatchEvents(){
    view.flight.eject(view,e);audio.sound(e.weapon,pos,false,e.remaining<5&&!['crossbow','revolver'].includes(e.weapon)?(5-e.remaining)/5:0);continue;
   }
   if(e.type==='reload'&&e.weapon){audio.sound(WEAPONS.find(w=>w.id===e.weapon)?.loadSound||'reload',pos);continue;}
-  if(e.type==='spawn'&&local){motion.reset();input.clear();input.yaw=match.player.yaw;input.pitch=0;input.active=playing;view.eye=1.67;view.landing=0;}
+  if(e.type==='spawn'&&local){motion.reset();input.clear();hudTime=.12;input.yaw=match.player.yaw;input.pitch=0;input.active=playing;view.eye=1.67;view.landing=0;}
   if(e.type==='elimination'&&local){input.clear();if(match.remote.engaged){input.yaw=match.remote.savedYaw;input.pitch=match.remote.savedPitch;}input.active=false;player.jumpEvent=player.landEvent=false;}
   if(e.type==='finished'){showSquad();continue;}
 
@@ -337,6 +397,7 @@ function openMatchMenu(){supportUI?.close(false);playing=false;input.active=fals
 function openOptions(){supportUI?.close(false);playing=false;input.active=false;input.clear();clock.reset();audio.suspend();if(document.pointerLockElement)document.exitPointerLock();$('welcome').hidden=true;$('hud').hidden=true;$('touch-controls').hidden=true;$('pause').hidden=false;$('resume').hidden=!started||match.ended;tab('controls');}
 function home(){motion.reset();$('prop-haze').style.opacity='0';supportUI?.reset();match.nuclear.reset();operationUI.reset();playing=false;started=false;match.running=false;match.remote.reset();gameUI.reset();gameUI.releaseCapture();input.active=false;input.clear();clock.reset();audio.suspend();if(document.pointerLockElement)document.exitPointerLock();$('pause').hidden=true;$('welcome').hidden=false;$('hud').hidden=true;$('touch-controls').hidden=true;$('match-result').hidden=true;}
 function showSquad(){
+ armamentPanel.close();
  $('prop-haze').style.opacity='0';
  playing=false;input.active=false;input.clear();clock.reset();audio.suspend();
  supportUI.reset();gameUI.reset();combatUI.reset();operationUI.reset();
@@ -386,8 +447,8 @@ function setupMatchUI(){
   $('pause').hidden=true;$('welcome').hidden=false;};
  $('home-custom').onclick=()=>{openOptions();tab('personalization');};
  const read=()=>{for(const key of fields){const val=$('match-'+key).value;matchConfig[key]=typeof MATCH_DEFAULTS[key]==='number'?+val:val;}try{localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));}catch{}return matchConfig;};
- $('map-select').value=matchConfig.map;const mapChoice=e=>{matchConfig.map=e.target.value;$('match-map').value=$('map-select').value=matchConfig.map;refresh();if(!$('tab-match').hidden)menuStudio?.syncMaps();try{localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));}catch{}};$('map-select').onchange=$('match-map').onchange=mapChoice;$('map-play').onclick=()=>{beginSimulation(read());start();};
- $('configure-match').onclick=()=>{$('match-config').hidden=true;openMatchMenu();};$('begin-match').onclick=()=>{beginSimulation(read());start();};$('restart-match').onclick=()=>{beginSimulation(read());start();};$('result-restart').onclick=()=>{beginSimulation();start();};$('result-menu').onclick=openMatchMenu;
+ $('map-select').value=matchConfig.map;const mapChoice=e=>{matchConfig.map=e.target.value;$('match-map').value=$('map-select').value=matchConfig.map;refresh();if(!$('tab-match').hidden)menuStudio?.syncMaps();try{localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));}catch{}};$('map-select').onchange=$('match-map').onchange=mapChoice;$('map-play').onclick=()=>requestArmament(read());
+ $('configure-match').onclick=()=>{$('match-config').hidden=true;openMatchMenu();};$('begin-match').onclick=()=>requestArmament(read());$('restart-match').onclick=()=>requestArmament(read());$('result-restart').onclick=()=>requestArmament();$('result-menu').onclick=openMatchMenu;
  $('return-menu').onclick=()=>$('options-home').click();
  $('auto-reload').onclick=e=>{if(editor.editing||arsenal.weapon.single)return;e.stopPropagation();preferences.autoReload=!preferences.autoReload;arsenal.autoReload=preferences.autoReload;savePreferences(preferences);updateMatchHUD();};
 }
@@ -405,7 +466,15 @@ try{
     setGraphics(view,preferences.graphicsProfile);
     minimap.shape=preferences.mapShape;minimap.last=-Infinity;reticle.update(0,view.camera.fov,innerHeight);});
   $('customize-hud').onclick=()=>{gameUI.capture();playing=false;input.active=false;input.clear();clock.reset();$('pause').hidden=true;$('hud').hidden=false;$('touch-controls').hidden=false;editor.begin();};
-  $('reset-targets').onclick=()=>{beginSimulation();toast('Partida reiniciada');};
+  armamentPanel=new ArmamentPanel(rackIcons,canvas,confirmArmament,changeArmament);
+  // If Esc released pointer lock during the countdown, the next mouse
+  // gesture restores it. Never fire a shot with the recapture click.
+  if(!input.touchMode&&!diagnostic)canvas.addEventListener('mousedown',e=>{
+    if(!playing||!input.active||!match.player.alive||document.pointerLockElement)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    try{canvas.requestPointerLock()?.catch?.(()=>pause());}catch{pause();}
+  },true);
+  $('reset-targets').onclick=()=>requestArmament();
   setupMatchUI();menuStudio=new MenuStudio(makeLevel,diagnostic);
   if(diagnostic){const flag=document.createElement('div');flag.className='qa-flag';flag.textContent='QA · SIN RENDERIZADO 3D';document.body.append(flag);}
 
@@ -419,7 +488,7 @@ try{
   canvas.addEventListener('webglcontextrestored',()=>location.reload());
   document.addEventListener('pointerlockerror',()=>{if(started)pause();else $('start-help').textContent='Vuelve a pulsar INICIAR para permitir la captura del mouse.';});
   $('start').disabled=false;$('load-status').hidden=true;
-  $('start').addEventListener('click',()=>{matchConfig=quickConfig(matchConfig);for(const key in matchConfig){const el=$('match-'+key);if(el)el.value=String(matchConfig[key]);}$('match-mode').onchange();$('match-bots').oninput();$('match-config').hidden=false;beginSimulation(matchConfig);start();});$('resume').addEventListener('click',start);
+  $('start').addEventListener('click',()=>{matchConfig=quickConfig(matchConfig);for(const key in matchConfig){const el=$('match-'+key);if(el)el.value=String(matchConfig[key]);}$('match-mode').onchange();$('match-bots').oninput();$('match-config').hidden=false;requestArmament();});$('resume').addEventListener('click',start);
   $('settings-button').addEventListener('click',()=>pause(true));$('map-button').addEventListener('click',()=>{pause();tab('map');});
   $('reset-position').addEventListener('click',()=>{reset();drawMap($('pause-map'),true);});
   for(const b of document.querySelectorAll('[data-tab]'))b.addEventListener('click',()=>tab(b.dataset.tab));

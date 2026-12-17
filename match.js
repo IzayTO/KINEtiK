@@ -1,3 +1,4 @@
+import {armamentEntry,LoadoutDraft,normalizeLoadout,usesPersonalLoadout,SLOT_COUNT} from './armament.js';
 import {MatchWeather} from './weather.js';
 import {ReactiveProps} from './reactive-props.js';
 import {Nuclear} from './nuclear.js';
@@ -30,6 +31,7 @@ export const DIFFICULTY=Object.freeze({
  expert:{reaction:.16,error:.014,tactics:1.4,turn:5.1,mobility:1.45},
  elite:{reaction:.13,error:.011,tactics:1.55,turn:5.4,mobility:1.6}
 });
+export const MATCH_MODES=Object.freeze(['lab','training','ffa','tdm','ctf','domination','confirmed']);
 export const MATCH_DEFAULTS=Object.freeze({map:'nodo09',mode:'training',bots:4,difficulty:'normal',team:'blue',minutes:15,limit:100,quality:'adaptive',crateSeconds:35,environment:'day',captureLimit:10,dominationLimit:500});
 const copyPos=p=>({x:p.x,y:p.y,z:p.z});
 const chest=a=>({x:a.body.x,y:a.body.y+Math.min(1.38,a.body.height*.78),z:a.body.z});
@@ -66,7 +68,42 @@ export class Match{
   }
  }
  stock(c){const type=this.rng();c.rifle=type<.78?(this.rng()<.5?60:100):0;c.shotgun=type>.48?(this.rng()<.5?14:21):0;c.available=true;c.ready=0;}
- spawn(a,location=null){
+ // Slot numbers come only from the existing HUD (0 is the fixed knife).
+ selectPlayerSlot(position){
+  const a=this.player;
+  if(!this.running||this.ended||!a.alive||a.throwAction||this.staging||this.nuclear.restricted||
+    !Number.isInteger(position)||position<0||position>SLOT_COUNT)return false;
+  const entry=position?armamentEntry(this.config.loadout[position-1]):null;
+  if(position&&!entry)return false;
+  if(entry?.id==='rocket')return this.ordnance.select(a,'rocket');
+  const wasHeld=!!a.held;
+  this.supplies.cancel(a);a.held=null;
+  return a.arsenal.select(entry?.index??0)||wasHeld;
+ }
+ get canEditLoadout(){
+  return this.running&&!this.ended&&!this.staging&&!this.nuclear.restricted&&
+   !this.player.alive&&!this.pendingLoadout&&usesPersonalLoadout(this.config.mode);
+ }
+ beginLoadout(now){
+  if(!this.canEditLoadout)return null;
+  return this.pendingLoadout=new LoadoutDraft(this.config.loadout,now);
+ }
+ // Resolve only after all simulation steps for this frame. Finishing the
+ // match or a forced cinematic spawn invalidates the draft before this call.
+ resolveLoadout(draft,now){
+  if(!draft||draft!==this.pendingLoadout||this.player.alive||!this.running||this.ended||
+    this.nuclear.restricted||(!draft.requested&&draft.remaining(now)>0))return null;
+  this.pendingLoadout=null;
+  this.config.loadout=this.player.arsenal.loadout=draft.result();
+  this.player.deadUntil=this.time;
+  this.spawn(this.player,null,true);
+  return this.config.loadout;
+ }
+ spawn(a,location=null,fromLoadout=false){
+  if(a===this.player){
+   this.pendingLoadout=null;
+   if(fromLoadout)a.arsenal.select(a.arsenal.firstGun);
+  }
   const anchors=(this.level.spawnAnchors?.[a.team]||(a.team==='red'?[[0,-36],[38,-18],[-34,-25],[14,-18]]:[[-5,37],[34,36],[-33,22],[44,10]])).map(p=>[...p]);
   if(this.config.mode==='ffa')anchors.push(...(this.level.spawnAnchors?Object.values(this.level.spawnAnchors).flat():[[0,24],[0,-35],[-30,1],[41,0]]));
   let best=null,score=-Infinity;if(!location)for(const [x,z]of anchors)for(const off of [0,-3,3]){const n=this.nav.nearest({x:x+off,y:0,z});if(n.low||n.y>.5||n.edges.length<3)continue;let s=40;const pos={x:n.x,y:n.y+1.4,z:n.z};for(const b of this.actors){if(b===a||!b.alive)continue;const d=distance(n,b.body);if(this.enemy(a,b)){s=Math.min(s,d);if(d<35&&obstruction(this.world.colliders,eye(b),pos)>.99)s-=12;if(b.shotUntil>this.time)s-=Math.max(0,12-d);}else s-=d<2?30:0;}s+=this.rng()*1.5;if(s>score){score=s;best=n;}}
@@ -80,11 +117,15 @@ export class Match{
    for(const slot of a.arsenal.slots.slice(1))slot.reserve=Infinity;
    a.spawnUntil=this.time;
   }
+  if(fromLoadout&&a===this.player&&this.config.loadout[0]==='rocket')this.ordnance.select(a,'rocket');
   this.events.push({type:'spawn',actor:a.id,position:copyPos(a.body)});
  }
  start(config={}){
-  this.config={...MATCH_DEFAULTS,...config};this.config.bots=clamp(Math.round(this.config.bots),1,20);if(!DIFFICULTY[this.config.difficulty])this.config.difficulty='normal';if(!['lab','training','ffa','tdm','ctf','domination','confirmed'].includes(this.config.mode))this.config.mode='training';
+  this.config={...MATCH_DEFAULTS,...config};this.config.bots=clamp(Math.round(this.config.bots),1,20);if(!DIFFICULTY[this.config.difficulty])this.config.difficulty='normal';if(!MATCH_MODES.includes(this.config.mode))this.config.mode=MATCH_DEFAULTS.mode;
   this.config.captureLimit=clamp(Math.round(+this.config.captureLimit||10),1,100);this.config.dominationLimit=clamp(Math.round(+this.config.dominationLimit||500),50,5000);this.config.environment=['night','rain','storm'].includes(this.config.environment)?this.config.environment:'day';if(this.level.indoor)this.config.environment="interior";this.config.minutes=Number.isFinite(+this.config.minutes)?clamp(+this.config.minutes,0,240):15;this.config.limit=Number.isFinite(+this.config.limit)?clamp(Math.round(+this.config.limit),1,2000):100;this.config.crateSeconds=Number.isFinite(+this.config.crateSeconds)?clamp(+this.config.crateSeconds,15,60):35;
+  this.pendingLoadout=null;
+  this.config.loadout=normalizeLoadout(this.config.loadout);
+  this.player.arsenal.loadout=usesPersonalLoadout(this.config.mode)?this.config.loadout:null;
   this.time=0;this.warmup=TEAM_MODES.includes(this.config.mode)?10:0;this.warmupElapsed=0;this.events.length=0;this.sounds.length=0;this.running=true;this.ended=false;this.score={red:0,blue:0};this.result=null;this.rng=randomStream(9021);this.actors=[this.player];this.bots=[];this.initialize(this.player);this.player.team=this.config.mode==='ffa'?'blue':this.config.team==='red'?'red':'blue';
   const opponent=this.player.team==='blue'?'red':'blue';
   const allies=TEAM_MODES.includes(this.config.mode)?drawAllies(this.config.bots):new Set();
@@ -95,7 +136,7 @@ export class Match{
    else{this.bots.push(b);this.actors.push(b);}
   }
   this.weather=['rain','storm'].includes(this.config.environment)?new MatchWeather(this):null;
-  this.shuffleCrates();this.reactive.reset();this.awards.reset();this.nuclear.reset();this.supplies.reset();this.ordnance.reset();this.special.reset();this.objectives.reset();this.remote.reset();this.botRemote.reset();this.support.reset();for(const a of this.actors)this.spawn(a);if(this.warmup)this.stageTeams();for(const c of this.crates)this.stock(c);this.metrics={decisions:0,los:0,shots:0,replans:0,jumps:0,slides:0};
+  this.shuffleCrates();this.reactive.reset();this.awards.reset();this.nuclear.reset();this.supplies.reset();this.ordnance.reset();this.special.reset();this.objectives.reset();this.remote.reset();this.botRemote.reset();this.support.reset();for(const a of this.actors)this.spawn(a,null,a===this.player&&!!a.arsenal.loadout);if(this.warmup)this.stageTeams();for(const c of this.crates)this.stock(c);this.metrics={decisions:0,los:0,shots:0,replans:0,jumps:0,slides:0};
  }
  placeDummy(point,design){
   if(this.config.mode!=='lab'||!Number.isInteger(design)||design<1||design>20)return false;
@@ -253,7 +294,7 @@ export class Match{
    b.lampCheck=this.time+4+b.rng()*7;b.lampOn=b.rng()<(b.target?.alive ? .4 : .7);
   }
   if(this.staging){this.warmupElapsed=Math.min(10,this.warmupElapsed+dt);this.warmup=Math.max(0,10-this.warmupElapsed);this.stageGaze(dt);if(this.warmup<1e-7){this.warmup=0;for(const a of this.actors){a.spawnUntil=this.time+2.2;a.waiting=false;}this.events.push({type:'round-live'});}return;}this.time+=dt;this.nuclear.step(dt);if(this.nuclear.impacted||this.ended)return;this.reactive.step();this.routeBudget=Math.min(2,this.routeBudget+dt*12);this.sounds=this.sounds.filter(s=>s.expires>this.time);
-  for(const a of this.actors){a.hit=Math.max(0,a.hit-dt);if(!a.alive&&!a.dummy&&this.time>=a.deadUntil)this.spawn(a);}
+  for(const a of this.actors){a.hit=Math.max(0,a.hit-dt);if(!a.alive&&!a.dummy&&this.time>=a.deadUntil&&!(a===this.player&&this.pendingLoadout))this.spawn(a);}
   for(const b of this.bots){if(!b.alive)continue;if(b.dummy){this.idleDummy(b,dt);continue;}
    if(!(this.botRemote.active&&this.botRemote.owner===b)&&this.time>=b.nextDecision){if(!this.nuclear.restricted)this.decision(b);const far=distance(b.body,this.player.body)>38&&!b.target;b.nextDecision=this.time+(far?.25:.11)*(this.config.quality==='low'?1.5:this.config.quality==='high'?.8:this.qualityScale);}
    if(this.botRemote.active&&this.botRemote.owner===b){
@@ -278,7 +319,7 @@ export class Match{
   this.remote.step(dt);if(this.botRemote.engaged){if(this.nuclear.restricted)this.botRemote.reset();else this.botRemote.step(dt);}this.support.step(dt);if(!this.nuclear.restricted){this.special.step(dt);this.ordnance.step(dt);this.objectives.step(dt);this.supplies.step(dt);}this.blood.step(this.actors,this.time);
   if(!this.nuclear.active&&!['training','lab'].includes(this.config.mode)&&((this.config.minutes>0&&this.time>=this.config.minutes*60)||(TEAM_MODES.includes(this.config.mode)?Math.max(this.score.red,this.score.blue):Math.max(...this.actors.map(a=>a.kills)))>=this.objectives.limit()))this.finish();
  }
- weaponEvent(a,event,origin=null,dir=null){if(this.nuclear.restricted||!a.alive||!this.running||this.ended||this.staging)return[];const d=dir||direction(a.human?a.yaw:a.gunYaw,a.pitch),base=chest(a),o=origin||(a.human?eye(a):{x:base.x+d.x*.85+Math.cos(a.gunYaw)*.15,y:base.y+d.y*.85,z:base.z+d.z*.85-Math.sin(a.gunYaw)*.15});const muzzleBlocked=!origin&&!a.human&&obstruction(this.world.colliders,base,o)<.999;const result=[];
+ weaponEvent(a,event,origin=null,dir=null){if((a===this.player&&event.type==='shot'&&!a.arsenal.allows(event.weapon))||this.nuclear.restricted||!a.alive||!this.running||this.ended||this.staging)return[];const d=dir||direction(a.human?a.yaw:a.gunYaw,a.pitch),base=chest(a),o=origin||(a.human?eye(a):{x:base.x+d.x*.85+Math.cos(a.gunYaw)*.15,y:base.y+d.y*.85,z:base.z+d.z*.85-Math.sin(a.gunYaw)*.15});const muzzleBlocked=!origin&&!a.human&&obstruction(this.world.colliders,base,o)<.999;const result=[];
   if(event.type==='shot'){const range=event.weapon==='sniper'?WEAPONS[4].range:110;a.spawnUntil=Math.min(a.spawnUntil,this.time);this.metrics.shots++;a.shotUntil=this.time+.1;a.radarShot={x:a.body.x,z:a.body.z,yaw:a.human?a.yaw:a.gunYaw,at:this.time,from:a.radarShot?Math.max(0,Math.min(1,(3.2-(this.time-a.radarShot.at))/1.4)):0};if(event.weapon!=='flamer'||this.time+1e-7>=a.nextWhoosh)this.hear(a,event.weapon==='crossbow'?17:event.weapon==='shotgun'?52:46,'shot');
    if(event.weapon==='crossbow')this.special.launch(a,origin||eye(a),d);
    else if(event.weapon==='flamer'){
@@ -331,6 +372,6 @@ export class Match{
    a.contributors.clear();this.awards?.death(a,source);this.fall(a);a.alive=false;a.scorch=a.jet=null;this.objectives.onDeath(a);this.supplies.cancel(a);a.throwAction=null;a.held=null;a.poison=null;a.deaths++;a.deadUntil=this.time+3.2;a.deathTime=this.time;if(source!==a){source.kills++;this.awards?.kill(a,source,weapon,options);this.nuclear?.checkUnlock();if(source.kills%10===0){source.rcCharges++;if(source.human)this.events.push({type:'rc-earned',actor:source.id,count:source.rcCharges});}if(!this.level.indoor&&source.kills%20===0){source.airCharges++;if(source.human)this.events.push({type:'airstrike-earned',actor:source.id,count:source.airCharges});}if(!this.objectives.active)this.score[source.team]++;}a.body.vx=a.body.vy=a.body.vz=0;this.events.push({type:'elimination',actor:a.id,killer:source.id,weapon,killerName:source.name,victimName:a.name,killerTeam:source.team,victimTeam:a.team,position:copyPos(a.body)});}
   return{target:a.id,damage:shield+health,shieldDamage:shield,healthDamage:health,killed};
  }
- finish(extra={}){if(this.ended)return;this.ended=true;this.running=false;const ranked=[...this.actors].sort((a,b)=>b.kills-a.kills||a.deaths-b.deaths);this.result={winner:TEAM_MODES.includes(this.config.mode)?(this.score.red===this.score.blue?'EMPATE':this.score.red>this.score.blue?'ROJO':'AZUL'):ranked[0].name,mode:this.config.mode,score:{...this.score},ranked:ranked.map(a=>({id:a.id,name:a.name,team:a.team,weapon:a.arsenal.lastUsed||a.held||a.arsenal.weapon.id,kills:a.kills,assists:a.assists,assistPoints:a.assistPoints,deaths:a.deaths,captures:a.captures||0}))};Object.assign(this.result,extra);this.result.medals=this.awards.earned.map(a=>({...a}));this.events.push({type:'finished'});}
+ finish(extra={}){if(this.ended)return;this.pendingLoadout=null;this.ended=true;this.running=false;const ranked=[...this.actors].sort((a,b)=>b.kills-a.kills||a.deaths-b.deaths);this.result={winner:TEAM_MODES.includes(this.config.mode)?(this.score.red===this.score.blue?'EMPATE':this.score.red>this.score.blue?'ROJO':'AZUL'):ranked[0].name,mode:this.config.mode,score:{...this.score},ranked:ranked.map(a=>({id:a.id,name:a.name,team:a.team,weapon:a.arsenal.lastUsed||a.held||a.arsenal.weapon.id,kills:a.kills,assists:a.assists,assistPoints:a.assistPoints,deaths:a.deaths,captures:a.captures||0}))};Object.assign(this.result,extra);this.result.medals=this.awards.earned.map(a=>({...a}));this.events.push({type:'finished'});}
  snapshot(){return{time:this.time,mode:this.config.mode,score:{...this.score},running:this.running,ended:this.ended,bots:this.bots.map(b=>({id:b.id,state:b.state,profile:b.profile.name,x:b.body.x,y:b.body.y,z:b.body.z,speed:b.body.speed,alive:b.alive,health:b.health,shield:b.shield,weapon:b.arsenal.weapon.id,path:b.path.length-b.pathAt,target:b.target?.id??null,ammo:b.arsenal.ammo,reserve:b.arsenal.reserve})),metrics:{...this.metrics}};}
 }

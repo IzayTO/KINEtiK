@@ -1,3 +1,4 @@
+import {armamentEntry,DEFAULT_LOADOUT} from './armament.js';
 import {WEAPONS} from './combat.js';
 export const rackIcons={};
 import {centerMinimap} from './hud.js';
@@ -10,32 +11,32 @@ const $=id=>document.getElementById(id),teamColor=t=>t==='blue'?'#69c2ff':t==='r
 export class FieldHUD{
  constructor(match,view,input){Object.assign(this,{match,view,input});this.vector=new T.Vector3();this.numberIndex=0;this.sequence=0;this.timer=0;this.numbers=Array.from({length:128},()=>{const el=document.createElement('span');el.className='damage-number';el.hidden=true;$('damage-numbers').append(el);return{el,start:-100};});this.directions=Array.from({length:8},()=>{const el=document.createElement('i');el.hidden=true;$('damage-direction').append(el);return{el,start:-100,x:0,z:0};});this.directionIndex=0;
  this.worldLabels=Array.from({length:4},()=>{const el=document.createElement('div');el.className='objective-label';el.innerHTML='<b></b><span></span><i><em></em></i>';el.hidden=true;$('objective-markers').append(el);return el;});
- for(const [id,model]of [['slot-knife',view.models[0].item],['slot-rifle',view.models[1].root],['slot-shotgun',view.models[2].root],['slot-pistol',view.models[3].root],['slot-sniper',view.models[4].root],...['grenade','molotov','gas','antidote','rocket'].map(k=>['slot-'+k,view.field.handItems[k]||itemModel(k)])]){const el=$(id);el.querySelector('img').src=rackIcons[id.slice(5)]=modelThumbnail(model);}
- // An alternate shares only the on-screen button. Inventory, ammo and
- // customization remain separate. Only swap the icon when switching weapons.
- this.pairs=[];
- for(const [base,extra,key,label]of [[3,5,'8','Revólver'],[4,6,'9','Ballesta'],[2,7,'0','Lanzallamas']]){
-  const el=$('slot-'+WEAPONS[base].id),alt=WEAPONS[extra];
-  el.dataset.alternate='slot'+extra;
-  el.title=WEAPONS[base].name+' · Mantén para '+label+' ('+key+')';
-  el.setAttribute('aria-label',el.title);
-  rackIcons[alt.id]=modelThumbnail(view.models[extra].root);
-  const small=el.querySelector('small'),shortcut=small.textContent;
-  small.textContent=shortcut+'⁺';
-  this.pairs.push({el,base,extra,small,shortcut,key,img:el.querySelector('img'),caption:el.querySelector('b'),alternate:false});
+ // The selector shares these same static projections. No extra scene or
+ // per-card render target, including after a level change.
+ WEAPONS.forEach((w,i)=>{rackIcons[w.id]=modelThumbnail(i?view.models[i].root:view.models[i].item);});
+ $('slot-knife').querySelector('img').src=rackIcons.knife;
+ for(const k of ['grenade','molotov','gas','antidote','rocket']){
+  $('slot-'+k).querySelector('img').src=rackIcons[k]=modelThumbnail(view.field.handItems[k]||itemModel(k));
  }
+ this.primary=DEFAULT_LOADOUT.map(id=>{
+  const el=$('slot-'+id);
+  return {el,img:el.querySelector('img'),caption:el.querySelector('b'),id:null};
+ });
+ this.syncSlots(match.player.arsenal.selected,null);
  this.map=document.createElement('canvas');this.map.width=this.map.height=240;this.map.className='objective-map';$('minimap').append(this.map);this.ctx=this.map.getContext('2d');
  }
  syncSlots(selected,held){
-  for(const p of this.pairs){
-   const use=selected===p.extra;
-   if(p.alternate!==use){
-    p.alternate=use;
-    const def=WEAPONS[use?p.extra:p.base];
-    p.img.src=rackIcons[def.id];p.img.alt=p.caption.textContent=def.name;
-    p.small.textContent=use?p.key:p.shortcut+'⁺';
+  const ids=this.match.player.arsenal.loadout||DEFAULT_LOADOUT;
+  const active=held||WEAPONS[selected].id;
+  for(let i=0;i<this.primary.length;i++){
+   const p=this.primary[i],id=ids[i];
+   if(p.id!==id){
+    const def=armamentEntry(id);
+    p.id=id;p.img.src=rackIcons[id];p.img.alt=p.caption.textContent=def.code;
+    p.el.title=def.title+' · '+def.code;
+    p.el.setAttribute('aria-label',p.el.title);
    }
-   p.el.classList.toggle('selected',!held&&(use||selected===p.base));
+   p.el.classList.toggle('selected',id===active);
   }
  }
  reset(){for(const n of this.numbers){n.start=-100;n.el.hidden=true;}for(const d of this.directions){d.start=-100;d.el.hidden=true;}this.timer=0;}
@@ -53,9 +54,9 @@ export class FieldHUD{
   this.timer+=dt;if(this.timer>=.1){this.timer=0;this.refresh();this.drawMap();}
  }
  refresh(){const m=this.match,a=m.player,held=a.held;
-  for(const kind of ['grenade','molotov','gas','antidote','rocket']){const el=$('slot-'+kind),count=a.equipment[kind]||0;if(kind==='rocket'){el.hidden=!count&&!this.editing;const shell=el.closest('.hud-shell');if(shell)shell.hidden=el.hidden;}el.querySelector('.quantity').textContent='×'+(count===Infinity?'∞':count);el.disabled=count===0&&!this.editing;el.classList.toggle('empty-slot',count===0);el.setAttribute('aria-disabled',String(count===0));el.classList.toggle('selected',kind===held);}
-  $('slot-knife').classList.toggle('selected',!held&&a.arsenal.selected===0);$('slot-rifle').classList.toggle('selected',!held&&a.arsenal.selected===1);this.syncSlots(a.arsenal.selected,held);
-  if(held){$('ammo').textContent='×'+(a.equipment[held]===Infinity?'∞':a.equipment[held]);$('weapon-name').textContent=THROWABLES[held].name;$('fire-mode').textContent=held==='rocket'?'COHETE':'LANZABLE';$('ammo-status').textContent=held==='rocket'?'1 COHETE POR DISPARO':'APUNTAR: TRAYECTORIA';}
+  for(const kind of ['grenade','molotov','gas','antidote','rocket']){const el=$('slot-'+kind),count=a.equipment[kind]||0;if(kind==='rocket'){el.hidden=(!count||!a.arsenal.allows('rocket'))&&!this.editing;const shell=el.closest('.hud-shell');if(shell)shell.hidden=el.hidden;}el.querySelector('.quantity').textContent='×'+(count===Infinity?'∞':count);el.disabled=count===0&&!this.editing;el.classList.toggle('empty-slot',count===0);el.setAttribute('aria-disabled',String(count===0));el.classList.toggle('selected',kind===held);}
+  $('slot-knife').classList.toggle('selected',!held&&a.arsenal.selected===0);this.syncSlots(a.arsenal.selected,held);
+  if(held){$('ammo').textContent='×'+(a.equipment[held]===Infinity?'∞':a.equipment[held]);$('weapon-name').textContent=THROWABLES[held].name;$('fire-mode').textContent=held==='rocket'?'COHETE':'LANZABLE';$('ammo-status').textContent=held==='rocket'?(a.equipment.rocket?'1 COHETE POR DISPARO':'BUSCA COHETES EN LAS CAJAS'):'APUNTAR: TRAYECTORIA';}
   if(m.config.mode==='lab')$('lab-grenade').setAttribute('aria-pressed',String(held==='dummy'));
   $('auto-reload').hidden=!!held;
   const panel=$('objective-panel');panel.hidden=(!m.objectives.active||m.config.mode==='confirmed')&&!this.editing;const rows=panel.children;

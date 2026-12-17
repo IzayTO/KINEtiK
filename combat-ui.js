@@ -35,6 +35,7 @@ export class CombatUI{
    if(editing&&index<0){r.killer.textContent='AZUL';r.killer.className='name-blue';r.phrase.textContent=' ganó el duelo contra ';r.victim.textContent='ROJO';r.victim.className='name-red';}}
  }
  updateDeath(time,editing){if(this.match.nuclear?.impacted){this.wasDead=false;this.deathStamp=null;$('death-feedback').hidden=true;$('death-black').style.opacity=$('death-red').style.opacity='0';document.body.classList.remove('player-dead');return;}const a=this.match.player,visible=!$('hud').hidden&&!editing,dead=!a.alive&&this.match.running&&!this.match.ended;
+  $('change-loadout').hidden=!visible||!this.match.canEditLoadout;
   if(dead&&this.deathStamp!==a.deathTime){this.deathStamp=a.deathTime;$('death-title').textContent=this.deathPhrases.next();}
   if(this.wasDead&&!dead)this.deathExit=time;this.wasDead=dead;
   const exit=dead?1:clamp(1-(time-this.deathExit)/.28,0,1),show=visible&&(dead||exit>0),s=deathState(Math.max(0,time-(this.deathStamp??time)));

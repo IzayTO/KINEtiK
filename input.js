@@ -6,7 +6,7 @@ export class Input {
     this.yaw=0;this.pitch=0;this.active=false;this.touchMode=matchMedia('(pointer: coarse)').matches;
     this.fire=false;this.aim=false;this.sprintToggle=false;this.aimToggle=false;this.crouchToggle=false;
     this.jumpQueued=false;this.slideQueued=false;this.touchMove={x:0,z:0};this.lookDX=0;this.lookDY=0;
-    this.joystickId=null;this.lookId=null;this.firePointers=new Set();this.buttons=new Map();this.holdSlot=null;this.actions=[];this.fireQueued=false;this.releaseQueued=null;this.throwArmed=false;this.remoteMode=false;this.actionADS=true;this.preferences=null;this.onAssist=null;
+    this.joystickId=null;this.lookId=null;this.firePointers=new Set();this.buttons=new Map();this.actions=[];this.fireQueued=false;this.releaseQueued=null;this.throwArmed=false;this.remoteMode=false;this.actionADS=true;this.preferences=null;this.onAssist=null;
     this.joy=document.querySelector('#joystick');this.knob=document.querySelector('#stick');
     this.lookArea=document.querySelector('#look-area');
     document.body.classList.toggle('touch',this.touchMode);
@@ -17,7 +17,7 @@ export class Input {
       if(e.code==='KeyP'||e.code==='Tab'){e.preventDefault();onPause(true);return;}
       if(!this.active)return;
       if(e.code==='Home'&&!e.repeat)onReset();
-      const action={BracketLeft:'dummy-prev',BracketRight:'dummy-next',KeyY:'equip-dummy',KeyO:'thermal',KeyL:'flashlight',KeyI:'inspect',KeyK:'atomic',KeyJ:'airstrike',KeyX:'rc',KeyU:'equip-rocket',KeyG:'equip-grenade',KeyT:'equip-molotov',KeyN:'equip-gas',KeyV:'antidote',KeyR:'reload',KeyQ:'ping',KeyB:'mode',KeyH:'assist',KeyF:'autofire',Digit4:'bandage',Digit5:'mini',Digit1:'slot0',Digit2:'slot1',Digit3:'slot2',Digit6:'slot3',Digit7:'slot4',Digit8:'slot5',Digit9:'slot6',Digit0:'slot7',KeyZ:'scope-zoom'}[e.code];if(action&&!e.repeat)this.actions.push(action);
+      const action={BracketLeft:'dummy-prev',BracketRight:'dummy-next',KeyY:'equip-dummy',KeyO:'thermal',KeyL:'flashlight',KeyI:'inspect',KeyK:'atomic',KeyJ:'airstrike',KeyX:'rc',KeyU:'equip-rocket',KeyG:'equip-grenade',KeyT:'equip-molotov',KeyN:'equip-gas',KeyV:'antidote',KeyR:'reload',KeyQ:'ping',KeyB:'mode',KeyH:'assist',KeyF:'autofire',Digit4:'bandage',Digit5:'mini',Digit1:'slot0',Digit2:'slot1',Digit3:'slot2',Digit6:'slot3',Digit7:'slot4',KeyZ:'scope-zoom'}[e.code];if(action&&!e.repeat)this.actions.push(action);
       if(e.code==='Space'&&!e.repeat)this.jumpQueued=true;
       if(['KeyC','ControlLeft','ControlRight'].includes(e.code)&&!e.repeat)this.slideQueued=true;
       this.keys.add(e.code);
@@ -49,10 +49,6 @@ export class Input {
       button.addEventListener('pointerdown',e=>{
         if(!this.active)return;e.preventDefault();e.stopPropagation();capture(button,e.pointerId);this.buttons.set(e.pointerId,action);
         button.classList.add('pressed');
-        if(button.dataset.alternate){
-          this.holdSlot={pointer:e.pointerId,action,alt:button.dataset.alternate,at:performance.now()+335};
-          return;
-        }
         if(action.startsWith('equip-')||['thermal','flashlight','inspect','atomic','airstrike','rc','antidote','reload','ping','assist','mode','autofire','bandage','mini','slot0','slot1','slot2','slot3','slot4','scope-zoom'].includes(action))this.actions.push(action);
         if(action==='jump'){this.jumpQueued=true;this.crouchToggle=false;}
         if(action==='slide'){this.slideQueued=!!this.airborne||this.params.contextualSlide&&(this.speed||0)>=5.4;if(!this.airborne&&(!this.params.contextualSlide || (this.speed||0)<5.4))this.crouchToggle=!this.crouchToggle;else this.crouchToggle=false;}
@@ -66,10 +62,6 @@ export class Input {
         const last=this.fireOrigins.get(e.pointerId);this.look(e.clientX-last.x,e.clientY-last.y,true);last.x=e.clientX;last.y=e.clientY;
       });
       const end=e=>{
-        if(this.holdSlot?.pointer===e.pointerId){
-          if(this.active&&e.type==='pointerup')this.actions.push(performance.now()>=this.holdSlot.at?this.holdSlot.alt:this.holdSlot.action);
-          this.holdSlot=null;
-        }
         const held=this.firePointers.has(e.pointerId);this.buttons.delete(e.pointerId);this.firePointers.delete(e.pointerId);this.fireOrigins?.delete(e.pointerId);if(held)this.endFire(e.type==='pointerup');button.classList.remove('pressed');};
       for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,end);
     }
@@ -99,9 +91,6 @@ export class Input {
     this.knob.style.transform=`translate(calc(-50% + ${dx*c.r/visualScale}px), calc(-50% + ${dy*c.r/visualScale}px))`;
   }
   sample(consume=true){
-    if(consume&&this.holdSlot&&performance.now()>=this.holdSlot.at){
-      this.actions.push(this.holdSlot.alt);this.holdSlot=null;
-    }
     const k=this.keys;
     let x=this.touchMove.x+(k.has('KeyD')?1:0)-(k.has('KeyA')?1:0);
     let z=this.touchMove.z+(k.has('KeyS')?1:0)-(k.has('KeyW')?1:0);
@@ -116,7 +105,7 @@ export class Input {
       lookDX:this.lookDX,lookDY:this.lookDY};
   }
   clear(){
-    this.holdSlot=null;this.actions.length=0;this.fireQueued=false;this.releaseQueued=null;this.throwArmed=false;this.fireOrigins?.clear();
+    this.actions.length=0;this.fireQueued=false;this.releaseQueued=null;this.throwArmed=false;this.fireOrigins?.clear();
     this.opticSensitivity=1;this.keys.clear();this.fire=false;this.aim=false;this.aimToggle=false;this.sprintToggle=false;this.crouchToggle=false;
     this.touchMove={x:0,z:0};this.joystickId=null;this.lookId=null;this.firePointers.clear();this.buttons.clear();
     this.jumpQueued=false;this.slideQueued=false;this.lookDX=0;this.lookDY=0;
