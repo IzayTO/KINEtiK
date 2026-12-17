@@ -2,13 +2,13 @@
 import {obstruction} from './navigation.js';
 import {damageFor,WEAPONS} from './combat.js';
 export const BOLT_CAP=48, EMBED_CAP=32;
-const speed=68,gravity=7.6,range=WEAPONS[7].range;
+const speed=68,gravity=7.6,flame=WEAPONS[7],range=flame.range;
 const vec=()=>({x:0,y:0,z:0});
 const at=(p,o,d,t)=>{p.x=o.x+d.x*t;p.y=o.y+d.y*t;p.z=o.z+d.z*t;return p;};
 export class SpecialCombat{
  constructor(match){
   this.match=match;
-  this.bolts=Array.from({length:BOLT_CAP},()=>({p:vec(),prev:vec(),dir:vec()}));
+  this.bolts=Array.from({length:BOLT_CAP},()=>({p:vec(),prev:vec(),dir:vec(),start:vec(),end:vec()}));
   this.embedded=Array.from({length:EMBED_CAP},()=>({p:vec(),dir:vec()}));
   this.target=vec();this.reset();
  }
@@ -20,37 +20,46 @@ export class SpecialCombat{
  spawn(a){
   a.jet=null;a.scorch=null;a.nextWhoosh=-1;
  }
- launch(owner,o,d){
+ // Resolve the authoritative hit once, before allocating a cosmetic arrow.
+ launch(owner,o,d,results=[]){
+  const m=this.match,hit=m.lineTarget(owner,o,d,WEAPONS[6].range);
+  if(hit.prop)m.reactive.ignite(hit.prop,owner);
+  if(hit.actor){
+   const target=hit.actor;
+   const info=m.damage(target,damageFor('crossbow',hit.zone,hit.distance,target.health+target.shield),owner,
+    'crossbow',{zone:hit.zone,distance:hit.distance});
+   if(info)results.push({...info,zone:hit.zone});
+  }
   const b=this.bolts[this.index++%BOLT_CAP];
   if(!b.active)this.flying++;
-  Object.assign(b.p,o);Object.assign(b.prev,o);
-  b.active=true;b.near=null;b.owner=owner;b.vx=d.x*speed;b.vy=d.y*speed;b.vz=d.z*speed;
-  Object.assign(b.dir,d);b.travel=0;b.cell=-10;
+  b.near=owner.human?m.world.query(o.x,o.z,6):null;
+  b.active=true;b.owner=owner;b.travel=0;b.age=0;b.duration=Math.max(.008,Math.min(hit.actor ? .16 : .36,hit.distance/speed));
+  b.embed=!hit.actor&&!hit.prop&&hit.distance<WEAPONS[6].range;
+  b.impact=!!hit.actor||!!hit.prop||b.embed;
+  Object.assign(b.p,o);Object.assign(b.prev,o);Object.assign(b.start,o);
+  Object.assign(b.end,hit.point);Object.assign(b.dir,d);
+  // Compensating launch angle: same gravity, exact endpoints. Flatten the
+  // curve under a low soffit, so a cosmetic arc never climbs through it.
+  b.arc=.5*gravity*b.duration*b.duration;
+  const mid={x:(o.x+hit.point.x)/2,y:(o.y+hit.point.y)/2+b.arc*.25,z:(o.z+hit.point.z)/2};
+  if(obstruction(m.world.colliders,o,mid)<.99999||obstruction(m.world.colliders,mid,b.end)<.99999)b.arc=0;
  }
  advance(b,dt){
-  const m=this.match,p=b.p;
-  const vx=b.vx,vy=b.vy-gravity*dt*.5,vz=b.vz,s=Math.hypot(vx,vy,vz);
-  const length=Math.min(s*dt,WEAPONS[6].range-b.travel);
-  b.dir.x=vx/s;b.dir.y=vy/s;b.dir.z=vz/s;b.vy-=gravity*dt;
-  if(b.travel-b.cell>3){
-   b.cell=b.travel;b.near=m.world.query(p.x,p.z,4+length);
+  const m=this.match,p=b.p,u=Math.min(1,(b.age+=dt)/b.duration);
+  Object.assign(b.prev,p);
+  p.x=b.start.x+(b.end.x-b.start.x)*u;
+  p.y=b.start.y+(b.end.y-b.start.y)*u+b.arc*u*(1-u);
+  p.z=b.start.z+(b.end.z-b.start.z)*u;
+  const x=p.x-b.prev.x,y=p.y-b.prev.y,z=p.z-b.prev.z,s=Math.hypot(x,y,z);
+  b.travel+=s;
+  if(s>1e-7){b.dir.x=x/s;b.dir.y=y/s;b.dir.z=z/s;}
+  if(u<1)return;
+  if(b.embed){
+   const stuck=this.embedded[this.stick++%EMBED_CAP];
+   Object.assign(stuck.p,b.end);Object.assign(stuck.dir,b.dir);this.lastEmbed=stuck.until=m.time+8;
   }
-  const hit=m.lineTarget(b.owner,p,b.dir,length,b.near);
-  Object.assign(b.prev,p);Object.assign(p,hit.point);b.travel+=hit.distance;
-  if(hit.actor||hit.distance<length-1e-7||hit.prop){
-   if(hit.prop)m.reactive.ignite(hit.prop,b.owner);
-   if(hit.actor){
-    const target=hit.actor;
-    const info=m.damage(target,damageFor('crossbow',hit.zone,b.travel,target.health+target.shield),b.owner,'crossbow',{zone:hit.zone,distance:b.travel});
-    if(info&&b.owner.human)m.events.push({type:'bolt-hit',info});
-   }else if(!hit.prop){
-    const stuck=this.embedded[this.stick++%EMBED_CAP];
-    Object.assign(stuck.p,p);Object.assign(stuck.dir,b.dir);this.lastEmbed=stuck.until=m.time+8;
-   }
-   m.events.push({type:'bolt-impact',position:{...p},actor:-1});
-   b.active=false;
-  }else if(b.travel>=WEAPONS[6].range-1e-6)b.active=false;
-  if(!b.active){b.owner=b.near=null;this.flying--;}
+  if(b.impact)m.events.push({type:'bolt-impact',position:{...b.end},actor:-1});
+  b.active=false;b.owner=b.near=null;this.flying--;
  }
  // One capsule/cone pass per fuel quantum, independent of screen quality.
  spray(a,o,d,results){
@@ -88,8 +97,8 @@ export class SpecialCombat{
    if(!b.alive)continue;
    const burn=b.scorch??={};burn.source=a;
    // A new hit refreshes one tail. Never stack tails or charge burn during contact.
-   burn.remaining=12;burn.next=t+.5;
-   b.burnUntil=t+6;
+   burn.remaining=flame.burnSeconds*2;burn.next=t+.5;
+   b.burnUntil=t+flame.burnSeconds;
   }
  }
  step(dt){
@@ -99,7 +108,7 @@ export class SpecialCombat{
    const burn=a.scorch;if(!burn)continue;
    while(a.alive&&burn.remaining&&m.time+1e-7>=burn.next){
     burn.next+=.5;burn.remaining--;
-    m.damage(a,7.5,burn.source,'flamer',{afterburn:true});
+    m.damage(a,flame.burnDps*.5,burn.source,'flamer',{afterburn:true});
    }
    if(!a.alive||!burn.remaining)a.scorch=null;
   }

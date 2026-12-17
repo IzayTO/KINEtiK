@@ -9,14 +9,14 @@ export const CHARMS=Object.freeze({
  knife:'FILO',rifle:'K-09 · Rifle',shotgun:'S-07 · Escopeta',pistol:'P-12 · Pistola',
  sniper:'L-04 · Francotirador',grenade:'Granada',molotov:'Molotov',gas:'N-09 · Gas',
  antidote:'Antídoto',rocket:'R-12 · Lanzador',
- revolver:'R-01 · Revólver',crossbow:'B-09 · Ballesta',flamer:'F-06 · Lanzallamas'
+ revolver:'R-01 · Revólver',crossbow:'B-09 · Ballesta',flamer:'F-06 · Lanzallamas',singularity:'SNG-09 · Singularity'
 });
 export const WEAPON_KEYS=Object.keys(CHARMS);
 export const MAX_JSON=5*1024*1024;
 const KEY='kinetik-charms-v1', kinds=WEAPON_KEYS.length;
 // Reserve room in a portable backup for every actor's loadout, even with full RGB designs.
 const MAX_PRESETS=192;
-const accents=[0x8cd9be,0x6fddca,0xf5b566,0x73cffa,0xbb9afa,0xb3e373,0xff895a,0xd9e769,0x5fe8db,0xe8a675,0xf8b65c,0x4fdacc,0xf57b4d];
+const accents=[0x8cd9be,0x6fddca,0xf5b566,0x73cffa,0xbb9afa,0xb3e373,0xff895a,0xd9e769,0x5fe8db,0xe8a675,0xf8b65c,0x4fdacc,0xf57b4d,0xba89ff];
 function designKey(actor,weapon){
  const index=WEAPON_KEYS.indexOf(weapon);
  if(!Number.isInteger(actor)||actor<0||actor>BOTS||index<0)throw Error('Arma o personaje desconocido.');

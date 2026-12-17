@@ -3,6 +3,12 @@ import {clamp} from './physics.js';
 import {KillPhrases,FeedQueue,DeathPhrases,deathState,vignetteState} from './combat-feedback.js';
 import {CONSUMABLES} from './supplies.js';
 const $=id=>document.getElementById(id);
+const swallowed=[
+ 'Has sido absorbido.', 'Cruzaste el horizonte de sucesos.', 'Caíste en la singularidad.',
+ 'La gravedad reclamó tu existencia.', 'No existe retorno desde la singularidad.',
+ 'Tu última coordenada ha desaparecido.', 'Tu materia dejó de pertenecer a este espacio.',
+ 'El espacio-tiempo colapsó a tu alrededor.'
+];
 export class CombatUI{
  constructor(match,view,input,preferences,active,toast){Object.assign(this,{match,view,input,preferences,active,toast});this.phrases=new KillPhrases();this.feed=new FeedQueue();this.deathPhrases=new DeathPhrases();this.deathStamp=null;this.deathExit=-100;this.wasDead=false;this.vector=new T.Vector3();this.heldCrate=null;this.crateId=null;this.nextCrate=0;
   this.rows=Array.from({length:4},()=>{const el=document.createElement('button');el.type='button';el.className='kill-row';el.innerHTML='<b></b><span></span><b></b>';const row={el,killer:el.children[0],phrase:el.children[1],victim:el.children[2],at:-100,sequence:null};el.onclick=()=>{if(active()&&row.sequence!==null)this.feed.dismiss(row.sequence,this.match.time);};$('kill-feed').append(el);return row;});
@@ -16,13 +22,15 @@ export class CombatUI{
   ammo.addEventListener('pointerdown',e=>{if(!active()||e.target.closest('#auto-reload'))return;e.preventDefault();e.stopPropagation();input.actions.push('reload');});
   ammo.addEventListener('keydown',e=>{if(active()&&e.target===ammo&&['Enter','Space'].includes(e.code)){e.preventDefault();input.actions.push('reload');}});
  }
- reset(){this.phrases=new KillPhrases();this.feed.reset();for(const r of this.rows){r.at=-100;r.sequence=null;r.el.hidden=true;}this.heldCrate=null;this.pointer=undefined;this.crateId=null;this.nextCrate=0;this.lastCount='';this.deathStamp=null;this.wasDead=false;this.deathExit=-100;document.body.classList.remove('player-dead');}
+ reset(){this.phrases=new KillPhrases();this.feed.reset();for(const r of this.rows){r.at=-100;r.sequence=null;r.el.hidden=true;}this.heldCrate=null;this.pointer=undefined;this.crateId=null;this.nextCrate=0;this.lastCount='';this.deathStamp=null;this.wasDead=false;this.deathExit=-100;this.gravityDeath=false;
+  $('death-black').style.background='';$('death-black').style.opacity=$('death-red').style.opacity='0';
+  $('death-feedback').hidden=true;document.body.classList.remove('player-dead');}
  step(dt,sample={}){if(!this.active()){this.heldCrate=null;return;}const a=this.match.player;let id=this.heldCrate;
   if(id===null&&!a.held&&!a.throwAction&&this.preferences.autoInteract&&!sample.fire&&!sample.fireStart&&!a.arsenal.reload&&!a.consuming){const yaw=this.input.yaw,pitch=this.input.pitch,c=this.match.supplies.lookedAt(a,{x:a.body.x,y:a.body.y+this.view.eye,z:a.body.z},{x:-Math.sin(yaw)*Math.cos(pitch),y:Math.sin(pitch),z:-Math.cos(yaw)*Math.cos(pitch)});id=c?.id??null;}
   this.match.supplies.hold(a,id,dt,id!==null);
  }
  onEvent(e){const m=this.match;if(e.type==='elimination'){
-   this.feed.push({killer:e.weapon==='lightning'?'Tormenta':e.killerName||m.actors.find(a=>a.id===e.killer)?.name||'Jugador',victim:e.victimName||'Soldado',killerTeam:e.killerTeam,victimTeam:e.victimTeam,phrase:e.weapon==='lightning'?'alcanzó con un rayo a':this.phrases.next(e.weapon)});
+   this.feed.push({killer:e.weapon==='lightning'?'Tormenta':e.killerName||m.actors.find(a=>a.id===e.killer)?.name||'Jugador',victim:e.victimName||'Soldado',killerTeam:e.killerTeam,victimTeam:e.victimTeam,phrase:e.weapon==='lightning'?'alcanzó con un rayo a':e.weapon==='singularity'?'absorbió a':this.phrases.next(e.weapon)});
   }
   if(e.actor!==0)return;if(e.type==='supply-full')this.toast(['rifle','shotgun','pistol','sniper'].includes(e.kind)?'Munición máx.':'Consumibles máx.');
   if(e.type==='supply')this.toast('+'+e.amount+' '+({rifle:'cartuchos K-09',shotgun:'cartuchos S-07',pistol:'cartuchos P-12',sniper:'cartuchos L-04',bandage:'vendajes',mini:'miniescudos'}[e.kind]||'munición'));
@@ -35,10 +43,23 @@ export class CombatUI{
    if(editing&&index<0){r.killer.textContent='AZUL';r.killer.className='name-blue';r.phrase.textContent=' ganó el duelo contra ';r.victim.textContent='ROJO';r.victim.className='name-red';}}
  }
  updateDeath(time,editing){if(this.match.nuclear?.impacted){this.wasDead=false;this.deathStamp=null;$('death-feedback').hidden=true;$('death-black').style.opacity=$('death-red').style.opacity='0';document.body.classList.remove('player-dead');return;}const a=this.match.player,visible=!$('hud').hidden&&!editing,dead=!a.alive&&this.match.running&&!this.match.ended;
-  $('change-loadout').hidden=!visible||!this.match.canEditLoadout;
-  if(dead&&this.deathStamp!==a.deathTime){this.deathStamp=a.deathTime;$('death-title').textContent=this.deathPhrases.next();}
+  if(dead&&this.deathStamp!==a.deathTime){
+   this.deathStamp=a.deathTime;this.gravityDeath=!!a.gravityDeath;
+   if(this.gravityDeath){
+    const n=swallowed.length;
+    this.lastSNG=this.lastSNG==null?Math.floor(Math.random()*n):(this.lastSNG+1+Math.floor(Math.random()*(n-1)))%n;
+    $('death-title').textContent=swallowed[this.lastSNG];
+   }else $('death-title').textContent=this.deathPhrases.next();
+   $('death-black').style.background=this.gravityDeath?'#000':'';
+  }
+  const age=Math.max(0,time-(this.deathStamp??time));
+  $('change-loadout').hidden=!visible||!this.match.canEditLoadout||(this.gravityDeath&&age<.5);
   if(this.wasDead&&!dead)this.deathExit=time;this.wasDead=dead;
-  const exit=dead?1:clamp(1-(time-this.deathExit)/.28,0,1),show=visible&&(dead||exit>0),s=deathState(Math.max(0,time-(this.deathStamp??time)));
+  const exit=dead?1:clamp(1-(time-this.deathExit)/.28,0,1),show=visible&&(dead||exit>0),s=deathState(this.gravityDeath?Math.max(0,age-.38):age);
+  if(this.gravityDeath){
+   const t=clamp(age/.5,0,1);s.black=t*t*(3-2*t);
+   if(!dead&&exit===0){this.gravityDeath=false;$('death-black').style.background='';}
+  }
   document.body.classList.toggle('player-dead',visible&&dead);$('death-feedback').hidden=!show;
   $('death-black').style.opacity=show?String(s.black*exit):'0';$('death-red').style.opacity=show?String(s.red*exit):'0';
   if(show){$('death-title').style.opacity=String(s.text*exit);$('death-title').style.transform=`translateY(${s.lift-(1-exit)*5}px) scale(${s.scale})`;$('death-countdown').style.opacity=String(s.text*exit);$('death-countdown').textContent='ELIMINADO · REAPARICIÓN EN '+Math.max(0,a.deadUntil-time).toFixed(1)+' s';}

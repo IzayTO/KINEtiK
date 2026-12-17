@@ -152,7 +152,7 @@ function flamer(mat){
  t.attach(m.tank,mat);
  m.moving=[m.tank,m.needle];return m;
 }
-export function buildSpecial(mat){return [revolver(mat),crossbow(mat),flamer(mat)];}
+export function buildSpecial(mat){return [revolver(mat),crossbow(mat),flamer(mat),singularity(mat)];}
 
 
 // All curves run from the current Arsenal clocks. Interrupting a reload
@@ -186,6 +186,27 @@ export function specialPose(v,m,a){
   rig.rotation.x+=kick*.072-.115*s;rig.rotation.z-=.32*s;rig.rotation.y+=.18*s;
   const lift=phase(q,.03,.16)-phase(q,.84,.99);
   hand.position.set(.036*lift-.056*sweep,lift*.126+sweep*.04,(.049+.23*pull)*lift-.206*sweep);
+ }else if(m.kind==='singularity'){
+  const t=a?.time??0,unlock=phase(q,.04,.19)-phase(q,.78,.97);
+  const lift=phase(q,.16,.39)-phase(q,.54,.76),charge=a?.ammo?1:phase(q,.67,.98);
+  const returnStroke=clamp(1-elapsed/.43,0,1);
+  // Carry the forward mass lower at speed. Align the cage as the sights settle.
+  const carry=hip*(1-s)*v.params.cameraMotion;
+  const run=v.poseSprint*carry,slide=v.poseSlide*carry;
+  rig.position.x-=.031*run;rig.position.y-=.018*run;
+  rig.rotation.y+=.081*run;rig.rotation.z+=.075*run-.094*slide;
+  rig.position.z+=.058*kick-.107*s-.026*hip;
+  rig.position.y+=.076*s+.009*hip;rig.rotation.x+=.132*kick-.066*s;
+  rig.rotation.y+=.37*s;rig.rotation.z-=.63*unlock+.036*returnStroke;
+  m.cell.position.set(-.128*lift,-.105-.25*lift,-.214+lift*(q<.47?.066:-.03));
+  m.cell.rotation.set(0,pi*(phase(q,.17,.39)+phase(q,.54,.76)),.42*lift);
+  m.cell.visible=q<.39||q>.54;
+  hand.position.set(-.038*unlock-.128*lift,-.105*unlock-.25*lift,.178*unlock);
+  m.rotor.rotation.z=.075*Math.sin(t*1.45)*hip+.39*v.aim-.12*run+tau*(phase(q,.06,.8)+phase(q,.71,1));
+  m.rotor.position.z=-.435-.013*v.aim+.046*returnStroke-.018*unlock;
+  m.plasma.scale.setScalar(.36+charge*.64+.036*Math.sin(4*t)+.22*kick);
+  m.plasma.rotation.y=t*1.7;
+  m.light.color.setScalar(.32+.68*charge+.32*kick);
  }else{
   const out=phase(q,.14,.42),put=phase(q,.51,.83),free=out-put;
   rig.rotation.z-=s*.93;rig.rotation.x+=s*.21;rig.rotation.y+=s*.32;
@@ -203,3 +224,63 @@ export function specialPose(v,m,a){
  }
 }
 
+// SNG-09. Open induction cradle, counterweight, insulated rails and
+// a removable capacitor. Keep the optical channel above the moving cage.
+function singularity(mat){
+ const m=frame('singularity',146,9,-657,-747,24);
+ const violet=0x9466ff,white=0xe8daff,ceramic=0xd4d8da,oxide=0x493c69;
+ const p=new Part(),cage=new Part(),cell=new Part(),flux=new Part(),light=new Part();
+ m.light=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
+ p.rail(ink,0,10,-92,116,115,348,1).rail(gun,0,67,-104,91,43,298);
+ p.rail(black,0,-95,24,65,161,74,1,[.19,0,0]);
+ p.rail(oxide,0,-167,8,72,23,88,2).rail(black,0,-52,-352,76,40,466);
+ p.rail(ti,0,-64,-452,57,25,293,4).rail(ink,0,-40,-213,117,45,136);
+ trigger(p,0,-44,-99);
+ p.rail(ti,0,100,9,49,25,45,4);
+ irons(p,146,9,-657,white);
+ for(const s of sides){
+  p.rail(ceramic,s*56,23,-113,21,82,212,2);
+  p.rail(ink,s*67,26,-112,3,35,131);
+  p.tag(21,69*s,26,-102,78,s);p.tag(17,69*s,26,-161,34,s);
+  p.bolt(s*67,50,-27,5);p.bolt(s*67,0,-202,5);
+  for(let j=0;j<5;j++)p.box(black,48*s,72,-77-j*21,7,17,8,0,[.24,0,0]);
+  p.hose(black,[[58*s,10,-220],[83*s,-19,-265],[84*s,-41,-346],[69*s,-42,-549],[47*s,-22,-616]],10);
+  p.hose(oxide,[[58*s,30,-216],[79*s,6,-265],[87*s,-25,-344],[74*s,-27,-548],[43*s,-10,-624]],6,4);
+  p.rail(ti,81*s,-29,-385,22,46,34,4);p.bolt(93*s,-26,-386,5);
+  p.rail(ceramic,69*s,30,-625,30,102,112,2);
+  for(let j=0;j<3;j++)p.box(ink,84*s,19,-604-j*20,4,47,8,0,[.22,0,0]);
+  light.box(violet,67*s,0,-93,3,4,103).box(white,85*s,58,-629,3,5,59);
+ }
+ for(const z of [-274,-591]){
+  p.tube(gun,0,24,z,86,69,'z',4,16).ring(ti,0,24,z,86,5);
+  const sign=z===-274?-1:1;
+  p.tube(black,0,24,z+42*sign,73,22).ring(oxide,0,24,z+49*sign,72,6);
+  light.ring(violet,0,24,z+56*sign,60,4);
+ }
+ p.tube(ink,0,24,-667,65,99,'z',0,16,52).tube(ti,0,24,-724,64,34,'z',4,16);
+ p.tube(black,0,24,-740,51,12).ring(oxide,0,24,-738,57,5);
+ p.rail(gun,0,97,-657,31,56,36);
+ light.ring(white,0,24,-746,35,3);
+ // A fixed eyelet on the left service clamp clears the rotating coil.
+ p.rod(ti,[-86,-14,-385],[-91,26,-387],6,4);
+ p.tube(ink,-91,26,-387,10,14,'x',4,10);p.bolt(-98,26,-387,5);
+ // Exposed laminated segments bridge the two pole pieces.
+ m.rotor=group(m.root,0,24,-435);
+ for(const z of [-65,65])cage.ring(ti,0,0,z,75,5);
+ for(let i=0;i<6;i++){
+  const t=i*tau/6,x=Math.sin(t),y=Math.cos(t),rot=[0,0,-t];
+  cage.rail(i%2?oxide:gun,73*x,73*y,0,33,15,175,4,rot);
+  cage.box(lip,81*x,81*y,0,9,3,95,4,rot);
+  for(const z of [-56,56])cage.box(black,83*x,83*y,z,30,7,13,0,rot);
+ }
+ m.plasma=group(m.root,0,24,-435);
+ flux.add(new T.SphereGeometry(.052,14,9),violet);
+ for(const d of sides)flux.add(new T.TorusGeometry(.061,.003,5,24),white,0,0,0,[.44,d*.68,0]);
+ m.cell=group(m.root,0,-105,-214);
+ cell.tube(oxide,0,0,0,48,120,'y',4).tube(ti,0,-68,0,54,23,'y');
+ for(const y of [-45,-23,0,23,45])cell.tube(y===0?ceramic:ink,0,y,0,51,12,'y',2);
+ cell.tube(black,0,-83,0,31,12,'y');
+ p.attach(m.root,mat);light.attach(m.root,m.light);cage.attach(m.rotor,mat);
+ flux.attach(m.plasma,m.light);cell.attach(m.cell,mat);
+ m.moving=[m.rotor,m.plasma,m.cell];return m;
+}

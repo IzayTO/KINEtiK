@@ -81,7 +81,7 @@ export class WeaponFeedback{
   this.cant+=(target-this.cant)*(1-Math.exp(-14*dt));
   if(Math.abs(target-this.cant)<.0001)this.cant=target;
   v.cantedScope=v.scoped&&Math.abs(this.cant)>.01;
-  const lean=(specs[kind]||kind==='flamer'||kind==='crossbow')?this.cant*v.aim:0;
+  const lean=(specs[kind]||kind==='flamer'||kind==='crossbow'||kind==='singularity')?this.cant*v.aim:0;
   if(lean){
    // Turn around the rear aperture so opening the receiver toward the eye keeps the reticle centered.
    const rear=usingField?null:v.models[a.arsenal.selected].rear;
@@ -99,6 +99,10 @@ export class WeaponFeedback{
    const age=v.time-this.inspectAt;w=inspectPose(age);if(age>=1.65)this.inspectKind=null;
    rig.position.x+=w*.10;rig.position.y+=w*.095;rig.position.z-=w*.095;
    rig.rotation.x+=w*.11;rig.rotation.y+=w*.76;rig.rotation.z-=w*.32;
+   if(kind==='singularity'){
+    rig.rotation.z-=w*.23;rig.position.z-=w*.09;
+    v.models[8].rotor.rotation.z+=w*Math.PI;
+   }
   }
   rig.updateMatrixWorld(true);
   if(!usingField&&v.models[a.arsenal.selected].rear)this.fitSleeves(w);

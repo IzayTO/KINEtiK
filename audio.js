@@ -1,8 +1,11 @@
+import {GRAVITY} from './gravity.js';
 import {stopWeather} from './weather-audio.js';
 import {atomicAlarm,atomicAlarmPhase,atomicFade,ALARM_SECONDS,ATOMIC_FLIGHT_START} from './nuclear.js';
 import {createAudioBank,BANK_SECONDS} from './audio-bank.js';
 // Original procedural sounds. Distance culling, priority stealing and bounded voices.
 const PRESETS={
+ singularity:['weapons',.74,780,.73,5],'sng-lock':['weapons',1.08,1250,.29,3],
+ 'sng-open':['effects',.59,122,.66,5],'sng-swallow':['effects',.84,220,.75,6],
  'atomic-impact':['effects',2,55,.95,7],'atomic-roar':['effects',8.4,80,.70,6],'atomic-pulse':['effects',.48,90,.55,7],medal:['interface',.32,900,.28,4],chain:['interface',.20,700,.25,4],
  'ping-danger':['interface',.38,1950,.29,4],'airstrike-earned':['interface',.42,1400,.30,4],'airstrike-called':['interface',.35,950,.25,4],'airstrike-impact':['effects',1.9,75,.95,5],
  'rc-start':['interface',.22,1600,.22,3],'rc-earned':['interface',.35,1350,.26,4],'rc-lost':['interface',.32,500,.20,3],'rc-engine':['effects',.34,240,.10,1],
@@ -14,7 +17,7 @@ const PRESETS={
  hit:['effects',.08,2800,.19,4],'shield-hit':['effects',.20,3100,.28,5],'health-hit':['effects',.16,160,.32,5],elimination:['effects',.24,220,.26,4],spawn:['interface',.25,820,.20,5],crate:['effects',.23,430,.20,2],supply:['interface',.21,1200,.25,3],healed:['interface',.24,1350,.18,3],'kill-confirmed':['interface',.22,1700,.22,3],'kill-denied':['interface',.22,650,.18,3],ping:['interface',.14,1500,.16,2],empty:['weapons',.07,2900,.12,2]
 };
 export class AudioFX{
- constructor(params){this.params=params;this.preferences={};this.ctx=null;this.voices=[];this.listener={x:0,y:0,z:0,yaw:0};this.maxVoices=14;this.lastStep=0;this.pending=[];}
+ constructor(params){this.params=params;this.preferences={};this.wells=[];this.ctx=null;this.voices=[];this.listener={x:0,y:0,z:0,yaw:0};this.maxVoices=14;this.lastStep=0;this.pending=[];}
  getContext(){
   if(!this.ctx){
    const Context=globalThis.AudioContext||globalThis.webkitAudioContext;
@@ -45,7 +48,7 @@ export class AudioFX{
   if(lowAmmo)source.playbackRate.value*=1.045+.065*lowAmmo;
   filter.type=baked?'lowpass':category==='steps'||kind==='land'?'lowpass':'bandpass';filter.frequency.setValueAtTime(baked?16000:freq,t);filter.frequency.exponentialRampToValueAtTime(baked?9000-2400*lowAmmo:Math.max(60,freq*.35),t+duration);filter.Q.value=kind==='shield-hit'?5:.65;
   envelope.gain.setValueAtTime(.0001,t);envelope.gain.linearRampToValueAtTime(gain,t+.006);if(baked){envelope.gain.setValueAtTime(gain,t+Math.max(.008,duration-.025));envelope.gain.linearRampToValueAtTime(.0001,t+duration);}else envelope.gain.exponentialRampToValueAtTime(.0001,t+duration);if(panner.pan)panner.pan.value=pan;
-  source.connect(filter);filter.connect(envelope);envelope.connect(panner);panner.connect(this.master);const voice={source,filter,envelope,panner,priority};this.voices.push(voice);
+  source.connect(filter);filter.connect(envelope);envelope.connect(panner);panner.connect(this.master);const voice={source,filter,envelope,panner,priority,kind};this.voices.push(voice);
   if(!baked&&['ping-danger','airstrike-earned','airstrike-called','rc-start','rc-earned','rc-lost','shield-hit','spawn','supply','ping','elimination','capture','zone-captured','flag-taken','flag-return'].includes(kind)){const tone=ctx.createOscillator(),tg=ctx.createGain();tone.type=['spawn','supply','ping'].includes(kind)?'sine':'triangle';const hz=kind==='shotgun'?75:kind==='rifle'?130:kind==='elimination'?140:freq*.42;tone.frequency.setValueAtTime(hz,t);tone.frequency.exponentialRampToValueAtTime(kind==='spawn'||kind==='supply'?hz*1.6:hz*.45,t+duration);tg.gain.setValueAtTime(gain*.35,t);tg.gain.exponentialRampToValueAtTime(.0001,t+duration);tone.connect(tg);tg.connect(panner);tone.start(t);tone.stop(t+duration);voice.tone=tone;voice.tg=tg;}
   source.start(t,baked?0:Math.random()*.25);if(!secondary&&this.pending.length<24){const delay=kind==='rifle'?.09:kind==='pump'?.12:0;if(delay)this.pending.push({kind:'casing',at:t+delay,position:position?{...position}:null});}source.stop(t+duration);source.onended=()=>{const i=this.voices.indexOf(voice);if(i>=0)this.voices.splice(i,1);source.disconnect();filter.disconnect();envelope.disconnect();panner.disconnect();voice.tone?.disconnect();voice.tg?.disconnect();};
  }
@@ -86,7 +89,43 @@ export class AudioFX{
   else a.gain.gain.setValueAtTime(0,t);
   a.tone.frequency.setTargetAtTime(hz,t,.065);a.undertone.frequency.setTargetAtTime(hz*.5,t,.065);a.filter.frequency.setTargetAtTime(age>ALARM_SECONDS?250+fade*1350:1600,t,.1);
  }
+ // One spatial voice per occupied well. Modulate at control rate, separately
+ // from the short samples already subject to the general voice budget.
+ gravity(fields){
+  const ctx=this.ctx;if(!ctx||!this.master)return;
+  const t=ctx.currentTime,listener=this.listener,voices=this.wells;
+  if(!fields?.count&&!voices.length)return;
+  const volume=this.worldConnected&&this.params.sound?(this.preferences.volumeEffects??.8):0;
+  for(let i=0;i<GRAVITY.limit;i++){
+   const g=fields?.slots[i],playing=volume>0&&g&&g.phase!=='idle'&&g.phase!=='flight';
+   let v=voices[i];
+   if(v&&(!playing||v.serial!==g.serial)){
+    v.source.stop();v.source.disconnect();v.gain.disconnect();v.pan.disconnect();
+    voices[i]=v=null;
+   }
+   if(!playing)continue;
+   if(!v){
+    const source=ctx.createBufferSource(),gain=ctx.createGain();
+    const pan=ctx.createStereoPanner?ctx.createStereoPanner():ctx.createGain();
+    source.buffer=this.bank['sng-field'];source.loop=true;gain.gain.value=0;
+    source.connect(gain);gain.connect(pan);pan.connect(this.master);source.start();
+    voices[i]=v={source,gain,pan,serial:g.serial,next:0};
+   }
+   if(t<v.next)continue;
+   v.next=t+.033;
+   const dx=g.core.x-listener.x,dy=g.core.y-listener.y,dz=g.core.z-listener.z;
+   const d=Math.hypot(dx,dy,dz),close=Math.max(0,(g.age-GRAVITY.form-GRAVITY.active)/GRAVITY.close);
+   const envelope=Math.min(1,g.age/GRAVITY.form)*Math.max(0,1-close)**2;
+   v.gain.gain.setTargetAtTime(.43*volume*envelope/(1+d*d/44),t,.036);
+   v.source.playbackRate.setTargetAtTime(.96+i*.027+.041*Math.sin(g.age*4)+.67*close,t,.051);
+   if(v.pan.pan)v.pan.pan.setTargetAtTime(Math.max(-.94,Math.min(.94,
+    (dx*Math.cos(listener.yaw)-dz*Math.sin(listener.yaw))/Math.max(1,d))),t,.044);
+  }
+  if(!fields?.count)voices.length=0;
+ }
  suspend(){
+  this.gravity(null);
+  for(const v of this.voices)if(v.kind==='singularity'||v.kind?.startsWith('sng-'))v.source.stop();
   this.breathe(0,0);stopWeather(this);
   this.atomic(null);this.aircraft(null);this.motor(false);this.pending.length=0;
   // Pause the world mix. Menu and presentation cues use a separate output

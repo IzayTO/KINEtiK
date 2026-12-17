@@ -20,7 +20,7 @@ export const REVEAL_SECONDS=2.5;
 const {lerp,smoothstep,smootherstep,radToDeg,degToRad}=T.MathUtils;
 const longPoses=['relaxed','raised','shoulder'];
 const shortPoses=['low','chest','forward'];
-const isLong=weapon=>weapon==='rifle'||weapon==='shotgun'||weapon==='sniper'||weapon==='rocket'||weapon==='crossbow'||weapon==='flamer';
+const isLong=weapon=>weapon==='rifle'||weapon==='shotgun'||weapon==='sniper'||weapon==='rocket'||weapon==='crossbow'||weapon==='flamer'||weapon==='singularity';
 const rightHand=new T.Vector3(),leftHand=new T.Vector3(),palmOffset=new T.Vector3();
 
 export function formation(map,count){

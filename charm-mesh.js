@@ -8,6 +8,7 @@ const rollAxis=new T.Vector3(0,0,1),hang=new T.Quaternion();
 const indices=new Map(WEAPON_KEYS.map((kind,i)=>[kind,i]));
 // Local attachment, panel width in metres, facing angle, and drop in panel widths.
 const mounts={
+ singularity:[-.112,.026,-.387,.113,-.85,.22],
  revolver:[-.072,.025,-.212,.095,-.65,.21],crossbow:[-.105,.032,-.365,.118,-.92,.23],flamer:[-.121,.041,-.439,.122,-.91,.21],
  rifle:[-.100,.044,-.540,.145,-.90,.24],
  shotgun:[-.114,.030,-.550,.136,-.85,.20],
@@ -23,6 +24,7 @@ const mounts={
 // Surface points on the original meshes. A narrow metal bail links each one
 // to the chain, so the panel can hang clear of the support hand.
 const sockets={
+ singularity:[-.099,.026,-.387],
  revolver:[-.042,.026,-.212],crossbow:[-.066,.032,-.365],flamer:[-.080,.041,-.439],
  rifle:[-.059,.044,-.5392],shotgun:[-.0711,-.0008,-.5499],pistol:[-.0377,.033,-.2339],
  sniper:[-.0237,.027,-.930],knife:[.0069,.0201,.1308],grenade:[-.0606,.1565,.006],
@@ -30,6 +32,7 @@ const sockets={
  rocket:[-.1185,-.050,-.5099]
 };
 const soldierMounts={
+ singularity:[-.077,.028,-.243,.088,-.86,.29],
  revolver:[-.043,.015,-.151,.075,-.72,.25],crossbow:[-.054,.015,-.238,.09,-.86,.3],flamer:[-.066,.027,-.29,.091,-.86,.3],
  rifle:[-.046,-.027,-.366,.101,-.86,.33],shotgun:[-.058,-.031,-.395,.103,-.84,.30],
  pistol:[-.041,.001,-.168,.074,-.81,.25],sniper:[-.025,.023,-.65,.099,-.79,.27],
@@ -263,7 +266,7 @@ export class MatchCharms{
     const a=r.bot,id=a.id,swing=this.angles[id]+(swingTarget(time,a)-this.angles[id])*follow;this.angles[id]=swing;
     const field=time-a.antidoteAt<.6?'antidote':a.throwAction?.kind||a.held;
     const kind=field||a.arsenal.weapon.id;
-    if(a.atomicDown||!a.alive||field&&a.throwAction?.released&&field!=='antidote'&&field!=='rocket')continue;
+    if(a.atomicDown||(!a.alive&&!a.absorption)||a.absorption?.item||field&&a.throwAction?.released&&field!=='antidote'&&field!=='rocket')continue;
     if(a.human&&!m.remote.engaged){
      if((view.scoped&&!view.cantedScope)||m.nuclear.impacted)continue;
      const model=view.models[a.arsenal.selected];

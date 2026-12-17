@@ -1,3 +1,4 @@
+import {GRAVITY} from './gravity.js';
 import {compactArms} from './compact-arms.js';
 import {armorGeometry,helmetParts,VisorAtlas,visorMaterial} from './visor-mesh.js';
 import {PropParts} from './prop-geometry.js';
@@ -42,7 +43,7 @@ export class SoldierBatch{
   if(this.ownsAppearance){
    this.rangedMaterial=new T.MeshLambertMaterial({vertexColors:true,flatShading:true});
    this.ranged=[rangedMesh(scene,'pistol',this.rangedMaterial,bots.length),rangedMesh(scene,'sniper',this.rangedMaterial,bots.length)];
-   for(const kind of ['revolver','crossbow','flamer']){
+   for(const kind of ['revolver','crossbow','flamer','singularity']){
     const mesh=new T.InstancedMesh(compactArms(kind),this.rangedMaterial,bots.length);
     mesh.visible=false;mesh.count=0;mesh.frustumCulled=false;mesh.userData.soldier=true;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);this.ranged.push(mesh);
@@ -82,7 +83,28 @@ export class SoldierBatch{
  armIK(arm,target){const shoulder=arm.shoulder.position,dx=target.x-shoulder.x,dy=target.y-shoulder.y,dz=target.z-shoulder.z,L1=.29,L2=.27,d=clamp(Math.hypot(dx,dy,dz),.09,.555),dir=ikDir.set(dx,dy,dz).normalize(),bend=ikBend.set(arm.side*.8,-.6,.1);bend.addScaledVector(dir,-bend.dot(dir)).normalize();const a=(L1*L1-L2*L2+d*d)/(2*d),h=Math.sqrt(Math.max(0,L1*L1-a*a));const elbow=ikElbow.copy(dir).multiplyScalar(a).addScaledVector(bend,h);arm.shoulder.quaternion.setFromUnitVectors(Y,ikUnit.copy(elbow).normalize());v.set(dx,dy,dz).sub(elbow).normalize().applyQuaternion(q.copy(arm.shoulder.quaternion).invert());arm.elbow.quaternion.setFromUnitVectors(Y,v);}
  update(dt,alpha,time,showPlayer=false){
   for(const mesh of this.ranged)mesh.count=0;
-  for(const r of this.rigs){const b=r.bot;if(b.dummy&&!b.alive)continue;if(b.human&&!showPlayer)continue;const p=b.body,s=p.speed,alive=b.alive;const x=p.previous.x+(p.x-p.previous.x)*alpha,z=p.previous.z+(p.z-p.previous.z)*alpha,y=p.previous.y+(p.y-p.previous.y)*alpha;
+  for(const r of this.rigs){const b=r.bot;
+   if(r.swallowed&&!b.absorption){
+    r.root.scale.setScalar(1);r.root.rotation.set(0,r.bodyYaw,0,'XYZ');r.swallowed=false;
+   }
+   if(b.dummy&&!b.alive&&!b.absorption)continue;if(b.human&&!showPlayer)continue;const p=b.body,s=p.speed,alive=b.alive;const x=p.previous.x+(p.x-p.previous.x)*alpha,z=p.previous.z+(p.z-p.previous.z)*alpha,y=p.previous.y+(p.y-p.previous.y)*alpha;
+   if(b.absorption){
+    // Transform the entire rig about its torso. Frozen joints keep the
+    // helmet, hand props, chains and weapon on the same spiral as the body.
+    const f=b.absorption,c=f.core,t=clamp((time-f.at)/GRAVITY.swallow,0,1);
+    const e=t*t*(3-2*t),size=Math.max(.001,1-e),rise=Math.sin(t*Math.PI);
+    r.swallowed=true;r.alive=false;
+    const turn=e*7.6,yaw=r.bodyYaw;
+    const dx=c.x-x,dz=c.z-z,inv=1/Math.max(.2,Math.hypot(dx,dz));
+    const leanX=(dx*Math.sin(yaw)+dz*Math.cos(yaw))*inv;
+    const leanZ=(dz*Math.sin(yaw)-dx*Math.cos(yaw))*inv;
+    r.root.rotation.set(leanX*rise+e*1.8,yaw+turn,leanZ*rise+e*2.1,'YXZ');
+    r.root.scale.setScalar(size);
+    const pivot=p.height*.49;
+    ikTarget.set(0,pivot*size,0).applyQuaternion(r.root.quaternion);
+    r.root.position.set(x+dx*e+.13*rise*Math.cos(turn),
+     (y+pivot)*(1-e)+c.y*e+.49*rise,z+dz*e+.13*rise*Math.sin(turn)).sub(ikTarget);
+   }else{
    // Animation follows continuous velocity, independently of the slower AI decisions.
    if(alive&&!r.alive){r.bodyYaw=b.bodyYaw;r.death=r.air=r.land=r.speed=r.moving=0;r.vx=p.vx;r.vz=p.vz;for(const l of r.legs){l.floor=p.y;l.nextSample=0;}}r.alive=alive;
    const fighting=!!b.target,oldYaw=r.bodyYaw;
@@ -130,9 +152,10 @@ export class SoldierBatch{
    r.head.rotation.z=-side*kick*.48;r.neck.rotation.x=back*kick*.22;
    if(kick)for(const arm of r.arms){arm.shoulder.rotateZ(-kick*(side*.2+arm.side*.12));arm.shoulder.rotateX(back*kick*.22);}
    if(b.atomicDown){r.root.rotation.z=0;r.root.rotation.x=.10;r.root.position.y=y;r.pelvis.position.y=.53;r.abdomen.rotation.x=.20;r.chest.rotation.x=.03;r.head.rotation.x=.12;for(const l of r.legs){l.hip.rotation.x=.88;l.hip.rotation.z=l.side*.13;l.knee.rotation.x=-1.60;l.ankle.rotation.x=.15;}for(const arm of r.arms){arm.shoulder.rotation.set(.45,0,arm.side*.48);arm.elbow.rotation.set(-.55,0,0);}}else r.root.rotation.x=0;
+   }
    r.root.updateMatrixWorld(true);
    const variant=this.ranged[b.arsenal.selected-3];
-   if(variant&&!b.atomicDown&&b.alive&&!b.held&&!b.throwAction&&time-b.antidoteAt>=.6){
+   if(variant&&!b.atomicDown&&(b.alive||b.absorption)&&!b.absorption?.item&&!b.held&&!b.throwAction&&time-b.antidoteAt>=.6){
     variant.setMatrixAt(variant.count++,r.gun.matrixWorld);
    }
   }
@@ -147,7 +170,7 @@ export class SoldierBatch{
     if(p.visorSlot!==undefined&&b.dummy&&p.visorSlot!==b.designId&&b.alive){
      p.visorSlot=b.designId;const slots=batch.mesh.geometry.attributes.visorSlot;slots.setX(i,b.designId);slots.needsUpdate=true;
     }
-    const hidden=!b.alive||(p.weapon!==null&&(b.atomicDown||p.weapon!==b.arsenal.selected||b.held||b.throwAction||time-b.antidoteAt<.6));if(hidden)matrix.makeScale(0,0,0);else matrix.copy(p.bone.matrixWorld);batch.mesh.setMatrixAt(p.index,matrix);const flash=b.hit>0?2:time<b.spawnUntil?1:0;if(p.flash!==flash){p.flash=flash;color.setHex(p.color);if(flash)color.lerp(flash===2?hitColor:flashColor,flash===2?.83:.28);batch.mesh.setColorAt(p.index,color);batch.mesh.instanceColor.needsUpdate=true;}}batch.mesh.instanceMatrix.needsUpdate=true;}
+    const hidden=(!b.alive&&!b.absorption)||(p.weapon!==null&&(b.absorption?.item||b.atomicDown||p.weapon!==b.arsenal.selected||b.held||b.throwAction||time-b.antidoteAt<.6));if(hidden)matrix.makeScale(0,0,0);else matrix.copy(p.bone.matrixWorld);batch.mesh.setMatrixAt(p.index,matrix);const flash=b.absorption?0:b.hit>0?2:time<b.spawnUntil?1:0;if(p.flash!==flash){p.flash=flash;color.setHex(p.color);if(flash)color.lerp(flash===2?hitColor:flashColor,flash===2?.83:.28);batch.mesh.setColorAt(p.index,color);batch.mesh.instanceColor.needsUpdate=true;}}batch.mesh.instanceMatrix.needsUpdate=true;}
  }
  dispose(){for(const mesh of this.ranged){mesh.removeFromParent();mesh.geometry.dispose();mesh.dispose();}this.rangedMaterial?.dispose();for(const b of this.batches){this.scene.remove(b.mesh);b.mesh.dispose();}this.boxGeometry.dispose();if(this.ownsAppearance){this.geometry.dispose();this.material.dispose();this.ledMaterial.dispose();this.visorAtlas.dispose();}}
 }
