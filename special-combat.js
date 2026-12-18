@@ -19,6 +19,7 @@ export class SpecialCombat{
  }
  spawn(a){
   a.jet=null;a.scorch=null;a.nextWhoosh=-1;
+  a.flameNext?.clear();
  }
  // Resolve the authoritative hit once, before allocating a cosmetic arrow.
  launch(owner,o,d,results=[]){
@@ -27,7 +28,7 @@ export class SpecialCombat{
   if(hit.actor){
    const target=hit.actor;
    const info=m.damage(target,damageFor('crossbow',hit.zone,hit.distance,target.health+target.shield),owner,
-    'crossbow',{zone:hit.zone,distance:hit.distance});
+    'crossbow',{zone:hit.zone,distance:hit.distance,gunToken:owner.arsenal.gunToken});
    if(info)results.push({...info,zone:hit.zone});
   }
   const b=this.bolts[this.index++%BOLT_CAP];
@@ -63,7 +64,7 @@ export class SpecialCombat{
  }
  // One capsule/cone pass per fuel quantum, independent of screen quality.
  spray(a,o,d,results){
-  const m=this.match,t=m.time;
+  const m=this.match,t=m.time,gunToken=a.arsenal.gunToken;
   const jet=a.jet??={o:vec(),dir:vec(),end:vec(),until:-1,edges:new Float32Array(8)};
   Object.assign(jet.o,o);Object.assign(jet.dir,d);
   if(t>jet.until)jet.start=t;
@@ -91,13 +92,19 @@ export class SpecialCombat{
    if(along<0||along>limit||dist2>range*range||dist2-along*along>(.29+along*.128)**2)continue;
    const q=this.target;q.x=p.x;q.y=o.y+y;q.z=p.z;
    if(obstruction(near,o,q)<.99999)continue;
-   const info=m.damage(b,damageFor('flamer'),a,'flamer',{distance:along});
-   if(!info)continue;
-   results.push(info);
-   if(!b.alive)continue;
-   const burn=b.scorch??={};burn.source=a;
-   // A new hit refreshes one tail. Never stack tails or charge burn during contact.
-   burn.remaining=flame.burnSeconds*2;burn.next=t+.5;
+   if(t<b.spawnUntil||m.staging||m.nuclear.restricted)continue;
+   // Fuel and rendering still advance at 10 Hz. Damage is an immediate
+   // full pulse, then at most one per second per shooter and target.
+   const next=b.flameNext??=new Map();
+   if(t+1e-7>=(next.get(a.id)??0)){
+    const info=m.damage(b,damageFor('flamer'),a,'flamer',{distance:along,gunToken});
+    if(!info)continue;
+    next.set(a.id,t+1);results.push(info);
+    if(!b.alive)continue;
+   }
+   const burn=b.scorch??={};burn.source=a;burn.gunToken=gunToken;
+   // Contact refreshes a single residual burn, with no overlapping stacks.
+   burn.remaining=flame.burnSeconds;burn.next=t+1;
    b.burnUntil=t+flame.burnSeconds;
   }
  }
@@ -107,8 +114,8 @@ export class SpecialCombat{
   for(const a of m.actors){
    const burn=a.scorch;if(!burn)continue;
    while(a.alive&&burn.remaining&&m.time+1e-7>=burn.next){
-    burn.next+=.5;burn.remaining--;
-    m.damage(a,flame.burnDps*.5,burn.source,'flamer',{afterburn:true});
+    burn.next+=1;burn.remaining--;
+    m.damage(a,flame.burnDps,burn.source,'flamer',{afterburn:true,healthOnly:true,gunToken:burn.gunToken});
    }
    if(!a.alive||!burn.remaining)a.scorch=null;
   }

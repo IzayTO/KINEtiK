@@ -7,7 +7,7 @@ export const WEAPONS=Object.freeze([
  {id:'sniper',name:'L-04',capacity:4,reserve:24,interval:1,reload:3,range:220},
  {id:'revolver',name:'R-01',label:'REVÓLVER',short:'1×',loadSound:'cylinder',capacity:1,reserve:30,interval:1.4,reload:1.4,single:true,draw:.18},
  {id:'crossbow',name:'B-09',label:'BALLESTA',short:'1×',loadSound:'tension',capacity:1,reserve:18,interval:2,reload:2,single:true,range:110},
- {id:'flamer',name:'F-06',label:'LANZALLAMAS',short:'FUEGO',loadSound:'valve',capacity:100,reserve:300,interval:.1,reload:2.35,range:9,dps:100,burnDps:17,burnSeconds:6},
+ {id:'flamer',name:'F-06',label:'LANZALLAMAS',short:'FUEGO',loadSound:'valve',capacity:100,reserve:300,interval:.1,reload:2.35,range:9,dps:70,burnDps:17,burnSeconds:6},
  {id:'singularity',name:'SNG-09',label:'SINGULARITY',title:'Singularity',short:'GRAV',loadSound:'sng-lock',capacity:1,reserve:3,interval:5,reload:5,single:true,draw:.32,range:110}
 ]);
 export function damageFor(weapon,zone,distance,durability=200){
@@ -16,7 +16,7 @@ export function damageFor(weapon,zone,distance,durability=200){
   const body=weapon==='revolver'?100:150;
   return zone==='head'?Math.max(body,durability):body;
  }
- if(weapon==='flamer')return WEAPONS[7].dps*WEAPONS[7].interval;
+ if(weapon==='flamer')return WEAPONS[7].dps;
  if(weapon==='sniper')return zone==='head'?Math.max(180,durability):180;
  if(weapon==='pistol')return (zone==='head'?78:zone==='limb'?36:45)*clamp(1-(distance-18)/130,.7,1);
  if(weapon==='knife')return 1000;
@@ -57,7 +57,7 @@ export class Arsenal{
  supply(rifle=0,shotgun=0,pistol=0,sniper=0){let added=0;for(const [i,n]of [[1,rifle],[2,shotgun],[3,pistol],[4,sniper]]){const s=this.slots[i],a=Math.min(Math.max(0,n),Math.max(0,WEAPONS[i].reserve-s.reserve));s.reserve+=a;added+=a;}return added;}
  // Only the human Arsenal receives a loadout. Slots and reserves stay keyed
  // by the original weapon index, even when HUD positions are reordered.
- allows(id){return id==='knife'||!this.loadout||this.loadout.includes(id);}
+ allows(id){if(this.gunToken)return id===this.gunToken.id;return id==='knife'||!this.loadout||this.loadout.includes(id);}
  get firstGun(){
   if(!this.loadout)return 1;
   const id=this.loadout.find(id=>id!=='rocket');
@@ -75,15 +75,18 @@ export class Arsenal{
   else if(this.selected===3)this.pistolMode=this.pistolMode==='auto'?'semi':'auto';
   else if(this.selected===2)this.shotgunMode=this.shotgunMode==='pump'?'tactical':'pump';
  }
- requestReload(){if(this.selected===0||this.reload||this.ammo>=this.weapon.capacity||this.reserve<=0||this.time<this.switchUntil)return false;this.reload={weapon:this.selected,variant:this.selected>=5?0:Math.floor(Math.random()*3),start:this.time,next:this.time+(this.selected===2?.62:this.weapon.reload)};return true;}
+ requestReload(){if(this.gunToken&&!this.allows(this.weapon.id))return false;if(this.selected===0||this.reload||this.ammo>=this.weapon.capacity||this.reserve<=0||this.time<this.switchUntil)return false;this.reload={weapon:this.selected,variant:this.selected>=5?0:Math.floor(Math.random()*3),start:this.time,next:this.time+(this.selected===2?.62:this.weapon.reload)};return true;}
  spread(context={}){if(this.selected===0||this.selected===8||this.selected===7||this.selected===6||this.selected===5&&context.aim||this.selected===4&&context.aim)return 0;const degrees=this.selected===2?(context.aim?1.85:2.7):context.aim?0:.18;return (degrees+(this.selected===1&&context.aim?0:Math.min(1,(context.speed||0)/12)*.16+(context.grounded===false?.28:0)+this.bloom))*Math.PI/180;}
  step(dt,input={},context={},emit=()=>{}){
-  this.time+=dt;if(this.time>=this.pumpAt){this.pumpAt=Infinity;emit({type:'pump',weapon:'shotgun'});}this.bloom=Math.max(0,this.bloom-dt*.8);const edge=!!input.fireStart||!!input.fire&&!this.previousFire;this.previousFire=!!input.fire;
+  this.time+=dt;if(this.gunToken&&!this.allows(this.weapon.id))return;if(this.time>=this.pumpAt){this.pumpAt=Infinity;emit({type:'pump',weapon:'shotgun'});}this.bloom=Math.max(0,this.bloom-dt*.8);const edge=!!input.fireStart||!!input.fire&&!this.previousFire;this.previousFire=!!input.fire;
   if(this.reload&&this.selected===2&&(edge||input.fire)&&this.ammo>0)this.reload=null;
   if(this.reload&&this.time+1e-8>=this.reload.next){if(this.selected!==2){const s=this.slots[this.selected],n=Math.min(this.weapon.capacity-s.ammo,s.reserve);s.ammo+=n;s.reserve-=n;this.reload=null;emit({type:'loaded',weapon:this.weapon.id});}else{this.slots[2].ammo++;this.slots[2].reserve--;emit({type:'shell',weapon:'shotgun'});if(this.ammo>=7||this.reserve<=0)this.reload=null;else this.reload.next+=this.weapon.reload;}}
   if(this.attack){if(edge&&this.time-this.attack.start>this.attack.duration-.18)this.queuedAttack=true;
-   if(!this.attack.hit&&this.time>=this.attack.start+.15){this.attack.hit=true;emit({type:'melee',weapon:'knife',combo:this.attack.combo});}
-   if(this.time>=this.attack.start+this.attack.duration)this.attack=null;
+   if(!this.attack.hit&&this.time>=this.attack.start+.15){this.attack.hit=true;
+    const token=this.gunToken;
+    emit({type:'melee',weapon:'knife',combo:this.attack.combo,gunToken:token});
+    if(token!==this.gunToken)return;}
+   if(this.attack&&this.time>=this.attack.start+this.attack.duration)this.attack=null;
   }
   if(!context.busy&&(this.autoReload||this.weapon.single)&&this.selected!==0&&this.ammo===0&&this.reserve>0&&!this.reload&&this.time>=this.switchUntil){if(this.requestReload())emit({type:'reload',weapon:this.weapon.id});}
   if(context.busy||this.time<this.switchUntil||this.reload||this.attack)return;
@@ -101,7 +104,9 @@ export class Arsenal{
   // Carry only one interval of fractional scheduling error; no idle backlog.
   const strictInterval=this.selected===4||this.selected===7||this.weapon.single||this.selected===3&&this.pistolMode==='semi';
   slot.ready=(strictInterval?this.time:Math.max(slot.ready,this.time-dt))+this.interval;
-  emit({type:'shot',weapon:this.weapon.id,remaining:slot.ammo,pellets:this.weapon.pellets||1,spread,time:this.time});
+  const fired=this.gunToken;
+  emit({type:'shot',gunToken:fired,weapon:this.weapon.id,remaining:slot.ammo,pellets:this.weapon.pellets||1,spread,time:this.time});
+  if(fired!==this.gunToken)return;
   if(this.weapon.single&&this.requestReload())emit({type:'reload',weapon:this.weapon.id});
  }
  get reloadProgress(){if(!this.reload)return 0;const duration=this.weapon.reload;return clamp(1-(this.reload.next-this.time)/duration,0,1);}

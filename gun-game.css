@@ -1,0 +1,53 @@
+/* These readouts occupy existing HUD slots only for the current round. */
+#gun-rail,#gun-leader,#gun-death,
+body.gun-round:not(.hud-editing) #hud .gun-off,
+body.gun-round:not(.hud-editing) #hud #weapon-slots>button,
+body.gun-round:not(.hud-editing) #score-bar>span,
+body.gun-round:not(.hud-editing) #score-bar>b {display:none!important}
+#pause #gun-goal-field:not([hidden]) {height:auto;align-content:start}
+#pause #gun-total {display:block;white-space:normal;font-size:11px;line-height:1.35;letter-spacing:.02em;color:#ebc780;margin-top:4px}
+body.gun-round:not(.hud-editing) #hud #weapon-slots {pointer-events:none}
+body.gun-round:not(.hud-editing) #hud #score-bar {padding:0;background:transparent}
+body.gun-round:not(.hud-editing) #hud #match-status {display:grid;place-content:center;padding:2px;letter-spacing:.55px;line-height:1.15}
+body.gun-round:not(.hud-editing) #hud #gun-rail {border-left-color:#e6bc67}
+body.gun-round:not(.hud-editing) #hud #gun-rail,
+body.gun-round:not(.hud-editing) #hud #gun-leader {
+ display:grid!important;box-sizing:border-box;width:100%;height:100%;position:relative;
+ overflow:hidden;align-items:center;background:linear-gradient(110deg,#101e2bee,#15232cd6);
+ color:#f2f6f8;border:1px solid #c5deed57;border-radius:5px;
+ text-shadow:0 1px 2px #0009;font-weight:650;font-size:10px;font-variant-numeric:tabular-nums;
+ line-height:1.12;letter-spacing:.02em;white-space:nowrap;text-align:left;pointer-events:none
+}
+#hud #gun-rail {grid-template-columns:65px 1fr;gap:6px;padding:3px 6px 3px 3px}
+#gun-rail .gg-stage {text-align:center;font-size:8px;color:#b5d2dd}
+#gun-rail .gg-stage img {display:block;width:64px;height:34px;object-fit:contain;margin:0 auto 2px}
+#gun-rail .gg-track {display:grid;gap:3px;min-width:0}
+#gun-rail .gg-track strong {font-size:11px;font-weight:800;letter-spacing:.025em}
+#gun-rail .gg-track>div {display:flex;justify-content:space-between;align-items:center;font-size:8.6px}
+#gun-rail .gg-deaths {color:#bdcbd2}
+#gun-rail.risk .gg-deaths {color:#ffb559;font-weight:850}
+#gun-rail .gg-track i {display:block;height:3px;background:#72899569;overflow:hidden;border-radius:3px}
+#gun-rail .gg-track em {display:block;background:#8de7cd;height:100%;transition:width .18s ease-out}
+#gun-rail .gg-track small,#gun-leader small {display:block;font-size:8.6px;letter-spacing:.04em;color:#e4c489}
+#hud #gun-leader {grid-template-columns:42px 1fr;gap:7px;padding:2px 7px}
+#gun-leader em {font-size:17px;line-height:1.4;font-weight:850;text-align:center;border-right:1px solid #fff3;color:#a8e7d7}
+#gun-leader div {min-width:0}
+#gun-leader span {display:block;overflow:hidden;text-overflow:ellipsis;font-size:10px;margin-bottom:2px}
+#gun-leader.final small {color:#ffac65;font-weight:800}
+#gun-rail .gg-pulse {display:none}
+#gun-rail .gg-pulse.go,body.gun-round:not(.hud-editing) #hud #gun-death:not(:empty) {
+ display:flex!important;flex-direction:column;justify-content:center;align-items:center;gap:4px;
+ font-size:10px;font-weight:700;letter-spacing:.04em;text-align:center;color:white;line-height:1.2;
+ background:linear-gradient(115deg,#132533,#13413e);border-radius:4px
+}
+#gun-rail .gg-pulse.go {position:absolute;inset:0;animation:gg-promote 1.65s ease both}
+#gun-rail .gg-pulse strong,#gun-death strong {font-size:12px;letter-spacing:.11em;color:#a7efdc}
+body.gun-round:not(.hud-editing) #hud #gun-death:not(:empty) {
+ margin:clamp(8px,2vh,18px) auto 0;padding:8px 12px;width:fit-content;
+ background:#271d18e8;border-left:2px solid #ffb160;animation:gg-enter .18s ease-out
+}
+#gun-death:not([data-kind="up"]) strong {color:#ffbc72}
+#gun-death[data-kind="down"] strong {color:#ff9079}
+@keyframes gg-promote {0%{transform:translateX(-90%);opacity:0}12%,77%{transform:none;opacity:1}100%{opacity:0;transform:translateY(-15%)}}
+@keyframes gg-enter {from{opacity:0;transform:translateY(5px)}}
+@media(prefers-reduced-motion:reduce){#gun-rail .gg-pulse.go{animation-name:gg-fade} @keyframes gg-fade{0%,80%{opacity:1}100%{opacity:0}}}

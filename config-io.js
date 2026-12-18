@@ -2,10 +2,11 @@
 import {DEFAULTS,clamp} from './physics.js';
 import {V2_DEFAULTS,loadPreferences} from './preferences.js';
 import {HUD_ITEMS} from './hud.js';
+import {goalFor} from './gun-game.js';
 import {normalizeLoadout} from './armament.js';
 import {MATCH_DEFAULTS,MATCH_MODES,DIFFICULTY} from './match.js';
 const copy=x=>JSON.parse(JSON.stringify(x));
-export function configurationSnapshot(params,preferences,hud,match){return{application:'KINETIK',formatVersion:1,createdAt:new Date().toISOString(),settings:copy(params),preferences:copy(preferences),hud:copy(hud),match:copy({...match,loadout:normalizeLoadout(match?.loadout)})};}
+export function configurationSnapshot(params,preferences,hud,match){return{application:'KINETIK',formatVersion:1,createdAt:new Date().toISOString(),settings:copy(params),preferences:copy(preferences),hud:copy(hud),match:copy({...match,gunKills:goalFor(match?.gunKills),loadout:normalizeLoadout(match?.loadout)})};}
 export function parseConfiguration(raw,current,ranges){
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.application!=='KINETIK')throw new Error('Este archivo no es una configuración de KINETIK.');
  if(!Number.isFinite(raw.formatVersion)||raw.formatVersion<1)throw new Error('Formato de configuración no compatible.');
@@ -19,6 +20,6 @@ export function parseConfiguration(raw,current,ranges){
  const source=raw.match||{},enums={map:['nodo09','airport','complejo09'],mode:MATCH_MODES,team:['red','blue'],difficulty:Object.keys(DIFFICULTY),quality:['adaptive','low','high'],environment:['day','night','rain','storm']};
  for(const [key,list]of Object.entries(enums))if(list.includes(source[key]))result.match[key]=source[key];
  for(const [key,min,max]of [['bots',1,20],['minutes',0,240],['limit',1,2000],['captureLimit',1,100],['dominationLimit',50,5000],['crateSeconds',15,60]])if(Number.isFinite(source[key]))result.match[key]=clamp(Math.round(source[key]),min,max);
- result.match={...MATCH_DEFAULTS,...result.match,loadout:normalizeLoadout(source.loadout)};return result;
+ result.match={...MATCH_DEFAULTS,...result.match,gunKills:goalFor(source.gunKills),loadout:normalizeLoadout(source.loadout)};return result;
 }
 export function downloadConfiguration(data){const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='KINETIK_AJUSTES_'+new Date().toISOString().slice(0,10)+'.json';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);}

@@ -7,6 +7,7 @@ const PRESETS={
  singularity:['weapons',.74,780,.73,5],'sng-lock':['weapons',1.08,1250,.29,3],
  'sng-open':['effects',.59,122,.66,5],'sng-swallow':['effects',.84,220,.75,6],
  'atomic-impact':['effects',2,55,.95,7],'atomic-roar':['effects',8.4,80,.70,6],'atomic-pulse':['effects',.48,90,.55,7],medal:['interface',.32,900,.28,4],chain:['interface',.20,700,.25,4],
+ 'gun-up':['interface',.47,1100,.32,5],'gun-down':['interface',.53,670,.36,5],'gun-risk':['interface',.28,820,.27,4],
  'ping-danger':['interface',.38,1950,.29,4],'airstrike-earned':['interface',.42,1400,.30,4],'airstrike-called':['interface',.35,950,.25,4],'airstrike-impact':['effects',1.9,75,.95,5],
  'rc-start':['interface',.22,1600,.22,3],'rc-earned':['interface',.35,1350,.26,4],'rc-lost':['interface',.32,500,.20,3],'rc-engine':['effects',.34,240,.10,1],
  'rocket-shot':['weapons',.45,680,.65,5],'rocket-explosion':['effects',1.5,85,.9,5],explosion:['effects',1.15,120,.8,5],glass:['effects',.52,2800,.48,4],gas:['effects',.72,1700,.32,3],throw:['weapons',.24,900,.23,2],'fire-loop':['effects',.62,480,.24,1],antidote:['interface',.27,1900,.24,3],casing:['weapons',.28,2600,.14,1],capture:['interface',.35,1100,.30,4],'zone-captured':['interface',.25,900,.22,3],'flag-taken':['interface',.24,1250,.23,3],'flag-return':['interface',.24,1500,.23,3],

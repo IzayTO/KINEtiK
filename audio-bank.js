@@ -1,10 +1,19 @@
 // Original mono sample synthesis, once per AudioContext. No downloads or convolution.
 // Short impulses, resonant body, mechanical transients and a restrained diffuse tail.
-export const BANK_SECONDS={singularity:.74,'sng-lock':1.08,'sng-open':.59,'sng-swallow':.84,'sng-field':1,revolver:.62,crossbow:.44,flamer:.43,cylinder:.38,tension:.72,valve:.56,'bolt-impact':.21,'atomic-impact':2,'atomic-roar':8.4,'atomic-pulse':.48,medal:.32,chain:.20,rifle:.32,shotgun:.52,pistol:.21,sniper:.69,explosion:1.15,'airstrike-impact':1.9,step:.16,sprint:.18,land:.28,jump:.20,pump:.26,reload:.40,shell:.18,loaded:.22,switch:.15,casing:.28,glass:.52,gas:.72,throw:.24,'fire-loop':.62,antidote:.27};
+export const BANK_SECONDS={'gun-up':.47,'gun-down':.53,'gun-risk':.28,singularity:.74,'sng-lock':1.08,'sng-open':.59,'sng-swallow':.84,'sng-field':1,revolver:.62,crossbow:.44,flamer:.43,cylinder:.38,tension:.72,valve:.56,'bolt-impact':.21,'atomic-impact':2,'atomic-roar':8.4,'atomic-pulse':.48,medal:.32,chain:.20,rifle:.32,shotgun:.52,pistol:.21,sniper:.69,explosion:1.15,'airstrike-impact':1.9,step:.16,sprint:.18,land:.28,jump:.20,pump:.26,reload:.40,shell:.18,loaded:.22,switch:.15,casing:.28,glass:.52,gas:.72,throw:.24,'fire-loop':.62,antidote:.27};
 export function createAudioBank(ctx){const bank={};for(const [kind,duration]of Object.entries(BANK_SECONDS)){const buffer=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*duration),ctx.sampleRate),data=buffer.getChannelData(0);let low=0,rumble=0,previous=0,crackle=0,seed=kind.split('').reduce((s,c)=>s+c.charCodeAt(0),197),peak=0;
  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/2147483648-1;};
  for(let i=0;i<data.length;i++){const t=i/ctx.sampleRate,n=rnd();low+=.14*(n-low);rumble+=.016*(n-rumble);const high=n-previous;previous=n;let v=0;
-  if(kind==='sng-field'){
+  if(kind==='gun-up'||kind==='gun-down'||kind==='gun-risk'){
+   const up=kind==='gun-up',risk=kind==='gun-risk';
+   for(let j=0;j<(risk?2:3);j++){
+    const x=t-j*(up?.072:.105);
+    if(x<0)continue;
+    const f=risk?486:up?(j===0?587:j===1?880:1175):(j===0?466:j===1?349:233);
+    const phase=2*Math.PI*f*x;
+    v+=(Math.sin(phase)+.19*Math.sin(2*phase)+high*.05)*Math.min(1,x*400)*Math.exp(-(risk?32:17)*x);
+   }
+  }else if(kind==='sng-field'){
    // Periodic partials meet at a zero crossing. Only the noise needs a window.
    const a=2*Math.PI*t;
    v=.58*Math.sin(54*a+.36*Math.sin(2*a))+.33*Math.sin(109*a)+.16*Math.sin(164*a)+

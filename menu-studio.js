@@ -14,6 +14,7 @@ const byId=id=>document.getElementById(id);
 const modes={
  lab:['special','M6 12 24 3l18 9v23l-18 10L6 35ZM6 12l18 10 18-10M24 22v23'],
  training:['single special','M9 44v-8q0-8 9-10a9 9 0 1 1 12 0q9 2 9 10v8ZM18 34h12m-6-6v12'],
+ gun:['single special','M6 38h10V28h10V18h10V8M26 8h10v10M8 22 22 8M8 13V8h5M23 41h18V23'],
  ffa:['single','M9 25a15 15 0 1 1 30 0l-4 7-6 1v6H19v-6l-6-1ZM16 22l5 2m6 0 5-2M22 29h4'],
  tdm:['team','M6 36 18 6l12 6-4 10-11-5m27 19L30 6l-12 6 4 10 11-5M17 36l7 6 7-6'],
  ctf:['team','M12 40V7q7-6 16 0 5 4 12 0l-4 15q-6 3-12-1-5-4-12 0M5 41q14 6 29 0'],

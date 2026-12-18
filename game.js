@@ -26,6 +26,8 @@ import {InterfaceAudio} from './interface-audio.js';
 import {AimSupport} from './aim-support.js';
 import {CombatUI} from './combat-ui.js';
 import {FieldHUD,rackIcons} from './field-hud.js';
+import {STAGES,goalFor,streakFor} from './gun-game.js';
+import {gunHUD} from './gun-hud.js';
 import {LoadoutDraft,normalizeLoadout,usesPersonalLoadout} from './armament.js';
 import {ArmamentPanel} from './armament-ui.js';
 
@@ -59,6 +61,7 @@ const diagnostic=new URLSearchParams(location.search).has('qa');
 let presentation,visorEditor,charmEditor,editor,minimap,reticle,refreshV2,assistCache=null,assistTime=0,match,aimSupport,combatUI,fieldHUD,gameUI,supportUI,operationUI;
 let matchConfig={...MATCH_DEFAULTS};try{const saved=JSON.parse(localStorage.getItem('kinetic-match-v3'));if(saved)Object.assign(matchConfig,saved);}catch{}
 matchConfig.loadout=normalizeLoadout(matchConfig.loadout);
+matchConfig.gunKills=goalFor(matchConfig.gunKills);
 audio.preferences=preferences;arsenal.autoReload=preferences.autoReload;
 const events=[],metrics={physicsMS:0,renderMS:0,hudMS:0,minimapMS:0,physicsSteps:0};
 
@@ -173,6 +176,9 @@ function tick(now){
       if(!match.remote.engaged){match.player.yaw=input.yaw;match.player.pitch=input.pitch;}
       if(match.player.alive)player.step(h,match.remote.engaged?{yaw:match.player.yaw}:sample);steps++;
       for(const action of (match.player.alive&&!match.remote.engaged?sample.actions:[])){
+        if(match.gunGame&&(action.startsWith('slot')||action.startsWith('equip-')||
+           action==='atomic'||action==='rc'||action==='airstrike'||
+           (match.player.held&&(action==='reload'||action==='mode'))))continue;
         if(match.config.mode==='lab'&&(action==='dummy-prev'||action==='dummy-next')){
          match.dummyDesign=1+(match.dummyDesign-1+(action==='dummy-next'?1:19))%20;
          $('dummy-design').value=String(match.dummyDesign);
@@ -221,7 +227,9 @@ function tick(now){
         match.player.throwPrevious=sample.fire;input.throwableMode=!!match.player.held&&match.player.held!=='rocket';
         if(remote||supportUI.opened||throwing||match.player.consuming||match.player.opening){sample.fire=false;sample.fireStart=false;}
         arsenal.step(h,sample,{busy:remote||supportUI.opened||throwing||!!match.player.consuming||!!match.player.opening,speed:player.speed,grounded:player.grounded,aim:sample.aim&&arsenal.selected!==0},e=>{
-          if((automatic||e.weapon==='flamer'||e.weapon==='crossbow'||e.weapon==='singularity')&&e.type==='shot'){const result=view.fire(e,autoOrigin,autoRay);shots++;registerHits(result);}else events.push(e);
+          if((match.gunGame||automatic||e.weapon==='flamer'||e.weapon==='crossbow'||e.weapon==='singularity')&&e.type==='shot'){const result=view.fire(e,autoOrigin,autoRay);shots++;registerHits(result);}
+          else if(match.gunGame&&e.type==='melee')registerHits(match.weaponEvent(match.player,e));
+          else events.push(e);
         });
       }
       match.step(h);if(remote&&!match.remote.engaged){input.clear();input.yaw=match.remote.savedYaw;input.pitch=match.remote.savedPitch;input.remoteMode=false;}
@@ -285,7 +293,7 @@ function tick(now){
     $('reload-progress').style.width=(arsenal.reloadProgress*100)+'%';
     document.querySelector('.assist-button').classList.toggle('selected',preferences.assist);
     document.querySelector('.mode-button').classList.toggle('selected',match.player.held!=='rocket'&&arsenal.triggerMode==='semi');
-    document.querySelector('.mode-button small').textContent=match.player.held==='rocket'?'R-12':arsenal.weapon.short||triggerLabel||(arsenal.selected===2?(arsenal.shotgunMode==='pump'?'BOMBA':'TÁCTICO'):arsenal.selected===4?'CERROJO':'FILO');
+    document.querySelector('.mode-button small').textContent=match.gunGame&&match.player.held==='grenade'?'GRANADA':match.player.held==='rocket'?'R-12':arsenal.weapon.short||triggerLabel||(arsenal.selected===2?(arsenal.shotgunMode==='pump'?'BOMBA':'TÁCTICO'):arsenal.selected===4?'CERROJO':'FILO');
     updateMatchHUD();fieldHUD.refresh();
     document.body.classList.toggle('rifle-equipped',arsenal.selected===1&&!match.player.held&&match.player.alive);
     if((match.level.indoor||match.weather?.storm))document.querySelector('.lamp-button').setAttribute('aria-pressed',String(match.player.lampOn));
@@ -351,11 +359,21 @@ function saveMatchConfig(){
  try{localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));}catch{}
 }
 function beginSimulation(config=matchConfig){
- $('assist-toast').replaceChildren();$('prop-haze').style.opacity='0';presentation?.close();supportUI?.reset();selectLevel(config.map||'nodo09');matchConfig={...matchConfig,...config};saveMatchConfig();match.start(matchConfig);document.body.classList.toggle('lab-round',match.config.mode==='lab');$('dummy-design').value='1';document.body.classList.toggle('storm-round',match.level.indoor||match.config.environment==='storm');aimSupport.reset();combatUI.reset();fieldHUD.reset();gameUI.reset();operationUI.reset();view.attachMatch(match);player.previous={x:player.x,y:player.y,z:player.z};input.yaw=match.player.yaw;input.pitch=0;input.clear();clock.reset();events.length=0;arsenal.autoReload=preferences.autoReload;view.eye=1.67;view.landing=0;playTime=0;hits=shots=0;$('hits').textContent='00';$('match-result').hidden=true;$('death-feedback').hidden=true;updateMatchHUD();
+ $('assist-toast').replaceChildren();$('prop-haze').style.opacity='0';presentation?.close();supportUI?.reset();match.leaveGunGame();selectLevel(config.map||'nodo09');matchConfig={...matchConfig,...config};saveMatchConfig();match.start(matchConfig);gunHUD.start(match);document.body.classList.toggle('lab-round',match.config.mode==='lab');$('dummy-design').value='1';document.body.classList.toggle('storm-round',match.level.indoor||match.config.environment==='storm');aimSupport.reset();combatUI.reset();fieldHUD.reset();gameUI.reset();operationUI.reset();view.attachMatch(match);player.previous={x:player.x,y:player.y,z:player.z};input.yaw=match.player.yaw;input.pitch=0;input.clear();clock.reset();events.length=0;arsenal.autoReload=preferences.autoReload;view.eye=1.67;view.landing=0;playTime=0;hits=shots=0;$('hits').textContent='00';$('match-result').hidden=true;$('death-feedback').hidden=true;updateMatchHUD();
 }
 function registerHits(result){if(result.length){hits+=result.length;hitTimer=.12;audio.sound('hit');$('hits').textContent=String(hits).padStart(2,'0');}}
 function processMatchEvents(){
  for(const e of match.events){
+  if(e.type==='gun-stage'){
+   if(e.actor===0&&match.gunGame){
+    if(e.kind!=='risk'){
+     input.throwArmed=false;input.releaseQueued=null;input.aimToggle=input.aim=false;
+     input.throwableMode=match.player.held==='grenade';aimSupport.reset();
+    }
+    gunHUD.notify(match,e);audio.sound('gun-'+e.kind);hudTime=.12;
+   }
+   continue;
+  }
   if(e.type==='kill-assist'){
    if(e.actor===0){const host=$('assist-toast'),line=document.createElement('div');
     line.className='assist-rise';const points=document.createElement('b');points.textContent='+'+e.points;
@@ -381,24 +399,26 @@ function processMatchEvents(){
    view.flight.eject(view,e);audio.sound(e.weapon,pos,false,e.remaining<5&&!['crossbow','revolver','singularity'].includes(e.weapon)?(5-e.remaining)/5:0);continue;
   }
   if(e.type==='reload'&&e.weapon){audio.sound(WEAPONS.find(w=>w.id===e.weapon)?.loadSound||'reload',pos);continue;}
-  if(e.type==='spawn'&&local){motion.reset();input.clear();hudTime=.12;input.yaw=match.player.yaw;input.pitch=0;input.active=playing;view.eye=1.67;view.landing=0;}
+  if(e.type==='spawn'&&local){gunHUD.respawn();motion.reset();input.clear();hudTime=.12;input.yaw=match.player.yaw;input.pitch=0;input.active=playing;view.eye=1.67;view.landing=0;}
   if(e.type==='elimination'&&local){input.clear();if(match.remote.engaged){input.yaw=match.remote.savedYaw;input.pitch=match.remote.savedPitch;}input.active=false;player.jumpEvent=player.landEvent=false;if(e.weapon==='singularity')continue;}
-  if(e.type==='finished'){showSquad();continue;}
+  if(e.type==='finished'){showSquad();break;}
 
   if(['damage','melee','supply-full','consume'].includes(e.type))continue;audio.sound(e.type,pos);
  }match.events.length=0;
 }
 function updateMatchHUD(){
- if(!match)return;const a=match.player;$('health-value').textContent=Math.ceil(a.health);$('shield-value').textContent=Math.ceil(a.shield);$('health-fill').style.width=a.health+'%';$('shield-fill').style.width=a.shield+'%';$('score-blue').textContent=match.config.mode==='ffa'?a.kills:match.score?.blue||0;$('score-red').textContent=match.config.mode==='ffa'?a.deaths:match.score?.red||0;
+ if(!match)return;
+ if(match.gunGame)gunHUD.render(match);
+ const a=match.player;$('health-value').textContent=Math.ceil(a.health);$('shield-value').textContent=Math.ceil(a.shield);$('health-fill').style.width=a.health+'%';$('shield-fill').style.width=a.shield+'%';$('score-blue').textContent=match.config.mode==='ffa'?a.kills:match.score?.blue||0;$('score-red').textContent=match.config.mode==='ffa'?a.deaths:match.score?.red||0;
  $('score-label-blue').textContent=match.config.mode==='ffa'?'BAJAS':'AZUL';$('score-label-red').textContent=match.config.mode==='ffa'?'CAÍDAS':'ROJO';
- const left=Math.max(0,match.config.minutes*60-match.time),time=match.config.minutes===0?'SIN LÍMITE':Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');$('match-status').textContent=(match.config.mode==='lab'?'LABORATORIO':match.config.mode==='training'?'ENTRENAMIENTO':match.config.mode==='ffa'?'LIBRE · '+time:(match.config.mode==='confirmed'?'BAJA CONFIRMADA · ':match.config.mode==='ctf'?'BANDERAS · ':match.config.mode==='domination'?'DOMINACIÓN · ':'EQUIPOS · ')+time)+(a.alive&&match.time<a.spawnUntil?' · PROTEGIDO':'');
+ const left=Math.max(0,match.config.minutes*60-match.time),time=match.config.minutes===0?'SIN LÍMITE':Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');$('match-status').textContent=(match.config.mode==='lab'?'LABORATORIO':match.config.mode==='training'?'ENTRENAMIENTO':match.config.mode==='gun'?'JUEGO DE ARMAS · '+time:match.config.mode==='ffa'?'LIBRE · '+time:(match.config.mode==='confirmed'?'BAJA CONFIRMADA · ':match.config.mode==='ctf'?'BANDERAS · ':match.config.mode==='domination'?'DOMINACIÓN · ':'EQUIPOS · ')+time)+(a.alive&&match.time<a.spawnUntil?' · PROTEGIDO':'');
  $('auto-reload').textContent=arsenal.weapon.single?'RECARGA FIJA':'AUTO RECARGA: '+(preferences.autoReload?'ON':'OFF');$('auto-reload').setAttribute('aria-pressed',String(!!arsenal.weapon.single||preferences.autoReload));
 }
 function openMatchMenu(){supportUI?.close(false);playing=false;input.active=false;input.clear();clock.reset();if(document.pointerLockElement)document.exitPointerLock();$('welcome').hidden=true;$('hud').hidden=true;$('touch-controls').hidden=true;$('pause').hidden=false;$('match-result').hidden=true;$('resume').hidden=!started||match.ended;tab('match');}
 function openOptions(){supportUI?.close(false);playing=false;input.active=false;input.clear();clock.reset();audio.suspend();if(document.pointerLockElement)document.exitPointerLock();$('welcome').hidden=true;$('hud').hidden=true;$('touch-controls').hidden=true;$('pause').hidden=false;$('resume').hidden=!started||match.ended;tab('controls');}
-function home(){view.gravityFX.reset();combatUI.reset();match.gravity.reset();match.special.reset();motion.reset();$('prop-haze').style.opacity='0';supportUI?.reset();match.nuclear.reset();operationUI.reset();playing=false;started=false;match.running=false;match.remote.reset();gameUI.reset();gameUI.releaseCapture();input.active=false;input.clear();clock.reset();audio.suspend();if(document.pointerLockElement)document.exitPointerLock();$('pause').hidden=true;$('welcome').hidden=false;$('hud').hidden=true;$('touch-controls').hidden=true;$('match-result').hidden=true;}
+function home(){match.leaveGunGame();gunHUD.reset();view.gravityFX.reset();combatUI.reset();match.gravity.reset();match.special.reset();motion.reset();$('prop-haze').style.opacity='0';supportUI?.reset();match.nuclear.reset();operationUI.reset();playing=false;started=false;match.running=false;match.remote.reset();gameUI.reset();gameUI.releaseCapture();input.active=false;input.clear();clock.reset();audio.suspend();if(document.pointerLockElement)document.exitPointerLock();$('pause').hidden=true;$('welcome').hidden=false;$('hud').hidden=true;$('touch-controls').hidden=true;$('match-result').hidden=true;}
 function showSquad(){
- armamentPanel.close();
+ gunHUD.reset();armamentPanel.close();
  $('prop-haze').style.opacity='0';
  playing=false;input.active=false;input.clear();clock.reset();audio.suspend();
  supportUI.reset();gameUI.reset();combatUI.reset();operationUI.reset();
@@ -407,7 +427,7 @@ function showSquad(){
  presentation.open(view,match.result);
  if(document.pointerLockElement)document.exitPointerLock();
 }
-function showResult(){const r=match.result;$('result-title').textContent=(r.reason==='atomic'?'FIN ATÓMICO · ':'GANADOR · ')+r.winner;const medals=$('result-medals');medals.replaceChildren();for(const medal of r.medals||[]){const card=document.createElement('article');card.innerHTML=medalIcon(medal.icon);const title=document.createElement('b'),detail=document.createElement('small');title.textContent=medal.title;detail.textContent=medal.detail;card.append(title,detail);medals.append(card);}const table=document.createElement('table'),head=document.createElement('tr');for(const name of (['ctf','confirmed'].includes(r.mode)?['PARTICIPANTE','BAJAS','ASIST.','CAÍDAS',r.mode==='confirmed'?'CONFIRMADAS':'CAPTURAS']:['PARTICIPANTE','BAJAS','ASIST.','CAÍDAS'])){const th=document.createElement('th');th.textContent=name;head.append(th);}table.append(head);for(const a of r.ranked){const row=document.createElement('tr');for(const value of (['ctf','confirmed'].includes(r.mode)?[a.name,a.kills,a.assists??0,a.deaths,a.captures]:[a.name,a.kills,a.assists??0,a.deaths])){const td=document.createElement('td');td.textContent=value;if(value===a.name)td.className='name-'+a.team;row.append(td);}table.append(row);}$('result-scores').replaceChildren(table);if(['ctf','domination','confirmed'].includes(r.mode)){const score=document.createElement('p');score.textContent=`AZUL ${r.score.blue} · ROJO ${r.score.red} / ${r.mode==='ctf'?'CAPTURAS':'PUNTOS'}`;$('result-scores').prepend(score);}$('match-result').hidden=false;}
+function showResult(){const r=match.result;$('result-title').textContent=r.mode==='gun'&&r.winnerId===null?'EMPATE':(r.reason==='atomic'?'FIN ATÓMICO · ':'GANADOR · ')+r.winner;const medals=$('result-medals');medals.replaceChildren();for(const medal of r.medals||[]){const card=document.createElement('article');card.innerHTML=medalIcon(medal.icon);const title=document.createElement('b'),detail=document.createElement('small');title.textContent=medal.title;detail.textContent=medal.detail;card.append(title,detail);medals.append(card);}const table=document.createElement('table'),head=document.createElement('tr');for(const name of (r.mode==='gun'?['PARTICIPANTE','ETAPA','ARMA','PROGRESO','BAJAS','CAÍDAS']:['ctf','confirmed'].includes(r.mode)?['PARTICIPANTE','BAJAS','ASIST.','CAÍDAS',r.mode==='confirmed'?'CONFIRMADAS':'CAPTURAS']:['PARTICIPANTE','BAJAS','ASIST.','CAÍDAS'])){const th=document.createElement('th');th.textContent=name;head.append(th);}table.append(head);for(const a of r.ranked){const row=document.createElement('tr');for(const value of (r.mode==='gun'?[a.name,a.stage+'/'+STAGES.length,STAGES[a.stage-1].title,a.stageKills+'/'+r.gunKills,a.kills,a.deaths]:['ctf','confirmed'].includes(r.mode)?[a.name,a.kills,a.assists??0,a.deaths,a.captures]:[a.name,a.kills,a.assists??0,a.deaths])){const td=document.createElement('td');td.textContent=value;if(value===a.name)td.className='name-'+a.team;row.append(td);}table.append(row);}$('result-scores').replaceChildren(table);if(['ctf','domination','confirmed'].includes(r.mode)){const score=document.createElement('p');score.textContent=`AZUL ${r.score.blue} · ROJO ${r.score.red} / ${r.mode==='ctf'?'CAPTURAS':'PUNTOS'}`;$('result-scores').prepend(score);}$('match-result').hidden=false;}
 function setupMatchUI(){
  const squad=new SquadPresentation($('squad-presentation'),()=>{
   showResult();$('result-restart').focus({preventScroll:true});
@@ -418,12 +438,17 @@ function setupMatchUI(){
  const designs=$('dummy-design');
  for(let i=1;i<=20;i++)designs.add(new Option('Bot '+i,i));
  designs.onchange=()=>{match.dummyDesign=Number(designs.value);designs.blur();};
- const fields=['map','mode','bots','difficulty','team','minutes','limit','quality','crateSeconds','environment','captureLimit','dominationLimit'];for(const key of fields){const el=$('match-'+key);el.value=String(matchConfig[key]);if(!el.value)el.value=String(MATCH_DEFAULTS[key]);}
+ const fields=['map','mode','bots','difficulty','team','minutes','limit','quality','crateSeconds','environment','captureLimit','dominationLimit','gunKills'];for(const key of fields){const el=$('match-'+key);el.value=String(matchConfig[key]);if(!el.value)el.value=String(MATCH_DEFAULTS[key]);}
  const refresh=()=>{const climate=$('match-environment'),indoor=$('match-map').value==='complejo09';
   if(indoor&&climate.value!=='interior'){climate.dataset.outdoor=climate.value;climate.value='interior';}
   if(!indoor&&climate.value==='interior')climate.value=climate.dataset.outdoor||'day';
   climate.disabled=indoor;
-  const mode=$('match-mode').value;$('elimination-limit-field').firstChild.textContent=mode==='confirmed'?'Límite de confirmaciones':'Límite de eliminaciones';$('capture-limit-field').hidden=mode!=='ctf';$('domination-limit-field').hidden=mode!=='domination';$('elimination-limit-field').hidden=['ctf','domination','lab'].includes(mode);$('match-team').disabled=mode==='ffa'||mode==='lab';$('match-difficulty').disabled=mode==='lab';$('match-bots').disabled=mode==='lab';const n=mode==='lab'?0:+$('match-bots').value;$('bot-count-label').textContent=n;$('bot-warning').textContent=mode==='lab'?'Empiezas solo. Lanza la granada gris para crear un dummy.':n>=12?n+' bots · Mayor carga de CPU. Reduce la cantidad o usa IA adaptativa si baja la fluidez.':n+' bots · Perfiles y percepción activos.';};$('match-bots').oninput=refresh;$('match-mode').onchange=()=>{refresh();for(const b of document.querySelectorAll('[data-pick-mode]'))b.classList.toggle('selected',b.dataset.pickMode===$('match-mode').value);};refresh();
+  const mode=$('match-mode').value;$('elimination-limit-field').firstChild.textContent=mode==='confirmed'?'Límite de confirmaciones':'Límite de eliminaciones';$('capture-limit-field').hidden=mode!=='ctf';$('domination-limit-field').hidden=mode!=='domination';$('elimination-limit-field').hidden=['ctf','domination','lab','gun'].includes(mode);
+  $('gun-goal-field').hidden=mode!=='gun';
+  const goal=goalFor(+$('match-gunKills').value);
+  $('gun-total').textContent=(goal*STAGES.length)+' bajas sin retrocesos · Retrocedes tras '+streakFor(goal)+' muertes seguidas sin baja';
+  $('match-team').disabled=mode==='ffa'||mode==='lab'||mode==='gun';$('match-difficulty').disabled=mode==='lab';$('match-bots').disabled=mode==='lab';const n=mode==='lab'?0:+$('match-bots').value;$('bot-count-label').textContent=n;$('bot-warning').textContent=mode==='lab'?'Empiezas solo. Lanza la granada gris para crear un dummy.':n>=12?n+' bots · Mayor carga de CPU. Reduce la cantidad o usa IA adaptativa si baja la fluidez.':n+' bots · Perfiles y percepción activos.';};$('match-bots').oninput=refresh;$('match-mode').onchange=()=>{refresh();for(const b of document.querySelectorAll('[data-pick-mode]'))b.classList.toggle('selected',b.dataset.pickMode===$('match-mode').value);};refresh();
+ $('match-gunKills').onchange=()=>{matchConfig.gunKills=goalFor(+$('match-gunKills').value);refresh();saveMatchConfig();};
  for(const b of document.querySelectorAll('[data-pick-mode]'))b.onclick=()=>{$('match-mode').value=b.dataset.pickMode;$('match-mode').onchange();$('match-config').hidden=false;};
  $('open-visor').onclick=async()=>{
   const button=$('open-visor');button.disabled=true;

@@ -15,13 +15,18 @@ export function squadResult(result,localId=0){
   if(result.mode==='ctf'||result.mode==='confirmed')members.sort((a,b)=>b.captures-a.captures);
   outcome=result.winner==='EMPATE'?'Empate':result.winner===team?'Victoria':'Derrota';
   score='Azul '+result.score.blue+' / Rojo '+result.score.red;
+ }else if(result.mode==='gun'){
+  const winner=result.ranked[0],draw=result.winnerId===null;
+  members=draw||winner.id===local.id?[local]:[winner,local];
+  outcome=draw?'Empate':winner.id===local.id?'Victoria':'Derrota';
+  score=draw?'Empate en cabeza':'Ganador · '+winner.name+' / Etapa '+winner.stage;
  }else{
   const winner=result.ranked.find(a=>a.name===result.winner)||result.ranked[0];
   members=winner.id===local.id?[local]:[winner,local];
   outcome=winner.id===local.id?'Victoria':(result.ranked.indexOf(local)+1)+'.º puesto';
   score='Ganador · '+winner.name;
  }
- const category=isTeam?'Equipo '+team:result.mode==='ffa'?'Todos contra todos':'Entrenamiento';
+ const category=isTeam?'Equipo '+team:result.mode==='gun'?'Juego de Armas':result.mode==='ffa'?'Todos contra todos':'Entrenamiento';
  return {members,outcome,score,category,team:local.team};
 }
 
@@ -48,7 +53,7 @@ export class SquadPresentation{
   this.labels=data.members.map((member,i)=>{
    const label=document.createElement('li'),name=document.createElement('span');
    name.textContent=member.name;
-   if(i===0){
+   if(i===0&&!(result.mode==='gun'&&result.winnerId===null)){
     const badge=document.createElement('b');
     badge.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 18" fill="currentColor"><path d="m2 3 5.7 3.5L12 1l4.3 5.5L22 3l-2.2 10H4.2zM4.7 15h14.6v2H4.7z"/></svg>MVP';
     label.className='squad-mvp';label.append(badge);

@@ -42,6 +42,11 @@ export class FieldView{
   if(this.hand.visible){this.view.weapon.visible=false;for(const arm of this.view.arms)arm.visible=false;this.hand.position.set(.22,-.24+Math.sin(this.view.phase)*.008,-.65);this.hand.rotation.set(0,0,0);const injection=syringe?Math.sin(clamp((time-a.antidoteAt)/.6,0,1)*Math.PI):0,t=action?clamp((time-action.start)/.68,0,1):0,wind=Math.sin(Math.min(1,t/.35)*Math.PI*.5),follow=t>.35?Math.sin((t-.35)/.65*Math.PI):0;
    this.wrist.position.set(-follow*.18-injection*.16,syringe?.02+injection*.07:wind*.10-follow*.08,syringe?-.02-injection*.10:wind*.10-follow*.28);this.wrist.rotation.set(syringe?-Math.PI/3+injection*.22:-wind*.55+follow*1.2,0,-injection*.25);for(const [k,obj]of Object.entries(this.handItems))obj.visible=k===kind&&!(action?.released&&!syringe);this.glove.visible=true;
    if(kind==='rocket'){const ads=this.view.aim;this.hand.position.set(.24*(1-ads),-.25,-.60);this.wrist.position.set(0,0,action?.released?Math.sin(t*Math.PI)*.09:0);this.wrist.rotation.set(0,0,0);this.handItems.rocket.visible=true;}
+   if(m.gunGame&&a.arsenal.time<a.arsenal.switchUntil){
+    const drop=clamp((a.arsenal.switchUntil-a.arsenal.time)/.21,0,1);
+    this.hand.position.y-=.19*drop*drop;
+    this.hand.rotation.z=-.16*drop;
+   }
    this.grip.visible=kind==='rocket'||syringe;this.glove.visible=!this.grip.visible;
    this.palmPoint.copy(this.wrist.position);
    if(this.grip.visible){

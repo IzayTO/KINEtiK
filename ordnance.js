@@ -34,9 +34,10 @@ export function throwAngles(a,target,gravity=24){const o=pos(a),d=Math.hypot(tar
 export function fireRadius(area,time,angle=0){return THROWABLES.molotov.radius*clamp((time-area.start),0,1)*(.87+.08*Math.sin(angle*3+area.seed)+.05*Math.sin(angle*7-area.seed));}
 export class Ordnance{
  constructor(match){this.match=match;this.projectiles=Array.from({length:PROJECTILE_LIMIT},()=>({active:false}));this.areas=Array.from({length:AREA_LIMIT},()=>({active:false}));this.serial=0;this.reset();}
- reset(){for(const p of this.projectiles)p.active=false;for(const z of this.areas)z.active=false;this.serial=0;for(const a of this.match.actors)this.resetActor(a);}
+ reset(){for(const p of this.projectiles){p.active=false;p.owner=p.gunToken=null;}for(const z of this.areas){z.active=false;z.owner=z.gunToken=null;}this.serial=0;for(const a of this.match.actors)this.resetActor(a);}
  resetActor(a){a.equipment={grenade:3,molotov:3,gas:2,antidote:2,rocket:0};a.held=null;a.throwAction=null;a.throwReady=0;a.throwPrevious=false;a.poison=null;a.exposure=0;a.gasImmuneUntil=0;a.antidoteAt=-100;a.burnUntil=-100;a.hazardMemory=new Map();a.knownAt=-100;a.knownHazards=[];a.nextThrow=this.match.time+3+a.id*.3;a.evadeUntil=0;}
  select(a,kind){
+  if(this.match.gunGame)return false;
   const primary=kind==='rocket'&&a.human&&a.arsenal.loadout;
   if(!THROWABLES[kind]||!a.alive||a.throwAction||(!a.equipment[kind]&&!primary))return false;
   if(primary&&!a.arsenal.allows('rocket'))return false;
@@ -45,24 +46,36 @@ export class Ordnance{
   a.held=kind;return true;
  }
  antidote(a){if(!a.alive||!a.poison||!a.equipment.antidote)return false;a.equipment.antidote--;a.poison=null;a.exposure=0;a.gasImmuneUntil=this.match.time+3.5;a.antidoteAt=this.match.time;this.match.events.push({type:'antidote',actor:a.id,position:pos(a)});return true;}
- trigger(a,yaw,pitch){const m=this.match;if(m.nuclear?.restricted||m.staging||!a.alive||!m.running||m.ended||!a.held||(a.held==='rocket'&&a.human&&!a.arsenal.allows('rocket'))||!a.equipment[a.held]||a.throwAction||m.time<a.throwReady||a.consuming)return false;
+ trigger(a,yaw,pitch){const m=this.match;if(m.gunGame&&(!a.held||a.held!==a.arsenal.gunToken?.id))return false;
+ if(m.nuclear?.restricted||m.staging||!a.alive||!m.running||m.ended||!a.held||(a.held==='rocket'&&a.human&&!a.arsenal.allows('rocket'))||!a.equipment[a.held]||a.throwAction||m.time<a.throwReady||a.consuming)return false;
  if(!this.projectiles.some(p=>!p.active)||this.areas.filter(z=>z.active).length+this.projectiles.filter(p=>p.active).length>=AREA_LIMIT)return false;
- a.throwAction={design:a.held==='dummy'?m.dummyDesign:null,kind:a.held,start:m.time,release:m.time+(a.held==='rocket'?.035:.24),end:m.time+.68,yaw,pitch,released:false};a.throwReady=m.time+.9;this.match.supplies.cancel(a);a.spawnUntil=Math.min(a.spawnUntil,m.time);return true;}
- release(a,action){const p=this.projectiles.find(p=>!p.active);if(!p)return;const state=launchState(a,action.yaw,action.pitch);if(action.kind==='rocket'){const cp=Math.cos(action.pitch);state.vx=-Math.sin(action.yaw)*cp*52;state.vy=Math.sin(action.pitch)*52;state.vz=-Math.cos(action.yaw)*cp*52;}Object.assign(p,state,{previous:{x:state.x,y:state.y,z:state.z},active:true,design:action.design,id:++this.serial,kind:action.kind,owner:a,born:this.match.time,spin:a.id*.7});if(action.kind==='rocket')this.match.nuclear?.recordUse('rocket',a);a.arsenal.lastUsed=action.kind;a.equipment[action.kind]--;action.released=true;this.match.events.push({type:action.kind==='rocket'?'rocket-shot':'throw',actor:a.id,kind:action.kind,position:pos(a)});this.match.hear(a,12,'throw');}
- createArea(p){if(p.kind==='dummy'){this.match.placeDummy(p,p.design);return;}const z=this.areas.find(z=>!z.active);if(!z)return;const f=floorAt(this.match.world,p),kind=p.kind;Object.assign(z,{active:true,id:++this.serial,kind,owner:p.owner,x:p.x,y:kind==='grenade'?p.y:(f?.y??p.y),z:p.z,floor:f?.c,start:this.match.time,seed:p.id*2.399,nextDamage:0,nextSound:0});
+ a.throwAction={gunToken:a.arsenal.gunToken,design:a.held==='dummy'?m.dummyDesign:null,kind:a.held,start:m.time,release:m.time+(a.held==='rocket'?.035:.24),end:m.time+.68,yaw,pitch,released:false};a.throwReady=m.time+.9;this.match.supplies.cancel(a);a.spawnUntil=Math.min(a.spawnUntil,m.time);return true;}
+ release(a,action){
+  if(this.match.gunGame&&(action.gunToken!==a.arsenal.gunToken||action.kind!==a.held))return;
+  const p=this.projectiles.find(p=>!p.active);if(!p)return;const state=launchState(a,action.yaw,action.pitch);if(action.kind==='rocket'){const cp=Math.cos(action.pitch);state.vx=-Math.sin(action.yaw)*cp*52;state.vy=Math.sin(action.pitch)*52;state.vz=-Math.cos(action.yaw)*cp*52;}Object.assign(p,state,{previous:{x:state.x,y:state.y,z:state.z},active:true,gunToken:action.gunToken,design:action.design,id:++this.serial,kind:action.kind,owner:a,born:this.match.time,spin:a.id*.7});if(action.kind==='rocket')this.match.nuclear?.recordUse('rocket',a);a.arsenal.lastUsed=action.kind;a.equipment[action.kind]--;this.match.gunGame?.released(a,action.kind);action.released=true;this.match.events.push({type:action.kind==='rocket'?'rocket-shot':'throw',actor:a.id,kind:action.kind,position:pos(a)});this.match.hear(a,12,'throw');}
+ createArea(p){if(p.kind==='dummy'){this.match.placeDummy(p,p.design);return;}const z=this.areas.find(z=>!z.active);if(!z)return;const f=floorAt(this.match.world,p),kind=p.kind;Object.assign(z,{active:true,id:++this.serial,kind,owner:p.owner,gunToken:p.gunToken,x:p.x,y:kind==='grenade'?p.y:(f?.y??p.y),z:p.z,floor:f?.c,start:this.match.time,seed:p.id*2.399,nextDamage:0,nextSound:0});
  if(kind==='rocket'){z.impact={x:p.x,y:p.y,z:p.z};this.rocketBlast(p);}
  this.match.events.push({type:kind==='rocket'?'rocket-explosion':kind==='grenade'?'explosion':kind==='molotov'?'glass':'gas',actor:p.owner.id,position:{x:z.x,y:z.y,z:z.z}});
  this.match.sounds.push({id:p.owner.id,team:p.owner.team,x:z.x,y:z.y,z:z.z,radius:kind==='grenade'?32:kind==='molotov'?16:8,kind,expires:this.match.time+.7,stamp:this.match.time});if(this.match.sounds.length>40)this.match.sounds.shift();
- if(kind==='grenade')for(const a of this.match.actors){if(!this.affects(p.owner,a))continue;const q=pos(a),d=Math.hypot(q.x-z.x,Math.max(0,Math.abs(a.body.y-z.y)-.3),q.z-z.z);if(d>7||obstruction(this.match.world.colliders,{x:z.x,y:z.y+.1,z:z.z},q)<.999)continue;this.match.damage(a,d<=4+1e-9?1000:140*(7-d)/3,p.owner,'grenade',{self:true,position:z});}
+ if(kind==='grenade')for(const a of this.blastTargets(p.owner)){if(!this.affects(p.owner,a))continue;const q=pos(a),d=Math.hypot(q.x-z.x,Math.max(0,Math.abs(a.body.y-z.y)-.3),q.z-z.z);if(d>7||obstruction(this.match.world.colliders,{x:z.x,y:z.y+.1,z:z.z},q)<.999)continue;this.match.damage(a,d<=4+1e-9?1000:140*(7-d)/3,p.owner,'grenade',{self:true,position:z,gunToken:p.gunToken});}
  }
- rocketBlast(p){const m=this.match,o={x:p.x,y:p.y,z:p.z};for(const a of m.actors){if(!this.affects(p.owner,a))continue;const q=pos(a),d=Math.hypot(q.x-o.x,q.z-o.z,Math.max(0,Math.abs(a.body.y-o.y)-.3));if(d>20||obstruction(m.world.colliders,o,q)<.999)continue;m.damage(a,d<=16+1e-9?1000:175*(20-d)/4,p.owner,'rocket',{self:true,nonlethal:d>16+1e-9,position:o});}}
+ // Resolve victims before self-damage so roster order can't decide whether
+ // a simultaneous kill and suicide completes a stage or causes a demotion.
+ *blastTargets(owner){
+  if(!this.match.gunGame){yield* this.match.actors;return;}
+  for(const a of this.match.actors)if(a!==owner)yield a;
+  yield owner;
+ }
+ rocketBlast(p){const m=this.match,o={x:p.x,y:p.y,z:p.z};for(const a of this.blastTargets(p.owner)){if(!this.affects(p.owner,a))continue;const q=pos(a),d=Math.hypot(q.x-o.x,q.z-o.z,Math.max(0,Math.abs(a.body.y-o.y)-.3));if(d>20||obstruction(m.world.colliders,o,q)<.999)continue;m.damage(a,d<=16+1e-9?1000:175*(20-d)/4,p.owner,'rocket',{self:true,gunToken:p.gunToken,nonlethal:d>16+1e-9,position:o});}}
  affects(source,a){return a.alive&&(source===a||this.match.enemy(source,a));}
  inside(z,a){if(!this.affects(z.owner,a))return false;const p=a.body,angle=Math.atan2(p.z-z.z,p.x-z.x),r=z.kind==='molotov'?fireRadius(z,this.match.time,angle):2.5;
  if(distance(p,z)>r||Math.abs(p.y-z.y)>(z.kind==='gas'?2.5:1.2))return false;
  return obstruction(this.match.world.colliders,{x:z.x,y:z.y+.18,z:z.z},{x:p.x,y:p.y+.3,z:p.z})>.999;
  }
  step(dt){const m=this.match,time=m.time;
- for(const a of m.actors){const action=a.throwAction;if(action){if(!a.alive){a.throwAction=null;a.held=null;}else{if(!action.released&&time>=action.release)this.release(a,action);if(time>=action.end){a.throwAction=null;if(!a.equipment[action.kind]||!a.human){a.held=null;a.arsenal.select(a.arsenal.firstGun);}}}}
+ for(const a of m.actors){
+  if(m.gunGame&&a.alive&&a.held==='grenade')m.gunGame.replenish(a);
+  const action=a.throwAction;if(action){if(!a.alive){a.throwAction=null;a.held=null;}else{if(!action.released&&time>=action.release)this.release(a,action);if(time>=action.end){a.throwAction=null;if(!m.gunGame&&(!a.equipment[action.kind]||!a.human)){a.held=null;a.arsenal.select(a.arsenal.firstGun);}}}}
  }
  for(const p of this.projectiles){if(!p.active)continue;p.previous.x=p.x;p.previous.y=p.y;p.previous.z=p.z;
   if(p.kind==='rocket'){const v=Math.hypot(p.vx,p.vy,p.vz),ray={x:p.vx/v,y:p.vy/v,z:p.vz/v},target=m.lineTarget(p.owner,p,ray,v*dt);if(target.actor||target.prop){if(target.prop)m.reactive.ignite(target.prop,p.owner);Object.assign(p,target.point);this.createArea(p);p.active=false;continue;}}
@@ -82,6 +95,33 @@ export class Ordnance{
  known(b){const time=this.match.time;if(time-b.knownAt<.045)return b.knownHazards;b.knownAt=time;b.knownHazards=this.dangers().filter(z=>{const seen=b.hazardMemory.get(z.id);return seen!==undefined&&seen<=time;});return b.knownHazards;}
  risk(p,hazards){let cost=0;for(const z of hazards){const r=z.kind==='grenade'?8:z.kind==='gas'?3.3:THROWABLES.molotov.radius+1.2;if(Math.abs(p.y-z.y)<2.5&&distance(p,z)<r)cost+=30*(1-distance(p,z)/r)+5;}return cost;}
  safeSegment(b,a,c){const hazards=this.known(b);return !this.risk(c,hazards)&&!this.risk({x:(a.x+c.x)/2,y:(a.y+c.y)/2,z:(a.z+c.z)/2},hazards);}
+ // Retain the same launch animation, trajectory, projectile pool and damage
+ // for both humans and bots. Test only after visibility and reaction checks.
+ stageThrow(b,diff){
+  const m=this.match,t=b.target.body,o=b.body,rocket=b.held==='rocket';
+  b.nextThrow=m.time+.28;
+  const d=distance(o,t);
+  if(d<(rocket?19:6.8)||d>(rocket?55:32)||m.time<b.throwReady)return;
+  const yaw=Math.atan2(o.x-t.x,o.z-t.z);
+  if(Math.abs(angleDelta(b.gunYaw,yaw))>.35)return;
+  if(rocket){
+   // Aim for the lower torso, so a missed rocket can still hit the floor.
+   const pitch=Math.atan2(t.y+.8-launchState(b,yaw,0).y,Math.hypot(t.x-o.x,t.z-o.z));
+   const drift=diff.error*b.traits.aim*Math.sin(m.time*1.9+b.id)*.55;
+   if(this.trigger(b,b.gunYaw,pitch+drift))b.nextThrow=m.time+1.55;
+   return;
+  }
+  const lead=Math.min(.55,d/THROW_SPEED)*Math.min(1,diff.tactics*.7);
+  const mark={x:t.x+t.vx*lead,y:t.y,z:t.z+t.vz*lead};
+  const aim=Math.atan2(o.x-mark.x,o.z-mark.z)+Math.sin(m.time*2+b.id)*diff.error*b.traits.aim;
+  for(const pitch of throwAngles(b,mark,m.params.gravity)){
+   const path=trajectory(m.world,b,aim,pitch,m.params.gravity,20);
+   if(path.hit&&distance(o,path.landing)>6.3&&distance(path.landing,mark)<5){
+    if(this.trigger(b,aim,pitch))b.nextThrow=m.time+1.1;
+    return;
+   }
+  }
+ }
  botDecision(b,diff){const m=this.match,time=m.time,p=b.body;
   const dangers=this.dangers();for(const z of dangers)if(!b.hazardMemory.has(z.id)&&distance(p,z)<18&&(distance(p,z)<2||Math.abs(angleDelta(b.yaw,Math.atan2(-(z.x-p.x),-(z.z-p.z))))<1.65)&&Math.abs(p.y-z.y)<5&&obstruction(m.world.colliders,pos(b),{x:z.x,y:z.y+.15,z:z.z})>.99)b.hazardMemory.set(z.id,time+diff.reaction*b.traits.reaction);
   for(const id of b.hazardMemory.keys())if(!dangers.some(z=>z.id===id))b.hazardMemory.delete(id);
@@ -89,6 +129,12 @@ export class Ordnance{
   if(time<b.evadeUntil)return true;
   if(b.poison&&time-b.poison.start>diff.reaction+.35)this.antidote(b);
   if(time<b.nextThrow||b.throwAction)return false;
+  if(m.gunGame){
+   if(b.held&&b.target&&time>=b.recognizedAt&&time>=b.spawnUntil&&b.equipment[b.held]){
+    this.stageThrow(b,diff);
+   }
+   return false;
+  }
   if(b.equipment.rocket>0&&b.target&&time>=b.recognizedAt){
    const t=pos(b.target),origin=launchState(b,b.yaw,b.pitch);
    const dx=t.x-origin.x,dy=t.y-origin.y,dz=t.z-origin.z,range=Math.hypot(dx,dy,dz);

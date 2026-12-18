@@ -9,7 +9,7 @@ const G=GRAVITY, epsilon=1e-8, radius2=G.radius*G.radius;
 const vec=()=>({x:0,y:0,z:0});
 const set=(q,x,y,z)=>{q.x=x;q.y=y;q.z=z;return q;};
 const move=(q,p,d,t)=>set(q,p.x+d.x*t,p.y+d.y*t,p.z+d.z*t);
-const release=g=>{g.phase='idle';g.owner=g.near=null;};
+const release=g=>{g.phase='idle';g.owner=g.near=g.gunToken=null;};
 
 // A well must stand in free, supported space on the impact side of the
 // surface. Check both the path from the contact and the player's footprint.
@@ -74,7 +74,7 @@ export class GravityFields{
  launch(owner,origin,dir){
   if(!this.available(owner.arsenal))return false;
   const g=this.slots.find(g=>g.phase==='idle');
-  g.phase='flight';g.owner=owner;g.serial=++this.serial;g.travel=0;g.age=0;g.near=null;
+  g.phase='flight';g.owner=owner;g.gunToken=owner.arsenal.gunToken;g.serial=++this.serial;g.travel=0;g.age=0;g.near=null;
   Object.assign(g.p,origin);Object.assign(g.prev,origin);Object.assign(g.dir,dir);
   this.count++;return true;
  }
@@ -125,7 +125,7 @@ export class GravityFields{
   if(!nearest)return;
   const c=nearest.core,d=Math.sqrt(dist2);
   if(d<=G.core){
-   const result=m.damage(a,damageFor('singularity','core',d,a.health+a.shield),nearest.owner,'singularity',{position:c,core:c});
+   const result=m.damage(a,damageFor('singularity','core',d,a.health+a.shield),nearest.owner,'singularity',{position:c,core:c,gunToken:nearest.gunToken});
    if(result?.killed&&nearest.owner.human)m.events.push({type:'gravity-hit',actor:0});
    return;
   }
