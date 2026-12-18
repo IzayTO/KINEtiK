@@ -158,18 +158,47 @@ export function createStratos(){
   crateSpots:[[-1,0,-28],[3,0,-11],[-2,0,2],[0,0,22],[1,DECK,-27.5],[0,DECK,-4],[-2,DECK,5],[0,DECK,22]]};
 }
 
-// Timed with the match, not the render loop. One soft envelope per weather event.
+// In a blackout, interleave distant sheet lightning and brighter, closer bolts.
+// Keep the original thunder clock independent of the extra light-only events.
+function blackoutLight(w,rng,main){
+ const now=w.clock;
+ if(main||now>=w.lightAt){
+  const near=main||rng()<.53;
+  const side=main?w.event.x:(rng()<.5?-6:6);
+  const z=main?w.event.z:w.m.player.body.z+(rng()-.5)*(near?7:16);
+  const span=near?.23+.33*rng():.41+.39*rng();
+  w.bolt={at:now,x:side,z:Math.max(-29.2,Math.min(29.2,z)),span,
+   rise:near?.024+.043*rng():.067+.063*rng(),
+   peak:near?.68+.32*rng():.32+.33*rng(),
+   tail:1.45+2.7*rng(),local:near?72+40*rng():34+28*rng(),
+   fill:near?1.85+1.12*rng():1.28+1.02*rng()};
+  // Vary the gaps and let each bolt fade fully before the next one.
+  const gap=rng()<.68?1.08+1.01*rng():2.09+1.47*rng();
+  w.lightAt=now+gap;
+  if(w.next-w.lightAt<1.08)w.lightAt=w.next;
+ }
+ const b=w.bolt;
+ if(!b)return;
+ const age=now-b.at;
+ if(age>=b.span){w.flash=0;return;}
+ const t=Math.max(0,(age-b.rise)/(b.span-b.rise));
+ w.flash=b.peak*(age<b.rise?Math.sin(Math.PI*.5*age/b.rise)**2:
+  .79*(1-t)**b.tail+.21*(1-t)**1.32);
+}
+
 // There is no exterior rain volume, puddle, strike collision or lightning damage.
 export function cabinClimate(m,rng=Math.random){
  const mode=m.config.environment,dark=mode==='blackout',storm=dark||mode==='storm';
- return {m,cabin:true,storm,mode,clock:0,next:2.2+rng()*2,event:null,flash:0,
+ return {m,cabin:true,storm,mode,clock:0,next:2.2+rng()*2,event:null,flash:0,bolt:null,lightAt:dark?.35+.5*rng():Infinity,
   step(dt){
    this.clock+=dt;
    if(!storm)return;
-   if(this.clock>=this.next){
+   const main=this.clock>=this.next;
+   if(main){
     this.event={kind:'cloud',at:this.clock,strength:.42+.56*rng(),x:rng()<.5?-6:6,z:m.player.body.z+rng()*16-8,span:.45+.55*rng()};
     this.next=this.clock+(dark?3.7+rng()*5.6:8.5+rng()*10);
    }
+   if(dark){blackoutLight(this,rng,main);return;}
    if(this.event){
     const e=this.event,t=(this.clock-e.at)/e.span;
     this.flash=t>=1?0:e.strength*(t<.2?Math.sin(t*7.854)**2:((1-t)/.8)**2);

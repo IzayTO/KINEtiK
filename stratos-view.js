@@ -147,13 +147,19 @@ export function buildCabin(view,selected,preview=false){
   const power=weather.flash;
   if(power===0&&previousFlash===0)return;
   previousFlash=power;
-  if(weather.event)strike.position.set(Math.sign(weather.event.x)*3.77,eye.y,weather.event.z);
-  strike.intensity=power*(mode==='blackout'?21:13);
+  const bolt=mode==='blackout'?weather.bolt:null;
+  const source=bolt||weather.event;
+  if(source)strike.position.set(Math.sign(source.x)*3.77,eye.y,source.z);
+  strike.intensity=power*(bolt?bolt.local:13);
   for(const q of lights){
    q.light.color.copy(q.color).lerp(cold,power*.77);
-   q.light.intensity=q.intensity+power*q.boost;
+   q.light.intensity=q.intensity+power*q.boost*(bolt?bolt.fill:1);
   }
-  for(const m of [mat.port,mat.starboard])m.color.setScalar(1+power*6);
+  if(bolt){
+   // The facing windows flare first in brightness, with softer reflected light opposite.
+   mat.port.color.setScalar(1+power*(bolt.x<0?24:6));
+   mat.starboard.color.setScalar(1+power*(bolt.x>0?24:6));
+  }else for(const m of [mat.port,mat.starboard])m.color.setScalar(1+power*6);
  }
  return {root,mode,update,setProfile(p){
   profile=p||emptyProfile;
