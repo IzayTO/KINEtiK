@@ -6,7 +6,10 @@ export const AIRSTRIKE_KILLS=20;
 export class Support{
  constructor(match){this.match=match;this.reset();}
  reset(){this.pings=[];this.serial=0;this.lastTap=-100;this.nextSquadPing=0;this.flight=null;this.bombs=Array.from({length:3},()=>({active:false}));}
- point(x,z){const l=this.match.level,b=l.bounds||{minX:-47,maxX:47,minZ:-47,maxZ:47};if(!Number.isFinite(x)||!Number.isFinite(z)||x<b.minX||x>b.maxX||z<b.minZ||z>b.maxZ)return null;const p=floorAt(this.match.world,{x,y:80,z},120);return p?{x:p.x,y:p.y,z:p.z}:null;}
+ point(x,z){const l=this.match.level,b=l.bounds||{minX:-47,maxX:47,minZ:-47,maxZ:47};if(!Number.isFinite(x)||!Number.isFinite(z)||x<b.minX||x>b.maxX||z<b.minZ||z>b.maxZ)return null;if(l.airliner){
+   const body=this.match.player.body,y=l.deckOf(body.y,body.x,body.z)*l.deckHeight;
+   const n=this.match.nav.nearest({x,y,z});return Math.hypot(n.x-x,n.z-z)<2?{x:n.x,y:n.y,z:n.z}:null;
+  }const p=floorAt(this.match.world,{x,y:80,z},120);return p?{x:p.x,y:p.y,z:p.z}:null;}
  ping(actor,point,danger=false){const m=this.match;if(!actor.alive||m.staging||!m.running||m.ended||(!actor.human&&m.enemy(m.player,actor)))return null;
   let p=this.pings.find(p=>p.actor===actor.id);if(!p){if(this.pings.length>=5){const index=this.pings.findIndex(p=>p.actor!==0);this.pings.splice(Math.max(0,index),1);}p={actor:actor.id};this.pings.push(p);}
   Object.assign(p,{id:++this.serial,name:actor.name,x:point.x,y:point.y,z:point.z,danger,start:m.time,end:m.time+(danger?7:10)});m.events.push({type:danger?'ping-danger':'ping',actor:actor.id,position:{...point}});return p;

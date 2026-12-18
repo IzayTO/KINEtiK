@@ -1,3 +1,5 @@
+import {buildCabin} from './stratos-view.js';
+import {cabinDark,cabinMode} from './stratos09.js';
 import {buildTerminal} from './terminal-finish.js';
 import {isNodo,buildYard} from './nodo-finish.js';
 import {buildInterior} from './complex-finish.js';
@@ -71,7 +73,7 @@ export class NightEnvironment{
   this.daySky=view.sky.geometry.attributes.color.array.slice();this.dayFog=view.scene.fog.color.clone();this.nightFog=new T.Color(0x171e2a);this.dayBodies=[...view.sky.children];
   this.savedLights=[...view.scene.children,...view.gunScene.children].filter(o=>o.isLight).map(light=>({light,color:light.color.clone(),ground:light.groundColor?.clone(),intensity:light.intensity}));
   this.lamps=view.level.lamps||LAMPS;
-  if(view.level.id!=='complejo09'){this.buildFixtures();this.buildNightSky();}
+  if(!view.level.airliner&&view.level.id!=='complejo09'){this.buildFixtures();this.buildNightSky();}
  }
  buildFixtures(){const scene=this.view.scene,geo=new T.BoxGeometry(1,1,1),shell=new T.MeshLambertMaterial({color:0x304341});this.emitMaterial=new T.MeshBasicMaterial({color:0x69736b});
   const housing=new T.InstancedMesh(geo,shell,this.lamps.length),emitters=new T.InstancedMesh(geo,this.emitMaterial,this.lamps.length),temp=new T.Object3D();
@@ -113,7 +115,7 @@ export class NightEnvironment{
   for(const p of this.surfacePairs||[])p.mesh.material=active?p.storm:p.normal;
  }
  dispose(){
-  this.interior?.dispose();
+  this.cabin?.dispose();this.interior?.dispose();
   this.yard?.dispose();
   this.terminal?.dispose();
   if(!this.surfacePairs)return;
@@ -121,6 +123,13 @@ export class NightEnvironment{
   for(const material of new Set(this.surfacePairs.map(p=>p.storm)))material.dispose();
  }
  setMode(mode){
+  if(this.view.level.airliner){
+   const target=cabinMode(mode);
+   if(this.cabin?.mode===target)return;
+   this.cabin?.dispose();this.mode=target;this.night=cabinDark(target);
+   this.cabin=buildCabin(this.view,target);
+   return;
+  }
   if(this.view.level.id==='complejo09'){
    if(this.interior)return;
    this.mode='interior';
@@ -159,6 +168,7 @@ export class NightEnvironment{
   for(const slot of this.pool){slot.light.visible=night&&!storm;slot.light.intensity=0;slot.energy=0;slot.index=slot.next=-1;}this.timer=0;
  }
  update(dt,player){
+  if(this.cabin){this.cabin.update(player);return;}
   if(this.mode==="interior")return;
   const v=this.view,m=v.match,t=m?.time||0,cycle=.5-.5*Math.cos(t*Math.PI*2/(this.night?112:148));
   this.terminal?.update(dt,m?.weather?.flash);

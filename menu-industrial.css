@@ -263,3 +263,9 @@
 .assist-rise small{font-size:9px;opacity:.8}
 .hud-editing #assist-toast:empty::after{content:"＋50  ASISTENCIA";color:#ffd361;font-size:11px}
 @keyframes assist-rise{0%{opacity:0;transform:translateY(9px)}12%,70%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(-15px)}}
+
+#pause .k-map-options:has([data-arena="stratos09"]){grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#pause .k-map-options:has([data-arena="stratos09"]) button{font-size:clamp(8px,.72vw,12px);letter-spacing:.035em}
+@media (max-width:640px) and (orientation:portrait){
+ #pause .k-map-options:has([data-arena="stratos09"]){grid-template-columns:repeat(2,minmax(0,1fr))}
+}

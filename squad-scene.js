@@ -8,6 +8,7 @@ import {portraitArms} from './compact-arms.js';
 // The presentation camera sees the map, its ordinary lighting and the posing squad.
 const PHOTO_LAYER=1;
 const stages={
+ stratos09:{x:0,z:-5.6,dx:0,dz:1},
  // Sector 04, facing south into the clear half of the circle. The deepest
  // wing stops at z=29.58; the table ends at z=26.85, well behind the team.
  complejo09:{x:(665-620)*.084,z:32,dx:0,dz:-1},

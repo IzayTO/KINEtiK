@@ -54,19 +54,19 @@ export function circleContact(c,x,z,r){
   return {nx,nz,depth:inside?r+dist:r-dist,x:inside?x:qx,z:inside?z:qz,inside};
 }
 export class CollisionWorld {
-  constructor(colliders){
-    this.colliders=colliders;this.grid=new Map();this.cell=8;
+  constructor(colliders,cell=8){
+    this.colliders=colliders;this.grid=new Map();this.cell=cell;
     for(const c of colliders){
-      for(let x=Math.floor(c.minX/8);x<=Math.floor(c.maxX/8);x++)
-        for(let z=Math.floor(c.minZ/8);z<=Math.floor(c.maxZ/8);z++){
+      for(let x=Math.floor(c.minX/this.cell);x<=Math.floor(c.maxX/this.cell);x++)
+        for(let z=Math.floor(c.minZ/this.cell);z<=Math.floor(c.maxZ/this.cell);z++){
           const key=x+','+z;if(!this.grid.has(key))this.grid.set(key,[]);this.grid.get(key).push(c);
         }
     }
   }
   query(x,z,r=BODY.radius){
     const seen=new Set(),out=[];
-    for(let i=Math.floor((x-r)/8);i<=Math.floor((x+r)/8);i++)
-      for(let j=Math.floor((z-r)/8);j<=Math.floor((z+r)/8);j++)
+    for(let i=Math.floor((x-r)/this.cell);i<=Math.floor((x+r)/this.cell);i++)
+      for(let j=Math.floor((z-r)/this.cell);j<=Math.floor((z+r)/this.cell);j++)
         for(const c of this.grid.get(i+','+j)||[])if(!seen.has(c)){seen.add(c);out.push(c);}
     return out;
   }
