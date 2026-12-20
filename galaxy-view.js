@@ -1,4 +1,6 @@
 import * as T from './three.module.min.js';
+import {bakeLight,supplyShadows} from './galaxy-lighting.js';
+import {skyEvents} from './galaxy-skyfx.js';
 import {Cosmos} from './galaxy-sky.js';
 import {andromeda} from './galaxy-core.js';
 import {surfaceAtlas} from './galaxy-atlas.js';
@@ -15,12 +17,13 @@ export function buildGalaxy(v,image=null){
   const m=new T.MeshBasicMaterial({map,vertexColors:true,side:T.DoubleSide,...opts});
   m.userData.atomicBaked=true;m.forceSinglePass=true;return m;
  };
- const body=texture(maps.atlas),mats={base:body,trim:body,detail:body,stone:texture(maps.stone),
+ maps.lighting=bakeLight(level);
+ const lit={lightMap:maps.lighting,lightMapIntensity:Math.PI*1.53};
+ const body=texture(maps.atlas),mats={base:body,trim:body,detail:body,stone:texture(maps.stone,lit),
+   floor:texture(maps.atlas,lit),lamps:texture(maps.atlas),
    signal:texture(maps.atlas,{fog:false,toneMapped:false}),
-   shadow:texture(maps.atlas,{transparent:true,depthWrite:false}),
-   glass:texture(maps.atlas,{transparent:true,opacity:.28,depthWrite:false})};
- // Display-space tint relative to the previous #c0c0c0 basalt. Keep the blue relief.
- mats.stone.color.setHex(0x81899a);
+   glass:texture(maps.atlas,{transparent:true,opacity:.31,depthWrite:false})};
+ mats.stone.color.setHex(0x878b92);
  const signals=new RailLights();
  for(const r of level.islands){
   const b=workshop(r);lithosphere(r,b);buildCampus(r,b);terminals(r,level,b);aprons(r,b);
@@ -29,7 +32,7 @@ export function buildGalaxy(v,image=null){
    const g=data.bake();if(!g)continue;
    if(k==='signal'&&!image)signals.add(g.attributes.color.setUsage(T.DynamicDrawUsage),b.signals);
    const mesh=new T.Mesh(g,mats[k]);mesh.name=r.name+'/'+k;b.group.add(mesh);
-   if(k==='detail'||k==='trim'||k==='shadow')detail.push({mesh,r,trim:k==='trim'});
+   if(k==='detail'||k==='trim')detail.push({mesh,r,trim:k==='trim'});
    else solid.push(mesh);
    if(k==='glass')mesh.renderOrder=6;
   }
@@ -46,6 +49,7 @@ export function buildGalaxy(v,image=null){
  const dynamic=image?null:new T.Group();
  if(dynamic)v.scene.add(dynamic);
  const effects=dynamic&&fieldFX(dynamic);
+ const skyFX=dynamic&&skyEvents(dynamic,mats.lamps),contacts=dynamic&&supplyShadows(dynamic);
  let profile={particles:1,detail:0},disposed=false;
  function setProfile(p){
   profile=p;core.profile(p.particles);sky.u.skyDetail.value=p.particles===.5?0:1;
@@ -59,8 +63,10 @@ export function buildGalaxy(v,image=null){
   }
   signals.update(m.orbit?.chaos,m.time);
   effects?.update(m,v.camera,profile.particles);
+  skyFX?.update(m,v.camera,profile.particles);
+  contacts?.(m);
  }
- function reset(){signals.reset();effects?.reset();}
+ function reset(){signals.reset();effects?.reset();skyFX?.reset();contacts?.(null);}
  function dispose(){
   if(disposed)return;disposed=true;reset();
   const materials=new Set(Object.values(mats)),textures=new Set(Object.values(maps)),geos=new Set();

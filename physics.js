@@ -111,7 +111,7 @@ export class Player {
     this.height=BODY.slide;
     return true;
   }
-  step(dt,input={}){
+  step(dt,input={},residual=false){
     this.previous.x=this.x;this.previous.y=this.y;this.previous.z=this.z;
     this.jumpEvent=false;this.landEvent=false;this.landImpact=0;
     this.time+=dt;this.slideCooldown=Math.max(0,this.slideCooldown-dt);
@@ -137,7 +137,10 @@ export class Player {
     const ux=magnitude?wx/magnitude:0,uz=magnitude?wz/magnitude:0;
     const p=this.params;
     const sprint=!!input.sprint && magnitude>0.1 && !crouched;
-    let target=(crouched?2.8:(sprint?p.sprintSpeed:input.walk?p.walkSpeed:p.runSpeed))*magnitude;
+    // Transient command limits, never a velocity multiplier applied each frame.
+    const surge=residual&&!this.sliding&&!this.airSlide;
+    const drive=surge?1.18:1;
+    const target=(crouched?2.8:(sprint?p.sprintSpeed:input.walk?p.walkSpeed:p.runSpeed))*magnitude*drive;
     const groundedBefore=this.grounded;
     if(this.grounded && this.sliding){
       // Steering rotates the momentum vector without replenishing lost energy.
@@ -165,7 +168,7 @@ export class Player {
       }
     }else if(magnitude>0.05){
       const along=this.vx*ux+this.vz*uz;
-      const add=Math.max(0,Math.min(p.acceleration*p.airControl*dt,p.runSpeed*magnitude-along));
+      const add=Math.max(0,Math.min(p.acceleration*p.airControl*dt,p.runSpeed*magnitude*drive-along));
       this.vx+=ux*add;this.vz+=uz*add;
     }
     const maxSpeed=Math.max(18,p.sprintSpeed*1.32),speed=this.speed;
@@ -173,7 +176,7 @@ export class Player {
     if(this.jumpBuffer>0 && this.coyote>0){
       // Need real clearance, including when inside the service duct.
       if(this.world.clear(this.x,this.y+0.08,this.z,this.height)){
-        this.vy=p.jumpSpeed;this.grounded=false;this.ground=null;
+        this.vy=p.jumpSpeed*(surge?1.12:1);this.grounded=false;this.ground=null;
         this.coyote=0;this.jumpBuffer=0;this.sliding=false;this.jumpEvent=true;
       }
     }

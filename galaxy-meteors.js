@@ -31,10 +31,10 @@ export function clipFall(solids,from,to,out){
  out.x=from.x+(to.x-from.x)*f;out.y=from.y+(to.y-from.y)*f;out.z=from.z+(to.z-from.z)*f;
  return f;
 }
-const DURATION=5;
+const DURATION=6;
 function scheduleIsland(m,r,random,start,list){
  const rate=9+r.w*r.d/100;
- // Short clusters within a continuous five-second impact window. No quota per island.
+ // Short clusters within a continuous six-second impact window. No quota per island.
  const end=start+DURATION,step=1/120,last=end-step;
  let at=start;
  while(at<end){

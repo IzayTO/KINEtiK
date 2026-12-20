@@ -184,7 +184,7 @@ function tick(now){
       [input.yaw,input.pitch]=aimSupport.track(h,aimOrigin,input.yaw,input.pitch,sample.aim&&!match.nuclear.restricted&&!match.remote.engaged&&!match.player.held&&!match.player.throwAction&&arsenal.selected!==0&&!arsenal.reload,input.touchMode||preferences.assistMouse);
       sample.yaw=input.yaw;sample.pitch=input.pitch;
       if(!match.remote.engaged){match.player.yaw=input.yaw;match.player.pitch=input.pitch;}
-      if(match.player.alive&&!match.player.ride)player.step(h,match.remote.engaged?{yaw:match.player.yaw}:sample);steps++;
+      if(match.player.alive&&!match.player.ride)player.step(h,match.remote.engaged?{yaw:match.player.yaw}:sample,!match.remote.engaged&&!match.nuclear.restricted&&match.orbit?.sky?.boosting(match.time+h));steps++;
       for(const action of (match.player.alive&&!match.remote.engaged?sample.actions:[])){
         if(match.gunGame&&(action.startsWith('slot')||action.startsWith('equip-')||
            action==='atomic'||action==='rc'||action==='airstrike'||

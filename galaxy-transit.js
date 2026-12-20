@@ -3,6 +3,7 @@ import {distance,obstruction} from './navigation.js';
 import {clearance,contains} from './galaxy.js';
 import {clamp,BODY} from './physics.js';
 import {sheltered} from './galaxy-meteors.js';
+import {DeepSpace} from './galaxy-events.js';
 import {Chaos,EXPOSURE,EARLY} from './galaxy-chaos.js';
 const SPEED=17,SEP=3;
 const snap=p=>({x:p.x,y:p.y,z:p.z});
@@ -24,6 +25,7 @@ export class OrbitalTraffic{
  }
  reset(start=false){
   this.chaos=start&&this.m.config.environment==='caos'?new Chaos(this.m.level.lines):null;
+  this.sky=start?new DeepSpace(!!this.chaos):null;
   for(const stop of this.stops)stop.riders.length=0;
   for(const a of this.m.actors){a.ride=null;a.magnetic=0;a.placed=false;a.orbit=null;}
  }
@@ -139,6 +141,7 @@ export class OrbitalTraffic{
  // Advance existing reservations together before checking either end for requests.
  step(dt){
   const m=this.m;
+  this.sky?.advance(m.time);
   this.chaos?.advance(m);
   for(const a of m.actors)if(a.alive&&a.ride)this.ride(a,dt);
   for(const a of m.actors){

@@ -57,6 +57,12 @@ export function magnetHUD(m){
  const o=a.orbit,s=(o?.seconds||0)+1e-7,chaos=m.orbit?.chaos;
  if(!m.orbit||!a.alive||!m.running){flag.hidden=true;return;}
  const lines=[];
+ const sky=m.orbit.sky,storm=sky?.storm;
+ if(storm&&!m.nuclear.restricted){
+  if(sky.boosting(m.time))lines.push('IMPULSO RESIDUAL  /  Velocidad y salto aumentados');
+  else if(m.time>=storm.start&&m.time<storm.start+3.2)lines.push('TORMENTA GEOMAGNÉTICA');
+  else if(m.time>=storm.end-2&&m.time<storm.end)lines.push('IMPULSO RESIDUAL EN '+Math.max(1,Math.ceil(storm.end-m.time))+' s');
+ }
  if(chaos?.phase==='warning'){
   lines.push('FALLO MAGNÉTICO EN '+Math.max(1,Math.ceil(chaos.edge-m.time-1e-7))+' s  /  Evita los cables rojos');
  }else if(chaos?.phase==='off'&&!a.ride){

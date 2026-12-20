@@ -4,7 +4,29 @@ import {tau,ink,silver,snow,black,brass} from './galaxy-mesh.js';
 export function buildCampus(r,b){
  const {frame,pt,box,face,beam,tube,panel,flat,rock,accent,rng}=b;
  const number=U.number+r.id-1,sign=U.sign+r.id-1;
- const both=[-1,1];
+ const both=[-1,1],monitor=U.research+r.id-1;
+ function shoe(x,z,side,width){
+  // Tapered foot, dark seal, compression plate and gusset.
+  const u=Math.min(width,.62);
+  box(x,.055,z,u,.108,.39,U.steel,ink,0,'detail');
+  box(x,.145,z,u*.87,.084,.31,U.alloy,silver,0,'detail');
+  for(const sign of both){
+   const xx=x+sign*u*.31;
+   beam([xx,.17,z+side*.13],[xx,.44,z-side*.04],.04,U.alloy,silver,0,'trim',4);
+   tube(xx,.105,z+side*.152,.032,.033,U.steel,brass,6,.032,0,'trim');
+  }
+ }
+ function distribution(x,z,side,w,thermal){
+  box(x,1.84,z,w,1.1,.076,U.alloy,ink,0,'detail');
+  panel(x,1.84,z+side*.041,w-.045,1.045,thermal?U.fan:U.fuse,silver,.095,side,'detail');
+  for(const dir of both){
+   const xx=x+dir*w*.31,Z=z+.036*side;
+   beam([xx,1.33,Z],[xx,1.11,Z],.031,1,brass,0,'trim');
+   beam([xx,1.11,Z],[xx+dir*.096,.97,Z],.031,1,silver,0,'trim');
+   beam([xx+dir*.096,.97,Z],[xx+dir*.096,.29,Z],.031,1,ink,0,'trim');
+   box(xx+dir*.096,.72,Z,.103,.06,.09,U.alloy,silver,0,'trim');
+  }
+ }
  // Pressure doors, reveal frames, covers and recessed light strips.
  for(const {type,x,z,w,d,h,y,a,rise} of r.shapes){
   frame(x,y,z,a);
@@ -17,12 +39,28 @@ export function buildCampus(r,b){
      for(let i=0;i<n;i++)panel(-X+(i+.5)*w/n,Y,side*(Z-.011),w/n-.025,h-.04,full?U.wall:U.slab,gate?accent:snow,0,side);
      if(full){
       box(0,.175,Z*side,w,.35,.095,U.vent,ink);
+      if(w>1.2){
+       const offset=X-Math.min(.31,w*.22);
+       shoe(offset,(Z+.014)*side,side,w*.36);
+       box(offset,Y,(Z+.016)*side,.125,h-.21,.105,U.steel,silver,0,'detail');
+       box(offset,h-.32,(Z+.027)*side,.224,.4,.128,U.slab,silver,0,'detail');
+      }
+      // Retain the end bays for live electrical cabinets and the central ID.
+      const thermal=(r.id+Math.round(x+z)+side)%3!==0;
+      if(w>5.1)distribution(-X*.49,(Z+.038)*side,side,.89,thermal);
+      else if(w>=2.52&&w<=3.2)distribution(0,(Z+.038)*side,side,.74,thermal);
+      if(w>2.1)box(0,h-.17,Z*side,w-.09,.08,.1,U.steel,brass,0,'trim');
       if(w>3.2){
        box(0,1.86,Z*side,1.56,1.62,.11,U.alloy,ink,0,'detail');
        panel(0,1.86,(Z+.06)*side,1.45,1.51,sign,snow,.54,side,'detail');
       }
      }
      if(gate){
+      for(const s of both){
+       const u=s*(X-.15);
+       box(u,-.09,side*(Z+.028),.21,.32,.073,U.alloy,ink,0,'detail');
+       panel(u,-.11,side*(Z+.069),.16,.18,U.hub,silver,.08,side,'detail');
+      }
       box(0,.04,Z*side,w*.85,.095,.13,U.warm,snow,1.3);
       panel(0,h*.54,(Z+.016)*side,Math.min(w*.61,1.04),Math.min(.64,h*.73),number,snow,.35,side);
       box(0,-2.72,side*.35,w,.024,.65,U.tread,ink);
@@ -43,9 +81,21 @@ export function buildCampus(r,b){
     break;
    }
    case 'glass':{
-    panel(0,Y,0,w,h,U.glass,0xb1cfe2,.32,1,'glass');
-    const n=Math.ceil(w/3.22);
-    for(let j=0;j<=n;j++)box(j*w/n-X,Y,0,.1,h,d+.2,U.alloy,ink);
+    const panes=Math.ceil(w/3.22);
+    for(let j=0;j<panes;j++)panel((j+.5)*w/panes-X,Y,0,w/panes,h,U.glass,0xb4c6c6,.46,1,'glass');
+    for(const k of both){
+     box(0,Y+k*(Y-.054),0,w,.105,d+.028,U.steel,silver,0,'detail');
+     box(0,Y+k*(Y-.119),0,w,.032,.068,0,black,0,'detail');
+    }
+    const n=panes;
+    for(let j=0;j<=n;j++){
+     const u=j*w/n-X;
+     box(u,Y,0,.1,h,d+.2,U.alloy,ink);
+     for(const s of both){
+      box(u,Y,s*(d*.5+.102),.042,h-.26,.016,U.steel,silver,0,'trim');
+      box(u,.18,s*(d*.5+.108),.17,.22,.044,U.slab,silver,0,'detail');
+     }
+    }
     for(const s of both)panel(0,.22,s*.04,w,.031,0,silver,.42,s,'detail');
     break;
    }
@@ -86,6 +136,12 @@ export function buildCampus(r,b){
      for(const s of both)face([pt(s*X,0,-Z),pt(s*X,0,Z),P(s*.5,1,0)],U.wall,ink);
     }
     for(const s of both){
+     beam([s*X,.02,-Z],[s*X,rise+.02,Z],.094,U.steel,silver,0,'detail',4);
+     for(let j=0;j<=5;j++){
+      const z=-Z+d*j/5,height=rise*j/5;
+      box(s*X,height+.06,z,.155,.2,.197,U.slab,silver,0,'detail');
+      box(s*X,height+.93,z,.122,.115,.151,U.alloy,brass,0,'trim');
+     }
      beam([s*X,1,-Z],[s*X,1+rise,Z],.052,U.alloy,silver);
      beam([s*X,.55,-Z],[s*X,.55+rise,Z],.024,0,silver,0,'detail');
      for(let i=0;i<=5;i++)box(s*X,.48+rise*i/5,-Z+d*i/5,.082,1,.082,U.alloy,ink);
@@ -94,7 +150,12 @@ export function buildCampus(r,b){
    }
    case 'rail':{
     const n=Math.ceil(w/1.9);
-    for(let i=0;i<=n;i++)box(-X+i*w/n,Y,0,.1,h,.11,1,ink);
+    for(let i=0;i<=n;i++){
+     const u=-X+i*w/n;
+     box(u,Y,0,.1,h,.11,1,ink);
+     box(u,.081,0,.225,.155,.22,U.slab,silver,0,'detail');
+     box(u,h,0,.129,.106,.135,U.steel,brass,0,'trim');
+    }
     box(0,h,0,w,.083,.12,1,silver);
     box(0,.13,0,w,.18,.1,U.slab,ink);
     box(0,.55,0,w,.059,.053,1,ink);
@@ -104,15 +165,26 @@ export function buildCampus(r,b){
    case 'pier':
     box(0,Y,0,w,h,d,1,ink);
     for(const Y of [.24,h-.25])box(0,Y,0,w+.21,.47,d+.21,U.slab,silver);
+    for(const s of both){
+     shoe(0,s*(Z+.096),s,w+.2);
+     box(0,Y,s*Z,w*.46,h-.87,.064,U.vent,black,0,'detail');
+     box(X*s,Y,0,.091,h-.71,d*.47,U.steel,silver,0,'detail');
+     beam([X*s,h-.77,0],[(X+.42)*s,h-.05,0],.088,U.steel,ink,0,'detail',4);
+    }
     break;
    case 'console':case 'lab':{
     box(0,Y-.1,0,w*.94,h-.2,d*.87,U.cabinet,ink);
     box(0,h-.2,0,w,.19,d,1,silver);
     for(const s of both){
-     panel(0,h*.57,s*Z*.879,w*.82,h*.43,U.lcd,snow,.81,s);
+     const nx=w>2.2?2:1;
+     for(let j=0;j<nx;j++){
+      const xx=w*.81*((j+.5)/nx-.5),width=w*.79/nx;
+      panel(xx,h*.57,s*Z*.879,width,h*.43,j?U.lcd:monitor,snow,.84,s);
+      box(xx,h*.326,s*Z*.883,width,.025,.06,1,brass,0,'trim');
+     }
      panel(0,.12,s*Z*.88,w*.85,.058,U.guide,snow,.96,s);
     }
-    flat(0,h-.096,0,w*.91,d*.86,type==='lab'?U.science:U.lcd,snow,.76);
+    flat(0,h-.096,0,w*.91,d*.86,type==='lab'?U.science:monitor,snow,.76);
     if(type==='lab'){
      tube(0,h-.08,0,.45,.12,U.alloy,brass);tube(0,h+.04,0,.28,.025,U.guide,snow,1*12,.28,1);
     }else for(let j=0;j<7;j++)box(.18*j-.54,h-.08,Z*.71,.09,.034,.08,0,j===0?brass:silver,.4,'trim');
@@ -124,6 +196,13 @@ export function buildCampus(r,b){
     for(const s of both){
      box(0,h-.072,s*Z,w,.144,.13,1,ink);
      for(const k of both)box(s*X,Y,k*Z,.14,h,.14,U.alloy,ink);
+     box(0,.064,s*Z,w-.055,.125,.11,U.steel,ink,0,'detail');
+     for(const k of both){
+      const u=k*(X-.18);
+      box(u,h*.71,s*(Z+.014),.102,h*.28,.077,U.steel,silver,0,'detail');
+      box(u,h*.73,s*(Z+.051),.131,.102,.034,1,brass,0,'trim');
+      box(u,.169,s*(Z+.018),.209,.155,.099,U.steel,ink,0,'trim');
+     }
      if(big){
       panel(X*.58*s,Y,s*(Z+.016),1.42,1.38,sign,snow,.21,s,'detail');
       box(s*(X+.014),Y,0,.067,h,d-.3,U.shutter,silver);
@@ -137,12 +216,36 @@ export function buildCampus(r,b){
     tube(0,h*.14,0,X*.92,h*.78,reactor?U.reactor:U.alloy,reactor?accent:silver,16,X*.92);
     tube(0,h*.92,0,X,.08*h,U.alloy,ink,16,X*.83);
     for(const v of [.18,.79])tube(0,h*v,0,X*.96,.08,reactor?U.guide:U.warm,snow,16,X*.96,1.14);
+    if(type==='tank'){
+     // Pressure manifold on the jacket. Its tap terminates below the upper flange.
+     const z=X*.947;
+     box(0,h*.56,z,.51,.68,.104,U.steel,ink,0,'detail');
+     panel(0,h*.56,z+.056,.44,.56,U.fuse,snow,.19,1,'detail');
+     for(const s of both){
+      const u=s*.38;
+      beam([u,h*.155,z],[u,h*.854,z],.052,1,s>0?brass:silver,0,'detail');
+      beam([u,h*.854,z],[u,h*.854,z-.18],.055,1,silver,0,'detail');
+      for(const v of [.28,.64,.79])tube(u,h*v,z,.086,.083,U.steel,silver,8,.086,0,'trim');
+      const y=h*.41;
+      beam([u,y,z],[u,y,z+.13],.065,U.alloy,brass,0,'detail');
+      for(let j=0;j<8;j++){
+       const ring=t=>[u+.136*Math.cos(t*tau/8),y+.136*Math.sin(t*tau/8),z+.13];
+       beam(ring(j),ring(j+1),.021,0,0xc9343c,0,'trim',4);
+       if(j%2===0)beam([u,y,z+.13],ring(j),.013,0,0xc9343c,0,'trim',4);
+      }
+     }
+    }else if(reactor){
+     for(const k of both)panel(0,h*.5,k*X*.968,.7,Math.min(.83,h*.46),U.fan,silver,.18,k,'detail');
+    }
     for(let j=0;j<8;j++){
      const t=j*tau/8;box(Math.cos(t)*X*.94,Y,Math.sin(t)*X*.94,.18,h*.88,.13,U.alloy,ink,0,'detail',t);
     }
     break;
    }
-   case 'rack':box(0,Y,0,w,h,d,U.cabinet,silver,.27);break;
+   case 'rack':
+    box(0,Y,0,w,h,d,U.cabinet,silver,.19);
+    for(const s of both)panel(0,Y,s*(Z+.007),w*.8,Math.min(h*.85,w),U.fuse,snow,.18,s,'detail');
+    break;
    case 'rock':rock(0,0,0,X,h,Z);rock(X*.83,.29,Z*.37,X*.6,h*.65,Z*.56,5);break;
    default:
     box(0,Y,0,w,h,d,U.vent,ink);
@@ -156,9 +259,12 @@ export function buildCampus(r,b){
   for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){
    const x=(i+.5)*w/nx-w/2,z=(j+.5)*d/nz-d/2;
    if(r.id===1&&Math.hypot(x,z)>.49*w)continue;
-   const light=Math.max(0,z/d*2)*(Math.cos(x*1.3)*.2+.26);
-   flat(x,.014,z,w/nx,d/nz,U.deck,snow,.12+light);
-   flat(x,h-.015,z,w/nx,d/nz,U.slab,silver,.18,'detail');
+   flat(x,.014,z,w/nx,d/nz,U.deck,snow);
+   flat(x,h-.015,z,w/nx,d/nz,(j+i*2)%5?U.ceiling:U.vent,silver,.12,'detail');
+   if(j%2===1){
+    box(x,h-.055,z-d/nz*.49,w/nx,.079,.086,U.alloy,silver,0,'detail');
+    box(x,h-.061,z-d/nz*.44,w/nx,.041,.045,U.steel,brass,0,'trim');
+   }
    if(j%2===0){
     box(x,h-.065,z,w/nx*.67,.075,.25,U.warm,snow,1.35);
     flat(x,h-.051,z,w/nx*.79,.68,U.warm,0xdab893,.48,'detail');
@@ -258,6 +364,19 @@ export function terminals(r,l,b){
   box(s*1.36,1.42,0,.42,2.9,.61,U.alloy,ink);
   box(s*1.36,.44,0,.79,.9,.96,U.vent,silver);
   box(s*1.36,1.7,0,.48,1.64,.74,U.gate,ink);
+  // Split yoke, two bearings, copper feed and non-emitting ceramic insulators.
+  // Deliberately outside the signal attribute ranges controlled by CAOS.
+  box(s*1.36,.094,0,.92,.18,1.06,U.steel,ink,0,'detail');
+  for(const side of [-1,1]){
+   const z=side*.37;
+   box(.69*s,2.91,z,.54,.38,.08,U.steel,silver,0,'detail');
+   panel(.69*s,2.91,z+side*.044,.29,.29,U.hub,snow,0,side,'detail');
+   box(0,2.7,.43*side,.69,.35,.056,U.alloy,ink,0,'detail');
+   panel(0,2.7,.464*side,.52,.31,U.hub,snow,0,side,'detail');
+   beam([1.652*s,.88,side*.18],[1.652*s,2.64,side*.18],.045,U.steel,brass,0,'detail');
+   beam([1.652*s,2.64,side*.18],[1.39*s,2.88,side*.18],.044,1,brass,0,'detail');
+   for(let i=0;i<4;i++)box(s*1.652,1.18+i*.31,side*.18,.112,.07,.129,U.alloy,silver,0,'trim');
+  }
   for(const side of [-1,1]){
    panel(s*1.36,1.8,side*.38,.42,1.1,U.number+p.to-1,snow,1,side,'signal');
    box(s*1.36,1.1,side*.42,.36,.077,.065,U.guide,snow,1.32,'signal');
@@ -340,11 +459,5 @@ export function aprons(r,b){
   path({x:2.42,z:6.5},{x:19,z:6.5},1.26);
  }else if(r.id===4)path({x:-3,z:4.1},{x:-3,z:11.4},1.26);
  else path({x:r.id===7?-3:0,z:3.5},{x:r.id===7?-3:0,z:7.6},.95);
- for(const f of r.shapes){
-  if(f.y>.16||!['crate','cargo','tank','rack','console','bench','pier','power','rock'].includes(f.type))continue;
-  const y=elevation(f.x,f.z);if(y===null||Math.abs(y)>.2)continue;
-  frame(f.x,Math.max(.045,y+.043),f.z,f.a);
-  flat(0,0,0,f.w*1.34+.68,f.d*1.28+.71,46,0xffffff,1,'shadow');
- }
  frame();
 }

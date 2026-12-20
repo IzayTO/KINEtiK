@@ -1,36 +1,80 @@
 import * as T from './three.module.min.js';
 import {tile as U} from './galaxy-atlas.js';
+import {lightUV} from './galaxy-lighting.js';
 import {randomStream} from './navigation.js';
-export const tau=Math.PI*2,ink=0x37465b,silver=0xc6d1dd,snow=0xf1f5fa,black=0x1d2734,brass=0xd39b60;
-export const accents=[0x668ba8,0x8aa9be,0xd78b48,0x648f94,0x758db6,0xa9765d,0xc59764];
+export const tau=Math.PI*2,ink=0x798185,silver=0xc5c6c2,snow=0xe9eae5,black=0x414850,brass=0xc39966;
+export const accents=[0x8c9fa3,0x9da9ac,0xc59b66,0x78958f,0x8896a5,0xad8072,0xb9966e];
 const up=new T.Vector3(0,1,0),vec=(x,y,z)=>new T.Vector3(x,y,z);
 const faceNormal=new T.Vector3(),side=new T.Vector3(),col=new T.Color();
 // Indexed opaque, mineral, glazing and cosmetic batches. All light is evaluated here once.
 class MeshData{
- constructor(r,key){this.r=r;this.key=key;this.xyz=[];this.rgb=[];this.uv=[];this.index=[];}
+ constructor(r,key){this.r=r;this.key=key;this.xyz=[];this.rgb=[];this.uv=[];this.lightUV=[];this.index=[];}
  face(points,id=0,tint=snow,emission=0,light=1){
   const {xyz,rgb,uv,index,r}=this,i=xyz.length/3;
   const n=faceNormal.subVectors(points[1],points[0]).cross(side.subVectors(points[2],points[0])).normalize();
   if(n.lengthSq()<.01)return;
-  const rock=this.key==='stone',x=points[0].x,z=points[0].z,y=points[0].y;
-  let gain=light*(.49+.58*Math.max(0,n.z*.86+n.y*.54-n.x*.12)+.14*n.y);
-  if(!rock&&emission<1){
-   for(const room of r.rooms){
-    const dx=Math.abs(x-room.x),dz=Math.abs(z-room.z);
-    if(y<room.y-.1||y>room.y+room.h+.1||dx>room.w/2-.06||dz>room.d/2-.06)continue;
-    const window=Math.max(0,(z-room.z)*2/room.d);
-    gain*=.52+.38*window+.09*Math.cos(x*.85);
-    break;
-   }
-  }
+  const rock=this.key==='stone',floor=this.key==='floor',signal=this.key==='signal';
+  const first=points[0],opposite=points[2];
+  // Pick one receiver for the entire primitive, including straddling rocks.
+  // Interpolating across atlas cells would leak unrelated shadows onto cliffs.
+  const cliff=rock&&first.rimU!==undefined;
+  const layer=cliff||(!rock&&first.y>5.8)?-1:(!rock&&first.y>2.85?1:0);
+  const repeats=cliff?Math.round((r.w+r.d)*.24):0;
+  // Stable sheet choices, independent of rock silhouettes and game RNG.
+  const variant=Math.abs(Math.floor(17*(first.x+opposite.x)+31*(first.z+opposite.z)+7*first.y+r.id))%4;
+  if(id===U.wall&&variant)id=46+variant;
+  if(id===U.deck&&variant)id=49+variant;
+  const metal=id===U.alloy||id===U.steel;
+  const cx=-r.x*r.c-r.z*r.s,cz=r.x*r.s-r.z*r.c;
   col.setHex(tint);
   const tx=(id%8)*256+6,ty=Math.floor(id/8)*256+6;
   for(let j=0;j<points.length;j++){
-   const v=points[j];
-   xyz.push(v.x,v.y,v.z);
-   const value=gain*(rock?Math.max(.39,1+v.y*.032):1);
-   rgb.push(col.r*(emission+value*.82),col.g*(emission+value*.96),col.b*(emission+value*1.18));
-   if(rock)uv.push((v.x+v.y*.44)*.17,(v.z+v.y*.71)*.17);
+   const v=points[j],x=v.x,y=v.y,z=v.z;
+   xyz.push(x,y,z);
+   if(signal){
+    const k=light*(.49+.58*Math.max(0,n.z*.86+n.y*.54-n.x*.12)+.14*n.y);
+    rgb.push(col.r*(emission+k*.82),col.g*(emission+k*.96),col.b*(emission+k*1.18));
+   }else{
+    // The core is below the horizon. A broad sky lobe represents its upper arm.
+    const dx=cx-x,dz=cz-z,inv=1/Math.sqrt(dx*dx+dz*dz);
+    const dot=(n.x*dx+n.z*dz)*inv,upward=Math.max(0,n.y);
+    const key=Math.max(0,.84*dot+.57*n.y);
+    let sky=.32+.49*key+.24*upward+.085*n.y,amber=0;
+    if(!rock&&emission<1){
+     for(const room of r.rooms){
+      const h=y-room.y;
+      if(h<-.04||h>room.h+.035)continue;
+      const u=x-room.x+n.x*.31,w=z-room.z+n.z*.31;
+      const edge=r.id===1?room.w/1.8-Math.hypot(u,w):
+        Math.min(room.w*.5-Math.abs(u),room.d*.5-Math.abs(w));
+      if(edge<-.04)continue;
+      const front=Math.max(0,2*w/room.d),near=Math.max(0,1-edge/1.8);
+      sky*=.57+.33*front+.13*near;
+      amber=(.15+.13*h/room.h+.07*Math.cos(u*1.9))*(1-.26*near);
+      if(h<.12&&!floor){sky*=.69;amber*=.54;}
+      break;
+     }
+     if(metal){
+      // A broad reflection band, baked once rather than sampled per pixel.
+      const band=.5+.5*Math.cos(2.15*y+.48*x+.24*z);
+      sky+=.09+.19*band*(.25+key);
+     }
+     if(!floor&&Math.abs(n.y)<.2&&y>=0&&y<.19)sky*=.74;
+    }
+    const value=sky*light*(rock?Math.max(.44,1+y*.032):1);
+    const warm=amber*light;
+    rgb.push(col.r*(emission+value*.77+warm*1.45),
+             col.g*(emission+value*.905+warm*.86),
+             col.b*(emission+value*1.145+warm*.4));
+   }
+   if(rock||floor)lightUV(this.lightUV,r,v,layer);
+   if(rock){
+    if(cliff){
+     const u=v.rimU+Math.round(first.rimU-v.rimU);
+     uv.push(u*repeats+.024*y,.162*y+.021*x-.014*z);
+    }else if(Math.abs(n.y)>.64)uv.push((x+y*.28)*.163,(z+y*.41)*.163);
+    else uv.push((Math.abs(n.x)>Math.abs(n.z)?z:x)*.176,(y+.085*x-.07*z)*.195);
+   }
    else uv.push((tx+(j===1||j===2?244:0))/2048,1-(ty+(j<2?244:0))/2048);
   }
   index.push(i,i+1,i+2);if(points.length===4)index.push(i,i+2,i+3);
@@ -39,18 +83,25 @@ class MeshData{
   if(!this.index.length)return null;
   const g=new T.BufferGeometry();
   for(const [key,src,len] of [['position',this.xyz,3],['uv',this.uv,2],['color',this.rgb,3]])g.setAttribute(key,new T.Float32BufferAttribute(src,len));
+  if(this.lightUV.length)g.setAttribute('uv1',new T.Float32BufferAttribute(this.lightUV,2));
   g.setIndex(this.index);g.computeVertexNormals();g.computeBoundingSphere();return g;
  }
 }
 export function workshop(r){
  const rng=randomStream(912+r.id*101),group=new T.Group();
  group.position.set(r.x,r.y,r.z);group.rotation.y=-r.a;group.name=r.name;
- const buckets={};for(const k of ['stone','base','detail','glass','trim','shadow','signal'])buckets[k]=new MeshData(r,k);
+ const buckets={};for(const k of ['stone','base','detail','glass','trim','floor','lamps','signal'])buckets[k]=new MeshData(r,k);
  let x=0,y=0,z=0,c=1,s=0,k=1,active='base';
  const frame=(X=0,Y=0,Z=0,a=0,scale=1,key='base')=>{x=X;y=Y;z=Z;c=Math.cos(a);s=Math.sin(a);k=scale;active=key;};
  const pt=(u,h,v)=>vec(x+k*(c*u-s*v),y+k*h,z+k*(s*u+c*v));
  const local=p=>vec((p.x-r.x)*r.c+(p.z-r.z)*r.s,p.y-r.y,(p.z-r.z)*r.c-(p.x-r.x)*r.s);
- const face=(p,id,color,e=0,lit=1,key=active)=>buckets[key].face(p,id,color,e,lit);
+ const face=(p,id,color,e=0,lit=1,key=active)=>{
+  if(key==='base'){
+   if(id===U.deck)key='floor';
+   else if((id===U.warm||id===U.strip)&&e>.6)key='lamps';
+  }
+  buckets[key].face(p,id,color,e,lit);
+ };
  function box(X,Y,Z,w,h,d,id=0,color=silver,e=0,key=active,a=0){
   const co=Math.cos(a),si=Math.sin(a);
   const corner=(u,v,t)=>pt(X+u*w*co/2-t*d*si/2,Y+v*h/2,Z+u*w*si/2+t*d*co/2);
@@ -119,11 +170,11 @@ export function lithosphere(r,b){
   const p=(u,v)=>a.clone().lerp(c,u/n).addScaledVector(d.clone().sub(a),v/n);
   function soil(A,B,C){
    const x=(A.x+B.x+C.x)/3,z=(A.z+B.z+C.z)/3;
-   let k=.7+.24*(z/r.d)+.08*Math.sin(x*.9+z*.64);
+   let k=.77+.2*(z/r.d)+.054*Math.sin(x*.85+z*.57);
    for(const room of r.rooms){
     if(room.y>0)continue;
     const edge=Math.max(Math.abs(x-room.x)-room.w/2,Math.abs(z-room.z)-room.d/2);
-    if(edge<1.6)k*=.61+.39*Math.max(0,edge)/1.6;
+    if(edge<1.6)k*=.86+.14*Math.max(0,edge)/1.6;
    }
    face([A,C,B],0,silver,0,k);
   }
@@ -133,16 +184,26 @@ export function lithosphere(r,b){
   }
  }
  const rim=r.rim.map(local),N=rim.length,depth=r.d*.41;
+ // Carry arclength around the rim. The last facet wraps by a whole number
+ // of repeats, so veins continue around bends regardless of face orientation.
+ let perimeter=0;
+ for(let i=0;i<N;i++){
+  rim[i].rimU=perimeter;
+  perimeter+=rim[i].distanceTo(rim[(i+1)%N]);
+ }
+ for(const p of rim)p.rimU/=perimeter;
  let last=rim;
  for(const [scale,h,amp,tone] of [[1.012,.045,.24,.78],[1.018,.12,.43,.46],[.984,.134,.35,.72],[1.0,.22,.48,.86],[.953,.28,.49,.4],[.97,.306,.4,.86],[.9,.43,1.5,.72],[.79,.61,2.1,.67],[.66,.72,3.6,.62],[.45,.91,3.1,.75],[.22,1,2.8,.57],[0,1.08,0,.6]]){
   const row=rim.map((v,j)=>{
    const k=scale*(1+(h>.4?.18:.012)*(rng()-.5));
-   return vec(v.x*k+h*h*1.7,v.y*(1-h)-depth*h+amp*(rng()-.5)-h*Math.sin(j*1.7),v.z*k-h*h*1.25);
+   const p=vec(v.x*k+h*h*1.7,v.y*(1-h)-depth*h+amp*(rng()-.5)-h*Math.sin(j*1.7),v.z*k-h*h*1.25);
+   p.rimU=v.rimU;return p;
   });
   for(let j=0;j<N;j++){
    const i=(j+1)%N;
-   face([last[j],last[i],row[i]],0,silver,.08,tone);
-   face([row[i],row[j],last[j]],0,silver,.07,tone*(.79+.38*rng()));
+   const bed=.27+.56*tone+.085*Math.sin(j*1.42+3*h+r.id)+.053*Math.cos(j*.86-12*h);
+   face([last[j],last[i],row[i]],0,silver,.06,bed);
+   face([row[i],row[j],last[j]],0,silver,.055,bed*(.84+.32*rng()));
    if(h===.61&&j%2===1){
     const v=row[i];rock(v.x,v.y-3-rng()*3,v.z,1.4+rng(),5.5+rng()*3,1.4+rng(),5);
    }

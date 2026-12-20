@@ -351,7 +351,7 @@ export class Match{
    if(!b.ride&&(b.opening||this.time<(b.lootUntil||0))){
     b.body.step(dt,{yaw:b.yaw});b.arsenal.step(dt,{},{busy:true});continue;
    }
-   if(!b.ride){this.route(b);if(this.time>=(b.nextSteer||0)){this.steer(b,1/20);this.orbit?.guard(b);b.nextSteer=this.time+.05;}}this.aim(b,dt);if(this.nuclear.restricted)b.input.jump=b.input.slide=b.input.crouch=false;const wasSlide=b.body.sliding;if(!b.ride)b.body.step(dt,b.input);b.input.jump=b.input.slide=false;
+   if(!b.ride){this.route(b);if(this.time>=(b.nextSteer||0)){this.steer(b,1/20);this.orbit?.guard(b);b.nextSteer=this.time+.05;}}this.aim(b,dt);if(this.nuclear.restricted)b.input.jump=b.input.slide=b.input.crouch=false;const wasSlide=b.body.sliding;if(!b.ride)b.body.step(dt,b.input,!this.nuclear.restricted&&this.orbit?.sky?.boosting(this.time));b.input.jump=b.input.slide=false;
    if(b.body.jumpEvent)this.events.push({type:'jump',actor:b.id,position:copyPos(b.body)});
    if(b.body.landEvent&&b.body.landImpact>4){this.hear(b,15,'land');this.events.push({type:'land',actor:b.id,position:copyPos(b.body)});}
    if(!wasSlide&&b.body.sliding)this.events.push({type:'slide',actor:b.id,position:copyPos(b.body)});

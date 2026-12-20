@@ -1,10 +1,11 @@
 import * as T from './three.module.min.js';
+import {finishing} from './galaxy-finish.js';
 import {randomStream} from './navigation.js';
 // One clamped industrial atlas with gutters. Basalt has its own seamless world-space UVs.
 export const tile={white:0,alloy:1,slab:2,wall:3,vent:4,glass:5,tread:6,edge:7,
  cargo:8,case:9,cabinet:10,lcd:11,reactor:12,grille:13,warm:14,guide:15,
  sign:16,number:24,deck:32,gate:33,shutter:34,strip:35,seal:36,science:37,med:38,warning:39,
- wire:40,board:41,drill:42,light:43,foil:44,steel:45};
+ wire:40,board:41,drill:42,light:43,foil:44,steel:45,ceiling:53,fan:54,fuse:55,hub:56,research:57};
 const codes=['GRAVITY LAB','DEEP FIELD','LOGISTICS','ENERGY','UPLINK','HAVEN','MINING'];
 export function surfaceAtlas(level){
  const A=document.createElement('canvas');A.width=A.height=2048;
@@ -29,29 +30,29 @@ export function surfaceAtlas(level){
  }
  function stroke(x,y,w,h,color,l=2){c.lineWidth=l;c.strokeStyle=color;c.strokeRect(x,y,w,h);}
  const metal=grad(['#6c727c','#cbd3d8','#919da9','#7b8590','#ced4df','#8795a3'],false);
- const enamel=grad(['#606f80','#c2cbd0','#d5dbe1','#a9b3c1','#747d8a']);
- for(let id=0;id<47;id++){
+ const enamel=grad(['#50595d','#919a9b','#a0a6a5','#818889','#565e62']);
+ const draw=finishing({c,rect,grad,circle,path,text,stroke,rivets});
+ for(let id=0;id<64;id++){
   c.save();c.translate(id%8*256,Math.floor(id/8)*256);c.beginPath();c.rect(0,0,256,256);c.clip();
-  rect(0,0,256,256,id===0?'#ffffff':id===1?metal:enamel);
-  if([1,2,3,6,8,9,10,32,34,44,45].includes(id)){
+  if(draw(id)){c.restore();continue;}
+  rect(0,0,256,256,id===0?'#ffffff':enamel);
+  if([2,6,10,34,44].includes(id)){
    for(let j=0;j<480;j++)rect(0,rng()*256,256,.75,rng()<.5?'#ffffff0d':'#11202d12');
    for(let j=0;j<4100;j++)rect(rng()*256,rng()*256,1.1,1.1,rng()<.5?'#ffffff20':'#1e2a3a20');
-   stroke(128,128,0,0,'#000');stroke(8,8,240,240,'#202a38',5);stroke(12,12,232,232,'#ffffffac',2);
+   stroke(8,8,240,240,'#202a38',5);stroke(12,12,232,232,'#ffffffac',2);
   }
-  if(id===2||id===32){
-   if(id===32)rect(0,0,256,256,'#192a428f');
+  if(id===2){
    for(let j=0;j<12;j++)rect(25+j*18,22,10,3,'#1721318c');
    for(const y of [16,232])rect(96,y,64,6,'#283447');
    for(const k of [0,1])path([[15,60+118*k],[42,38+118*k],[78,38+118*k]],'#121e3244',2);
    rivets(22);
   }
-  if(id===3||id===44){
+  if(id===44){
    path([[7,55],[61,55],[75,39],[185,39],[204,55],[250,55]],'#465567',4);
    path([[7,58],[61,58],[75,42],[185,42],[204,58],[250,58]],'#e0edf5');
    rect(16,197,225,33,'#273443');rect(21,201,215,4,'#5e6f7d');
    for(let j=0;j<11;j++)rect(25+j*7,211,4,12,'#071322');
-   if(id===44)for(let j=0;j<9;j++){rect(15+25*j,74,22,98,metal);stroke(15+25*j,74,22,98,'#203041');}
-   else {text('K  /  09',195,174,14,'#29394a');rect(24,150,6,27,'#f0a759');rect(34,150,8,27,'#384d63');}
+   for(let j=0;j<9;j++){rect(15+25*j,74,22,98,metal);stroke(15+25*j,74,22,98,'#203041');}
    rivets(21);
   }
   if(id===4||id===13){
@@ -62,15 +63,14 @@ export function surfaceAtlas(level){
    }
    rivets(14);
   }
-  if(id===5){
-   rect(0,0,256,256,grad(['#a7cde4','#6da2cb','#203554','#608699','#d3e5f0']));
-   for(let j=0;j<3;j++)path([[45+j*18,-5],[-30+j*18,258]],'#eaf7ff80',j===0?14:3);
-   rect(0,207,256,2,'#d7f7fff0');
-  }
   if(id===6||id===42){
    rect(4,4,248,248,'#31405399');
    for(let y=15;y<240;y+=12)for(let x=16;x<244;x+=12){
-    const d=(x+y)%24?4:-4;path([[x-4,y+d],[x+4,y-d]],'#26313e',4);path([[x-4,y+d-2],[x+4,y-d-2]],'#c5cdd9',2);
+    const d=(x+y-31)%24?4:-4;path([[x-4,y+d],[x+4,y-d]],'#26313e',4);path([[x-4,y+d-2],[x+4,y-d-2]],'#c5cdd9',2);
+   }
+   for(const y of [16,224]){
+    rect(11,y,234,15,'#383e40');rect(11,y,234,3,'#a5a8a3');
+    for(let j=0;j<18;j++)rect(24+j*12,y+6,6,5,j%6===0?'#dab06d':'#171c20');
    }
    rivets();
   }
@@ -78,12 +78,7 @@ export function surfaceAtlas(level){
    rect(0,0,256,256,'#f6b45f');for(let x=-300;x<300;x+=64)path([[x,0],[x+220,256]],'#1b2634',24);
    for(const y of [10,242])rect(0,y,256,4,'#364457');
   }
-  if(id===8){
-   for(let j=0;j<10;j++){rect(14+23*j,15,13,226,'#19233690');rect(14+23*j,15,3,226,'#2b3447');rect(27+23*j,15,3,226,'#ffffffc0');}
-   rect(24,38,94,42,'#182635');text('KD  •  37',71,66,21);rect(177,191,53,32,'#dae3e0');
-   for(let i=182;i<225;i+=4)rect(i,195,rng()*3+1,18,'#162439');rivets(12);
-  }
-  if(id===9||id===36||id===38){
+  if(id===36||id===38){
    rect(24,30,208,194,'#36465a');stroke(24,30,208,194,'#182332',8);
    for(const y of [49,194]){rect(65,y,126,14,'#111924');rect(74,y+2,108,4,'#8698a9');}
    if(id===38){rect(109,79,38,98,'#e07b51');rect(79,109,98,38,'#e07b51');}
@@ -128,10 +123,6 @@ export function surfaceAtlas(level){
    for(let i=0;i<12;i++){rect(9,i*20+10,238,14,'#253445');rect(9,i*20+10,238,4,'#52657a');}
    if(id===33){rect(22,35,212,182,'#1b2738');text('MAG',128,111,72);text('TRANSIT',128,162,39,'#efba80');}
   }
-  if(id===46){
-   c.clearRect(0,0,256,256);
-   for(let k=0;k<24;k++)rect(7+k*1.9,7+k*1.9,242-k*3.8,242-k*3.8,'#0508120a');
-  }
   if(id===40)rect(0,0,256,256,grad(['#55463f','#fff0c2','#ffbe78','#ce8650','#3c322b']));
   c.restore();
  }
@@ -146,9 +137,17 @@ export function surfaceAtlas(level){
  }
  for(let j=0;j<512;j++)for(let i=0;i<512;i++){
   const x=i/512,y=j/512,k=(i+j*512)*4,m=noise(x,y,8)*.54+noise(x,y,32)*.25+noise(x,y,128)*.12;
-  const a=noise(x+.06*m,y+.11*m,4),b=noise(x+.04*m,y+.08*m,16),q=1-Math.min(1,Math.abs(b-.27*a)*30);
-  const chip=rng(),v=129+42*m+33*a+27*b+noise(x,y,64)*30+noise(x,y,256)*39+chip*21-41*q+(chip>.996?68:0);
-  data[k]=v*.84+21*a;data[k+1]=v*.89;data[k+2]=v+12*m;data[k+3]=255;
+  // Seamless, folded bedding distorted by two scales of faulting. Light and
+  // dark lips on adjacent sides of each split give it relief at grazing angles.
+  const a=noise(x+.08*m,y+.13*m,4),b=noise(x+.04*m,y+.08*m,16);
+  const grain=noise(x,y,64),chips=noise(x,y,256),salt=rng();
+  const cut=b-.28*a+.046*grain+.018*chips;
+  const seam=Math.max(0,1-Math.abs(cut)*31),lip=Math.max(0,1-Math.abs(cut-.044)*34);
+  const bed=2*pi*(2*x+9*y+.89*a+1.21*m+.16*grain),band=Math.sin(bed);
+  const quartz=Math.max(0,1-Math.abs(a+.27*m-.065+grain*.03)*51);
+  const strata=band*9+Math.cos(3*bed)*4+Math.min(0,band+.69)*33;
+  const v=136+63*m+46*a+24*b+grain*35+chips*41+(salt-.5)*24+strata-54*seam+31*lip+42*quartz+(salt>.995?65:0);
+  data[k]=v*.93+21*a+18*quartz;data[k+1]=v*.96+4*b;data[k+2]=v+12*m-19*quartz;data[k+3]=255;
  }
  ctx.putImageData(img,0,0);
  const stone=new T.CanvasTexture(rockCanvas);stone.wrapS=stone.wrapT=T.RepeatWrapping;stone.colorSpace=T.SRGBColorSpace;stone.anisotropy=2;
