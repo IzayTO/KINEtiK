@@ -30,7 +30,7 @@ export class CombatUI{
   this.match.supplies.hold(a,id,dt,id!==null);
  }
  onEvent(e){const m=this.match;if(e.type==='elimination'){
-   this.feed.push({killer:e.weapon==='lightning'?'Tormenta':e.killerName||m.actors.find(a=>a.id===e.killer)?.name||'Jugador',victim:e.victimName||'Soldado',killerTeam:e.killerTeam,victimTeam:e.victimTeam,phrase:e.weapon==='lightning'?'alcanzó con un rayo a':e.weapon==='singularity'?'absorbió a':this.phrases.next(e.weapon)});
+   this.feed.push({killer:e.weapon==='void'&&e.killer===e.actor?'El vacío':e.weapon==='radiation'?'La radiación':e.weapon==='lightning'?'Tormenta':e.killerName||m.actors.find(a=>a.id===e.killer)?.name||'Jugador',victim:e.victimName||'Soldado',killerTeam:e.killerTeam,victimTeam:e.victimTeam,phrase:e.weapon==='meteor'?'fulminó con un meteorito a':['radiation','void'].includes(e.weapon)?'reclamó a':e.weapon==='lightning'?'alcanzó con un rayo a':e.weapon==='singularity'?'absorbió a':this.phrases.next(e.weapon)});
   }
   if(e.actor!==0)return;if(e.type==='supply-full')this.toast(['rifle','shotgun','pistol','sniper'].includes(e.kind)?'Munición máx.':'Consumibles máx.');
   if(e.type==='supply')this.toast('+'+e.amount+' '+({rifle:'cartuchos K-09',shotgun:'cartuchos S-07',pistol:'cartuchos P-12',sniper:'cartuchos L-04',bandage:'vendajes',mini:'miniescudos'}[e.kind]||'munición'));
@@ -45,7 +45,8 @@ export class CombatUI{
  updateDeath(time,editing){if(this.match.nuclear?.impacted){this.wasDead=false;this.deathStamp=null;$('death-feedback').hidden=true;$('death-black').style.opacity=$('death-red').style.opacity='0';document.body.classList.remove('player-dead');return;}const a=this.match.player,visible=!$('hud').hidden&&!editing,dead=!a.alive&&this.match.running&&!this.match.ended;
   if(dead&&this.deathStamp!==a.deathTime){
    this.deathStamp=a.deathTime;this.gravityDeath=!!a.gravityDeath;
-   if(this.gravityDeath){
+   if(a.voidDeath)$('death-title').textContent=['Perdido en el vacío','Deriva irreversible','El cosmos te reclama'][a.deaths%3];
+   else if(this.gravityDeath){
     const n=swallowed.length;
     this.lastSNG=this.lastSNG==null?Math.floor(Math.random()*n):(this.lastSNG+1+Math.floor(Math.random()*(n-1)))%n;
     $('death-title').textContent=swallowed[this.lastSNG];

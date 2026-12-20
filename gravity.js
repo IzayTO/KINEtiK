@@ -125,12 +125,13 @@ export class GravityFields{
   if(!nearest)return;
   const c=nearest.core,d=Math.sqrt(dist2);
   if(d<=G.core){
-   const result=m.damage(a,damageFor('singularity','core',d,a.health+a.shield),nearest.owner,'singularity',{position:c,core:c,gunToken:nearest.gunToken});
+   const result=m.damage(a,damageFor('singularity','core',d,a.health+a.shield+(a.magnetic||0)),nearest.owner,'singularity',{position:c,core:c,gunToken:nearest.gunToken});
    if(result?.killed&&nearest.owner.human)m.events.push({type:'gravity-hit',actor:0});
    return;
   }
   // Only the strongest unobstructed field applies. Impulses modify velocity;
   // Player.step still owns steering, gravity, substeps and solid contact.
+  if(a.orbit&&!a.ride)a.orbit.push={owner:nearest.owner,at:m.time};
   const k=1-d/G.radius,force=(18+126*k*k)*dt/d;
   const vx=p.vx+(c.x-p.x)*force,vz=p.vz+(c.z-p.z)*force;
   const cap=Math.max(12,p.speed),scale=Math.min(1,cap/(Math.hypot(vx,vz)||1));

@@ -1,5 +1,7 @@
 import {buildTerminal} from './terminal-finish.js';
 import {buildYard,isNodo} from './nodo-finish.js';
+import {diskURL} from './galaxy-core.js';
+import {buildGalaxy} from './galaxy-view.js';
 import {buildCabin} from './stratos-view.js';
 import {LAMPS} from './environment.js';
 import * as T from './three.module.min.js';
@@ -45,7 +47,7 @@ function exhibit(scene){
  return stand;
 }
 // Make catalog stills once with the actual level geometry, using the exhibit renderer.
-function arenaImage(renderer,level,id){
+function arenaImage(renderer,level,id,disk){
  const airport=id==='airport',scene=new T.Scene(),materials={};
  for(const [k,color] of Object.entries({...PALETTE,...level.palette}))materials[k]=new T.MeshLambertMaterial({color,flatShading:true});
  const architecture={scene,level,materials,renderer,shootables:[]};
@@ -54,7 +56,7 @@ function arenaImage(renderer,level,id){
  scene.add(new T.HemisphereLight(0xe8ebf3,0x716141,1.35));
  const sun=new T.DirectionalLight(0xffdea8,2.2);sun.position.set(-10,17,-7);scene.add(sun);
  let yard;
- if(level.airliner){yard=buildCabin(architecture,'dawn',true);}else if(isNodo(level)||airport){
+ if(level.orbital){yard=buildGalaxy(architecture,disk);}else if(level.airliner){yard=buildCabin(architecture,'dawn',true);}else if(isNodo(level)||airport){
   architecture.architecture=architecture.shootables;
   architecture.mapBackdrop=scene.children.slice();
   yard=airport?buildTerminal(architecture):buildYard(architecture,LAMPS);
@@ -62,7 +64,8 @@ function arenaImage(renderer,level,id){
   sun.position.set(-40,75,35);
  }
  const camera=new T.PerspectiveCamera(41,2.45,.1,200);
- if(level.airliner){camera.fov=53;camera.updateProjectionMatrix();camera.position.set(-.64,5.39,-26.34);camera.lookAt(.15,5.1,-31.48);}
+ if(level.orbital){camera.far=368;camera.fov=50;camera.updateProjectionMatrix();camera.position.set(-131,86,72);camera.lookAt(2,-3,-3);}
+ else if(level.airliner){camera.fov=53;camera.updateProjectionMatrix();camera.position.set(-.64,5.39,-26.34);camera.lookAt(.15,5.1,-31.48);}
  else if(level.indoor){camera.position.set(3,2.5,28);camera.lookAt(5,1.9,14);}
  else if(airport){camera.position.set(17,5.45,-18.9);camera.lookAt(-1,4.3,29);}
  else{camera.position.set(10,3.6,29);camera.lookAt(-8,3,-13);}
@@ -122,7 +125,18 @@ export class MenuStudio{
   const id=byId('match-map').value;
   for(const b of this.maps){
    const key=b.dataset.arena;
-   if(!this.images.has(key)&&this.head){
+   if(key==='galaxy'&&!this.images.has(key)&&this.head){
+    if(!this.loadingDisk){
+     this.loadingDisk=true;const disk=new Image();
+     disk.onload=()=>{
+      if(!this.head)return;
+      const src=arenaImage(this.head.renderer,this.makeLevel(key),key,disk);
+      this.images.set(key,src);b.querySelector('img').src=src;this.head.width=0;this.dirty=true;
+      if(byId('match-map').value===key)byId('map-hero').src=src;
+     };
+     disk.onerror=()=>{this.loadingDisk=false;};disk.src=diskURL;
+    }
+   }else if(!this.images.has(key)&&this.head){
     const image=arenaImage(this.head.renderer,this.makeLevel(key),key);
     this.images.set(key,image);b.querySelector('img').src=image;this.head.width=0;this.dirty=true;
    }

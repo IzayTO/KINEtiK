@@ -8,6 +8,7 @@ import {portraitArms} from './compact-arms.js';
 // The presentation camera sees the map, its ordinary lighting and the posing squad.
 const PHOTO_LAYER=1;
 const stages={
+ galaxy:{x:1.716,z:-53.19,y:1.7,dx:.02,dz:1},
  stratos09:{x:0,z:-5.6,dx:0,dz:1},
  // Sector 04, facing south into the clear half of the circle. The deepest
  // wing stops at z=29.58; the table ends at z=26.85, well behind the team.
@@ -28,7 +29,7 @@ export function formation(map,count){
  const stage=stages[map]||stages.nodo09;
  const forward=new T.Vector3(stage.dx,0,stage.dz).normalize();
  const right=new T.Vector3(-forward.z,0,forward.x);
- const center=new T.Vector3(stage.x,.025,stage.z);
+ const center=new T.Vector3(stage.x,(stage.y||0)+.025,stage.z);
  // Pairs show below the knees. A full team closes the gaps and fills the frame to the waist.
  const density=smoothstep(count,2,10);
  const cropHeight=lerp(.30,.97,density),eyeHeight=lerp(1.25,.97,density);

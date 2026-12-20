@@ -2,17 +2,17 @@ import {climates,beam,HALF,RUN} from './stratos09.js';
 
 const outdoors={day:'Día',night:'Noche estrellada',rain:'Lluvioso',storm:'Tormenta'};
 export function climateMenu(control,map,requested){
- const kind=map==='stratos09'?'cabin':map==='complejo09'?'inside':'outside';
+ const kind=map==='galaxy'?'space':map==='stratos09'?'cabin':map==='complejo09'?'inside':'outside';
  const prev=control.dataset.climate;
  if(prev===kind&&requested===undefined)return;
- const list=kind==='cabin'?climates:kind==='inside'?{interior:'Interior'}:outdoors;
+ const list=kind==='space'?{space:'Órbita permanente'}:kind==='cabin'?climates:kind==='inside'?{interior:'Interior'}:outdoors;
  const current=control.value;
  if(prev&&current)control.dataset[prev]=current;
  const wanted=requested??control.dataset[kind]??current;
  control.replaceChildren(...Object.entries(list).map(([value,label])=>new Option(label,value)));
  control.value=Object.hasOwn(list,wanted)?wanted:Object.keys(list)[0];
  control.dataset.climate=kind;
- control.disabled=kind==='inside';
+ control.disabled=kind==='inside'||kind==='space';
 }
 export const floorOf=(l,p)=>l.deckOf(p.y,p.x,p.z);
 export function cabinChart(level,deck,canvas){

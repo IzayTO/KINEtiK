@@ -8,6 +8,12 @@ export function deathPose(camera,a,time){
  const d=a.deathView;
  if(a.alive||!d)return false;
  if(d.eye===undefined)d.eye=Math.max(d.ground+.18,camera.position.y);
+ if(d.float){
+  const q=d.float,t=Math.max(0,time-a.deathTime-.16),u=t-(1-Math.exp(-2*t))*.5;
+  camera.position.set(a.body.x+q.x*u,d.eye+q.lift*u,a.body.z+q.z*u);
+  camera.rotation.set(d.pitch+q.pitch*u,d.yaw+q.spin*u,q.roll*u,'YXZ');
+  camera.updateMatrixWorld(true);return true;
+ }
  const t=cap((time-a.deathTime)/.65),fall=cap(t/.78),land=cap((t-.78)/.22);
  const drop=fall*fall*(2-fall);
  const impact=Math.sin(land*Math.PI)*.058*(1-land);

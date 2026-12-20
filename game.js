@@ -1,3 +1,5 @@
+import {createGalaxy} from './galaxy.js';
+import {orbitalPlan,magnetHUD} from './galaxy-ui.js';
 import {createStratos} from './stratos09.js';
 import {climateMenu,cabinPlan,floorOf} from './stratos-ui.js';
 import {setGraphics} from './graphics-profile.js';
@@ -108,9 +110,15 @@ async function start(){
     }catch{}
   }
 }
-function reset(){if(match?.staging||match?.nuclear.restricted)return;player.reset();input.clear();input.yaw=level.spawn.yaw;input.pitch=0;view.eye=1.67;view.landing=0;view.recoil=0;clock.reset();toast('Punto de inicio restablecido');}
+function reset(){if(match?.staging||match?.nuclear.restricted||match?.player.ride)return;
+ const o=match?.player.orbit;
+ if(o&&o.island!==level.islandAt(level.spawn.x,level.spawn.z).id){
+  const r=level.islands[o.island-1],nodes=match.orbit.nodes[o.island-1];
+  player.reset(nodes.reduce((a,b)=>Math.hypot(a.x-r.x,a.z-r.z)<Math.hypot(b.x-r.x,b.z-r.z)?a:b));
+ }else player.reset();
+ match?.orbit?.arrive(match.player);input.clear();input.yaw=level.spawn.yaw;input.pitch=0;view.eye=1.67;view.landing=0;view.recoil=0;clock.reset();toast('Punto de inicio restablecido');}
 function drawMap(container,withPlayer){
-  if(!level)return;if(level.airliner){container.innerHTML=cabinPlan(level,withPlayer?player:level.spawn,withPlayer?input.yaw:0);return;}let shapes='';
+  if(!level)return;if(level.orbital){container.innerHTML=orbitalPlan(level,withPlayer?player:level.spawn,withPlayer?input.yaw:level.spawn.yaw);return;}if(level.airliner){container.innerHTML=cabinPlan(level,withPlayer?player:level.spawn,withPlayer?input.yaw:0);return;}let shapes='';
   for(const v of level.visuals){
     if(v.id==='roof'||v.id==='ground'||v.id==='route'||v.id.includes('lip')||v.id.includes('fascia')||v.id.includes('trim')||v.id.includes('rib'))continue;
     const fill=level.palette?.[v.mat]?'#'+level.palette[v.mat].toString(16):['teal','coral','yellow'].includes(v.mat)?({teal:'#8299b5',coral:'#b56f59',yellow:'#bdab76'}[v.mat]):v.mat==='asphalt'?'#2d3949':'#536377';
@@ -176,7 +184,7 @@ function tick(now){
       [input.yaw,input.pitch]=aimSupport.track(h,aimOrigin,input.yaw,input.pitch,sample.aim&&!match.nuclear.restricted&&!match.remote.engaged&&!match.player.held&&!match.player.throwAction&&arsenal.selected!==0&&!arsenal.reload,input.touchMode||preferences.assistMouse);
       sample.yaw=input.yaw;sample.pitch=input.pitch;
       if(!match.remote.engaged){match.player.yaw=input.yaw;match.player.pitch=input.pitch;}
-      if(match.player.alive)player.step(h,match.remote.engaged?{yaw:match.player.yaw}:sample);steps++;
+      if(match.player.alive&&!match.player.ride)player.step(h,match.remote.engaged?{yaw:match.player.yaw}:sample);steps++;
       for(const action of (match.player.alive&&!match.remote.engaged?sample.actions:[])){
         if(match.gunGame&&(action.startsWith('slot')||action.startsWith('equip-')||
            action==='atomic'||action==='rc'||action==='airstrike'||
@@ -189,7 +197,7 @@ function tick(now){
         else if(action==='thermal'&&arsenal.selected===1&&!match.player.held){view.thermal.enabled=(Number(view.thermal.enabled)+1)%3;const b=document.querySelector('.thermal-button');b.setAttribute('aria-pressed',String(!!view.thermal.enabled));b.querySelector('small').textContent=['TÉRMICA','ÁMBAR','TEMPERATURA'][view.thermal.enabled];}
         else if(action==='inspect'){view.weaponFX.inspect();}
         else if(action==='atomic'){if(!match.nuclear.activate())toast('Requiere 41 bajas y usar RC, apoyo aéreo y R-12');sample.fire=sample.fireStart=false;}
-        else if(action==='airstrike'){if(!supportUI.open())toast(match.support.flight?'Apoyo aéreo ya en curso':'Consigue 20 bajas para desbloquear apoyo aéreo');sample.fire=sample.fireStart=sample.aim=false;sample.x=sample.z=0;sample.fireRelease=null;if(supportUI.opened)break;}
+        else if(action==='airstrike'){if(!supportUI.open())toast(match.orbit?(match.support.shower?'Lluvia de meteoritos en curso':'Consigue 20 bajas para desbloquear meteoritos'):match.support.flight?'Apoyo aéreo ya en curso':'Consigue 20 bajas para desbloquear apoyo aéreo');sample.fire=sample.fireStart=sample.aim=false;sample.x=sample.z=0;sample.fireRelease=null;if(supportUI.opened)break;}
         else if(action==='rc'){if(match.remote.deploy(input.yaw,input.pitch)){gameUI.prepareRemote();input.clear();input.remoteMode=true;input.pitch=match.remote.pitch;sample.pitch=input.pitch;sample.fire=sample.fireStart=false;sample.jump=false;}else toast(match.player.rcCharges?'Busca espacio en el suelo para desplegar el RC':'Consigue 10 bajas para desbloquear un RC');}
         else if(action==='scope-zoom'){if(arsenal.selected===4&&sample.aim&&!match.player.held&&!arsenal.reload)view.scopeMark=nextOpticMark(view.scopeMark??1.2);}
         else if(action.startsWith('slot')){
@@ -241,7 +249,7 @@ function tick(now){
     });
     if(armamentPanel.draft?.timed)updateArmament(performance.now());
     metrics.physicsMS=performance.now()-physicsStart;metrics.physicsSteps=steps;
-    audio.setListener(match.remote.engaged?match.remote.body:player,input.yaw);audio.gravity(match.gravity);updateWeather(audio,match.weather);audio.motor(match.remote.ready,match.remote.body.speed,match.remote.command.sprint);audio.aircraft(match.support.flight);const sampled=match.staging?{yaw:input.yaw,pitch:input.pitch,x:0,z:0,aim:false,fire:false}:input.sample(false);match.nuclear.filterInput(sampled);
+    audio.setListener(match.remote.engaged?match.remote.body:player,input.yaw);audio.gravity(match.gravity);updateWeather(audio,match.weather);audio.motor(match.remote.ready,match.remote.body.speed,match.remote.command.sprint);audio.aircraft(match.support.flight);audio.magnetic(match.running&&match.player.ride);const sampled=match.staging?{yaw:input.yaw,pitch:input.pitch,x:0,z:0,aim:false,fire:false}:input.sample(false);match.nuclear.filterInput(sampled);
     motion.step(dt,player,params,match.player.alive&&!match.staging&&!match.remote.engaged&&!match.nuclear.restricted&&!match.ended);
     view.breathBob=motion.bob;audio.breathe(motion.breath,motion.phase);
     const fringe=$('speed-fringe'),opacity=(motion.lines*.40).toFixed(2);
@@ -286,8 +294,8 @@ function tick(now){
   if(frameSum>=0.5){fps=frameCount/frameSum;frameCount=0;frameSum=0;}
   if(hudTime>=0.12){
     const hudStart=performance.now();hudTime=0;
-    const zone=level.zones.find(z=>(!level.airliner||z.deck===floorOf(level,player))&&Math.abs(player.x-z.x)<z.w/2&&Math.abs(player.z-z.z)<z.d/2);$('zone').textContent=zone?.name||'ENLACE EXTERIOR';
-    minimap.update(now/1000,player,input.yaw,null,preferences.mapRotate);metrics.minimapMS=minimap.ms;document.querySelector('#minimap>span').textContent=level.airliner?(floorOf(level,player)?'02 · SUPERIOR':'01 · PRINCIPAL'):preferences.mapRotate?'RUMBO / 09':'N ↑ / 09';
+    const zone=level.orbital?level.islandAt(player.x,player.z):level.zones.find(z=>(!level.airliner||z.deck===floorOf(level,player))&&Math.abs(player.x-z.x)<z.w/2&&Math.abs(player.z-z.z)<z.d/2);$('zone').textContent=match.player.ride?'ENLACE MAGNÉTICO':zone?.name||'ENLACE EXTERIOR';
+    minimap.update(now/1000,player,input.yaw,null,preferences.mapRotate);metrics.minimapMS=minimap.ms;document.querySelector('#minimap>span').textContent=level.orbital?'GALAXY  /  07':level.airliner?(floorOf(level,player)?'02 · SUPERIOR':'01 · PRINCIPAL'):preferences.mapRotate?'RUMBO / 09':'N ↑ / 09';
     $('ammo').textContent=arsenal.selected===0?'—':arsenal.ammo;$('weapon-name').textContent=arsenal.weapon.name;
     const triggerLabel=arsenal.weapon.label||arsenal.triggerMode?.toUpperCase();
     $('fire-mode').textContent=triggerLabel||(arsenal.selected===2?(arsenal.shotgunMode==='pump'?'CORREDERA':'TÁCTICO'):arsenal.selected===4?'CERROJO':'CUCHILLO');
@@ -307,8 +315,8 @@ function tick(now){
     if(next!==view.dynamicScale){view.dynamicScale=next;resizeGame(true);}
   }
 }
-function makeLevel(id){if(id==='stratos09')return createStratos();if(id==='complejo09')return createComplex();return id==='airport'?createAirport():refineLevel(createLevel());}
-function updateMapIdentity(){document.querySelector('.location b').textContent=level.name;document.querySelector('.map-description h3').textContent=level.name;document.querySelector('.map-description>p').textContent=level.airliner?'Dos cubiertas en vuelo. Las tres escaleras doradas comunican la cabina principal con el salón, las suites y el restaurante.':level.indoor?'Archivo, control y oficinas alrededor de la sala circular.':level.id==='airport'?'Terminal transitable, pasarela, hangar, aeronaves y carga. Seis sectores conectados.':'Un complejo compacto con rutas que se cruzan a distintas alturas.';document.querySelector('.map-description ol').hidden=!!level.id;}
+function makeLevel(id){if(id==='galaxy')return createGalaxy();if(id==='stratos09')return createStratos();if(id==='complejo09')return createComplex();return id==='airport'?createAirport():refineLevel(createLevel());}
+function updateMapIdentity(){document.querySelector('.location b').textContent=level.name;document.querySelector('.map-description h3').textContent=level.name;document.querySelector('.map-description>p').textContent=level.orbital?'Siete estaciones en órbita. Acércate a un anclaje para cruzar. Cambia de isla antes de siete minutos y busca refugio bajo techo si caen meteoritos.':level.airliner?'Dos cubiertas en vuelo. Las tres escaleras doradas comunican la cabina principal con el salón, las suites y el restaurante.':level.indoor?'Archivo, control y oficinas alrededor de la sala circular.':level.id==='airport'?'Terminal transitable, pasarela, hangar, aeronaves y carga. Seis sectores conectados.':'Un complejo compacto con rutas que se cruzan a distintas alturas.';document.querySelector('.map-description ol').hidden=!!level.id;}
 function selectLevel(id){if((level.id||'nodo09')===id&&(!level.indoor||level.airliner))return;const renderer=view.renderer;view.dispose();level=makeLevel(id);player.world=new CollisionWorld(level.solids,level.gridSize);player.spawn={...level.spawn};player.reset();match=new Match(player.world,player,arsenal,params,level);view=new V3World(canvas,level,params,{render:!diagnostic,renderer});view.preferences=preferences;resizeGame(true);aimSupport=new AimSupport(match,preferences);Object.assign(combatUI,{match,view});Object.assign(fieldHUD,{match,view});Object.assign(gameUI,{match,view});Object.assign(supportUI,{match,view});operationUI.match=match;minimap.setLevel(level);updateMapIdentity();}
 function setupConfigTransfer(){
  const snapshot=()=>configurationSnapshot(params,preferences,editor.exportLayouts(),matchConfig),status=$('configuration-status');
@@ -361,6 +369,7 @@ function saveMatchConfig(){
  try{localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));}catch{}
 }
 function beginSimulation(config=matchConfig){
+ audio.magnetic(null);
  $('assist-toast').replaceChildren();$('prop-haze').style.opacity='0';presentation?.close();supportUI?.reset();match.leaveGunGame();selectLevel(config.map||'nodo09');matchConfig={...matchConfig,...config};saveMatchConfig();match.start(matchConfig);gunHUD.start(match);document.body.classList.toggle('lab-round',match.config.mode==='lab');$('dummy-design').value='1';document.body.classList.toggle('storm-round',match.level.indoor||match.config.environment==='storm');aimSupport.reset();combatUI.reset();fieldHUD.reset();gameUI.reset();operationUI.reset();view.attachMatch(match);player.previous={x:player.x,y:player.y,z:player.z};input.yaw=match.player.yaw;input.pitch=0;input.clear();clock.reset();events.length=0;arsenal.autoReload=preferences.autoReload;view.eye=1.67;view.landing=0;playTime=0;hits=shots=0;$('hits').textContent='00';$('match-result').hidden=true;$('death-feedback').hidden=true;updateMatchHUD();
 }
 function registerHits(result){if(result.length){hits+=result.length;hitTimer=.12;audio.sound('hit');$('hits').textContent=String(hits).padStart(2,'0');}}
@@ -385,6 +394,9 @@ function processMatchEvents(){
     line.addEventListener('animationend',()=>line.remove(),{once:true});
    }continue;
   }
+  if(e.type==='meteor-impact'){audio.sound('airstrike-impact',e.position);continue;}
+  if(e.type==='radiation-alert'){audio.sound('ping-danger');continue;}
+  if(e.type==='mag-on'||e.type==='mag-off'){audio.sound(e.type==='mag-on'?'shield-hit':'rc-start',e.actor?e.position:null);continue;}
   if(e.type==='gravity-hit'){registerHits([e]);continue;}
   if(e.type==='lab-message'){toast(e.text);continue;}
   if(e.type==='actor-fall'){view.fallen.add(e);continue;}
@@ -409,7 +421,7 @@ function processMatchEvents(){
  }match.events.length=0;
 }
 function updateMatchHUD(){
- if(!match)return;
+ if(!match)return;magnetHUD(match);
  if(match.gunGame)gunHUD.render(match);
  const a=match.player;$('health-value').textContent=Math.ceil(a.health);$('shield-value').textContent=Math.ceil(a.shield);$('health-fill').style.width=a.health+'%';$('shield-fill').style.width=a.shield+'%';$('score-blue').textContent=match.config.mode==='ffa'?a.kills:match.score?.blue||0;$('score-red').textContent=match.config.mode==='ffa'?a.deaths:match.score?.red||0;
  $('score-label-blue').textContent=match.config.mode==='ffa'?'BAJAS':'AZUL';$('score-label-red').textContent=match.config.mode==='ffa'?'CAÍDAS':'ROJO';
@@ -418,7 +430,7 @@ function updateMatchHUD(){
 }
 function openMatchMenu(){supportUI?.close(false);playing=false;input.active=false;input.clear();clock.reset();if(document.pointerLockElement)document.exitPointerLock();$('welcome').hidden=true;$('hud').hidden=true;$('touch-controls').hidden=true;$('pause').hidden=false;$('match-result').hidden=true;$('resume').hidden=!started||match.ended;tab('match');}
 function openOptions(){supportUI?.close(false);playing=false;input.active=false;input.clear();clock.reset();audio.suspend();if(document.pointerLockElement)document.exitPointerLock();$('welcome').hidden=true;$('hud').hidden=true;$('touch-controls').hidden=true;$('pause').hidden=false;$('resume').hidden=!started||match.ended;tab('controls');}
-function home(){match.leaveGunGame();gunHUD.reset();view.gravityFX.reset();combatUI.reset();match.gravity.reset();match.special.reset();motion.reset();$('prop-haze').style.opacity='0';supportUI?.reset();match.nuclear.reset();operationUI.reset();playing=false;started=false;match.running=false;match.remote.reset();gameUI.reset();gameUI.releaseCapture();input.active=false;input.clear();clock.reset();audio.suspend();if(document.pointerLockElement)document.exitPointerLock();$('pause').hidden=true;$('welcome').hidden=false;$('hud').hidden=true;$('touch-controls').hidden=true;$('match-result').hidden=true;}
+function home(){audio.magnetic(null);if(match.orbit){match.orbit.reset();match.support.reset();}match.leaveGunGame();gunHUD.reset();view.gravityFX.reset();combatUI.reset();match.gravity.reset();match.special.reset();motion.reset();$('prop-haze').style.opacity='0';supportUI?.reset();match.nuclear.reset();operationUI.reset();playing=false;started=false;match.running=false;match.remote.reset();gameUI.reset();gameUI.releaseCapture();input.active=false;input.clear();clock.reset();audio.suspend();if(document.pointerLockElement)document.exitPointerLock();$('pause').hidden=true;$('welcome').hidden=false;$('hud').hidden=true;$('touch-controls').hidden=true;$('match-result').hidden=true;}
 function showSquad(){
  gunHUD.reset();armamentPanel.close();
  $('prop-haze').style.opacity='0';
@@ -514,7 +526,7 @@ try{
   canvas.addEventListener('webglcontextrestored',()=>location.reload());
   document.addEventListener('pointerlockerror',()=>{if(started)pause();else $('start-help').textContent='Vuelve a pulsar INICIAR para permitir la captura del mouse.';});
   $('start').disabled=false;$('load-status').hidden=true;
-  $('start').addEventListener('click',()=>{matchConfig=quickConfig(matchConfig);if(matchConfig.map==='stratos09')matchConfig.environment=['day','dawn','night','storm','blackout'][Math.floor(Math.random()*5)];for(const key in matchConfig){const el=$('match-'+key);if(el)el.value=String(matchConfig[key]);}$('match-mode').onchange();$('match-bots').oninput();$('match-config').hidden=false;requestArmament();});$('resume').addEventListener('click',start);
+  $('start').addEventListener('click',()=>{matchConfig=quickConfig(matchConfig);if(matchConfig.map==='galaxy')matchConfig.environment='space';if(matchConfig.map==='stratos09')matchConfig.environment=['day','dawn','night','storm','blackout'][Math.floor(Math.random()*5)];for(const key in matchConfig){const el=$('match-'+key);if(el)el.value=String(matchConfig[key]);}$('match-mode').onchange();$('match-bots').oninput();$('match-config').hidden=false;requestArmament();});$('resume').addEventListener('click',start);
   $('settings-button').addEventListener('click',()=>pause(true));$('map-button').addEventListener('click',()=>{pause();tab('map');});
   $('reset-position').addEventListener('click',()=>{reset();drawMap($('pause-map'),true);});
   for(const b of document.querySelectorAll('[data-tab]'))b.addEventListener('click',()=>tab(b.dataset.tab));

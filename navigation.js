@@ -6,6 +6,14 @@ export function randomStream(seed=9){return()=>{seed=(Math.imul(seed,1664525)+10
 // Clip a segment against every plane of a convex prism, including its sloped roof.
 // Shared by perception, bullets and melee; solid architecture always wins a tie.
 export function obstruction(solids,a,b){
+ if(solids.sectors){
+  let first=1;
+  for(const r of solids.sectors){
+   if(Math.min(a.x,b.x)>r.x+r.bound||Math.max(a.x,b.x)<r.x-r.bound||Math.min(a.z,b.z)>r.z+r.bound||Math.max(a.z,b.z)<r.z-r.bound)continue;
+   first=Math.min(first,obstruction(r.solids,a,b));
+  }
+  return first;
+ }
  const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;let closest=1;
  for(const c of solids){if(Math.max(a.x,b.x)<c.minX||Math.min(a.x,b.x)>c.maxX||Math.max(a.z,b.z)<c.minZ||Math.min(a.z,b.z)>c.maxZ)continue;
   let lo=0,hi=closest,valid=true;
@@ -21,7 +29,7 @@ export class Navigation{
   const bounds=world.level?.bounds||{minX:-46.5,maxX:46.5,minZ:-46.5,maxZ:46.5};
   for(let ix=Math.ceil(bounds.minX/spacing);ix<=Math.floor(bounds.maxX/spacing);ix++)for(let iz=Math.ceil(bounds.minZ/spacing);iz<=Math.floor(bounds.maxZ/spacing);iz++){
    const x=ix*spacing,z=iz*spacing,ys=[];
-   for(const c of world.query(x,z,.01)){if(world.level?.navFloor&&!world.level.navFloor(c,x,z))continue;const contact=circleContact(c,x,z,.001);if(!contact?.inside)continue;const y=surfaceY(c,x,z);if(y<-.01||y>6.41||ys.some(v=>Math.abs(v-y)<.08))continue;
+   for(const c of world.query(x,z,.01)){if(world.level?.navFloor&&!world.level.navFloor(c,x,z))continue;const contact=circleContact(c,x,z,.001);if(!contact?.inside)continue;const y=surfaceY(c,x,z);if((!world.level?.orbital&&(y<-.01||y>6.41))||ys.some(v=>Math.abs(v-y)<.08))continue;
     if(world.clear(x,y+.31,z,BODY.crouch-.31,.31))ys.push(y);
    }
    const list=[];for(const y of ys){const node={id:this.nodes.length,x,y,z,ix,iz,low:!world.clear(x,y+.31,z,BODY.stand-.31,.31),edges:[]};this.nodes.push(node);list.push(node);}if(list.length)this.cells.set(ix+','+iz,list);
@@ -31,7 +39,8 @@ export class Navigation{
   }
   // Authored, directional transfer: upper east terrace to the lower landing.
   for(const link of world.level?.navLinks??[{a:{x:23,y:3.2,z:3},b:{x:18,y:2.4,z:3},kind:'jump'}])this.addLink(link.a,link.b,link.kind);
-  if(world.level?.airliner){
+  if(world.level?.orbital)this.railway(world.level);
+  if(world.level?.airliner||world.level?.orbital){
    // Keep only nodes reachable from the entrance in both directions.
    // A narrow gap beside the pressure shell must not become a patrol island.
    const start=this.nearest(world.level.spawn),back=this.nodes.map(()=>[]);
@@ -52,6 +61,24 @@ export class Navigation{
   }
   this.components();this.g=new Float64Array(this.nodes.length);this.parent=new Int32Array(this.nodes.length);this.closed=new Uint8Array(this.nodes.length);
   this.cover=this.nodes.filter(n=>!n.low&&n.edges.length>=3&&this.nearCover(n));
+ }
+ railway(level){
+  // Join exact, level sockets to their local walking graph. Rail edges are never walkable.
+  for(const n of this.nodes)n.island=level.islandAt(n.x,n.z)?.id;
+  const socket=p=>{
+   const n={...p,id:this.nodes.length,low:false,edges:[],ix:Math.round(p.x/this.spacing),iz:Math.round(p.z/this.spacing)};
+   for(const q of this.nodes){
+    if(q.island!==p.island||q.line!=null||distance(n,q)>2.9||Math.abs(q.y-n.y)>.32||this.walkable(n,q,.38)!==0)continue;
+    const cost=distance(n,q);
+    n.edges.push({to:q.id,kind:'walk',cost});q.edges.push({to:n.id,kind:'walk',cost});
+   }
+   this.nodes.push(n);return n;
+  };
+  for(const l of level.lines){
+   const a=socket(l.a),b=socket(l.b);
+   a.edges.push({to:b.id,kind:'magnetic',cost:l.length});
+   b.edges.push({to:a.id,kind:'magnetic',cost:l.length});
+  }
  }
  walkable(a,b,radius=.31){let y=a.y,low=a.low||b.low||false;const steps=Math.ceil(distance(a,b)/.18);for(let i=1;i<=steps;i++){
   const t=i/steps,x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t,s=this.world.support(x,y,z,.325,.34);if(!s)return -1;y=s.y;

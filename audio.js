@@ -4,6 +4,7 @@ import {atomicAlarm,atomicAlarmPhase,atomicFade,ALARM_SECONDS,ATOMIC_FLIGHT_STAR
 import {createAudioBank,BANK_SECONDS} from './audio-bank.js';
 // Original procedural sounds. Distance culling, priority stealing and bounded voices.
 const PRESETS={
+ 'meteor-call':['effects',1.96,540,.47,4],
  singularity:['weapons',.74,780,.73,5],'sng-lock':['weapons',1.08,1250,.29,3],
  'sng-open':['effects',.59,122,.66,5],'sng-swallow':['effects',.84,220,.75,6],
  'atomic-impact':['effects',2,55,.95,7],'atomic-roar':['effects',8.4,80,.70,6],'atomic-pulse':['effects',.48,90,.55,7],medal:['interface',.32,900,.28,4],chain:['interface',.20,700,.25,4],
@@ -48,7 +49,13 @@ export class AudioFX{
   const ctx=this.ctx,t=ctx.currentTime,source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),envelope=ctx.createGain(),panner=ctx.createStereoPanner?ctx.createStereoPanner():ctx.createGain();const baked=this.bank[kind];source.buffer=baked||this.noise;source.playbackRate.value=kind==='atomic-pulse'?1-.085*(this.atomicStage||1):baked?.96+Math.random()*.08:category==='steps'?.85:1;
   if(lowAmmo)source.playbackRate.value*=1.045+.065*lowAmmo;
   filter.type=baked?'lowpass':category==='steps'||kind==='land'?'lowpass':'bandpass';filter.frequency.setValueAtTime(baked?16000:freq,t);filter.frequency.exponentialRampToValueAtTime(baked?9000-2400*lowAmmo:Math.max(60,freq*.35),t+duration);filter.Q.value=kind==='shield-hit'?5:.65;
-  envelope.gain.setValueAtTime(.0001,t);envelope.gain.linearRampToValueAtTime(gain,t+.006);if(baked){envelope.gain.setValueAtTime(gain,t+Math.max(.008,duration-.025));envelope.gain.linearRampToValueAtTime(.0001,t+duration);}else envelope.gain.exponentialRampToValueAtTime(.0001,t+duration);if(panner.pan)panner.pan.value=pan;
+  envelope.gain.setValueAtTime(.0001,t);envelope.gain.linearRampToValueAtTime(gain,t+.006);if(baked){envelope.gain.setValueAtTime(gain,t+Math.max(.008,duration-.025));envelope.gain.linearRampToValueAtTime(.0001,t+duration);}else envelope.gain.exponentialRampToValueAtTime(.0001,t+duration);if(kind==='meteor-call'){
+   filter.frequency.cancelScheduledValues(t);filter.frequency.setValueAtTime(1780,t);
+   filter.frequency.exponentialRampToValueAtTime(124,t+1.84);
+   envelope.gain.cancelScheduledValues(t);envelope.gain.setValueAtTime(.0001,t);
+   envelope.gain.linearRampToValueAtTime(gain*.9,t+1.74);envelope.gain.exponentialRampToValueAtTime(.0001,t+duration);
+  }
+  if(panner.pan)panner.pan.value=pan;
   source.connect(filter);filter.connect(envelope);envelope.connect(panner);panner.connect(this.master);const voice={source,filter,envelope,panner,priority,kind};this.voices.push(voice);
   if(!baked&&['ping-danger','airstrike-earned','airstrike-called','rc-start','rc-earned','rc-lost','shield-hit','spawn','supply','ping','elimination','capture','zone-captured','flag-taken','flag-return'].includes(kind)){const tone=ctx.createOscillator(),tg=ctx.createGain();tone.type=['spawn','supply','ping'].includes(kind)?'sine':'triangle';const hz=kind==='shotgun'?75:kind==='rifle'?130:kind==='elimination'?140:freq*.42;tone.frequency.setValueAtTime(hz,t);tone.frequency.exponentialRampToValueAtTime(kind==='spawn'||kind==='supply'?hz*1.6:hz*.45,t+duration);tg.gain.setValueAtTime(gain*.35,t);tg.gain.exponentialRampToValueAtTime(.0001,t+duration);tone.connect(tg);tg.connect(panner);tone.start(t);tone.stop(t+duration);voice.tone=tone;voice.tg=tg;}
   source.start(t,baked?0:Math.random()*.25);if(!secondary&&this.pending.length<24){const delay=kind==='rifle'?.09:kind==='pump'?.12:0;if(delay)this.pending.push({kind:'casing',at:t+delay,position:position?{...position}:null});}source.stop(t+duration);source.onended=()=>{const i=this.voices.indexOf(voice);if(i>=0)this.voices.splice(i,1);source.disconnect();filter.disconnect();envelope.disconnect();panner.disconnect();voice.tone?.disconnect();voice.tg?.disconnect();};
@@ -76,6 +83,26 @@ export class AudioFX{
  ambient(){if(!this.worldConnected||!this.params.sound)return;const volume=this.preferences.volumeAmbient??.12;if(this.wind){this.wind.gain.gain.setTargetAtTime(volume*.035,this.ctx.currentTime,.2);return;}const source=this.ctx.createBufferSource(),filter=this.ctx.createBiquadFilter(),gain=this.ctx.createGain();source.buffer=this.noise;source.loop=true;filter.type='lowpass';filter.frequency.value=180;gain.gain.value=volume*.035;source.connect(filter);filter.connect(gain);gain.connect(this.master);source.start();this.wind={source,filter,gain};}
  motor(active,speed=0,turbo=false){if(!this.ctx||!this.master)return;const ctx=this.ctx,t=ctx.currentTime;if(active&&!this.engine){const gain=ctx.createGain(),filter=ctx.createBiquadFilter(),motor=ctx.createOscillator(),gear=ctx.createOscillator(),mix=ctx.createGain();filter.type='lowpass';filter.frequency.value=1800;gain.gain.value=0;motor.type='sawtooth';gear.type='sine';mix.gain.value=.22;motor.connect(filter);gear.connect(mix);mix.connect(filter);filter.connect(gain);gain.connect(this.master);motor.start();gear.start();this.engine={gain,filter,motor,gear,mix};}
   const e=this.engine;if(!e)return;const v=Math.min(1,speed/11.5),volume=(this.preferences.volumeEffects??.8)*(this.params.sound?1:0);e.gain.gain.setTargetAtTime(active?(0.025+.09*v)*volume:0,t,.055);e.motor.frequency.setTargetAtTime(95+v*260+(turbo?55:0),t,.065);e.gear.frequency.setTargetAtTime(340+v*820,t,.06);e.filter.frequency.setTargetAtTime(850+v*1850,t,.08);
+ }
+ magnetic(ride){
+  const ctx=this.ctx;
+  if(!ride||!this.params.sound||!this.worldConnected||!ctx){
+   if(this.mag){const {tone,noise,output}=this.mag;this.mag=null;
+    const t=ctx.currentTime;output.gain.setTargetAtTime(0,t,.016);
+    tone.onended=()=>output.disconnect();tone.stop(t+.09);noise.stop(t+.09);
+   }
+   return;
+  }
+  const t=ctx.currentTime;
+  if(!this.mag){
+   const tone=ctx.createOscillator(),noise=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),output=ctx.createGain(),mix=ctx.createGain();
+   noise.buffer=this.noise;noise.loop=true;filter.type='bandpass';filter.frequency.value=1250;filter.Q.value=.8;
+   noise.connect(filter);filter.connect(output);tone.type='sine';tone.frequency.value=98;tone.connect(mix);mix.gain.value=.31;mix.connect(output);
+   output.gain.value=0;output.connect(this.master);tone.start();noise.start();this.mag={tone,noise,output};
+  }
+  const {tone,output}=this.mag;
+  tone.frequency.setTargetAtTime(ride.land?92:205+23*Math.sin(ride.age*5),t,.065);
+  output.gain.setTargetAtTime((this.preferences.volumeEffects??.8)*.159,t,.045);
  }
  aircraft(flight){if(!this.ctx||!this.master)return;const ctx=this.ctx,t=ctx.currentTime;
   if(flight&&!this.jet){const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain(),pan=ctx.createStereoPanner?ctx.createStereoPanner():ctx.createGain(),tone=ctx.createOscillator(),tg=ctx.createGain();source.buffer=this.noise;source.loop=true;filter.type='lowpass';gain.gain.value=0;tone.type='sawtooth';tg.gain.value=.16;source.connect(filter);tone.connect(tg);tg.connect(filter);filter.connect(gain);gain.connect(pan);pan.connect(this.master);source.start();tone.start();this.jet={source,filter,gain,pan,tone,tg};}
@@ -125,8 +152,8 @@ export class AudioFX{
   if(!fields?.count)voices.length=0;
  }
  suspend(){
-  this.gravity(null);
-  for(const v of this.voices)if(v.kind==='singularity'||v.kind?.startsWith('sng-'))v.source.stop();
+  this.magnetic(null);this.gravity(null);
+  for(const v of this.voices)if(v.kind==='meteor-call'||v.kind==='singularity'||v.kind?.startsWith('sng-'))v.source.stop();
   this.breathe(0,0);stopWeather(this);
   this.atomic(null);this.aircraft(null);this.motor(false);this.pending.length=0;
   // Pause the world mix. Menu and presentation cues use a separate output

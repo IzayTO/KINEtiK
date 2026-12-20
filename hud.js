@@ -92,11 +92,13 @@ export function centerMinimap(context,yaw,rotate,shape){
   if(shape==='circle')context.scale(Math.SQRT1_2,Math.SQRT1_2);
   if(rotate)context.rotate(yaw);
 }
+import {orbitalChart} from './galaxy-ui.js';
 import {cabinChart,cabinTrack,floorOf} from './stratos-ui.js';
 export class Minimap{
   constructor(canvas,level){this.canvas=canvas;this.ctx=canvas.getContext('2d');canvas.width=240;canvas.height=240;this.base=document.createElement('canvas');this.base.width=256;this.base.height=256;this.setLevel(level);this.last=-Infinity;this.ms=0;this.radar=document.createElement('canvas');this.radar.width=this.radar.height=240;this.radar.className='radar-overlay';canvas.parentNode?.append(this.radar);this.radarCtx=this.radar.getContext('2d');this.radarPositions=new Map();
   }
   setLevel(level){this.level=level;this.charts=null;this.radarPositions?.clear();this.extent=Math.max(level.width,level.depth)+8;
+    if(level.orbital){this.base=orbitalChart(level,this.base,this.extent);this.last=-Infinity;return;}
     if(level.airliner){
      this.charts=[0,1].map(d=>cabinChart(level,d,document.createElement('canvas')));
      this.base=this.charts[0];this.last=-Infinity;return;

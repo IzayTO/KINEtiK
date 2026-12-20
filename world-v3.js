@@ -46,7 +46,7 @@ export class V3World extends V2World{
   this.thermal.prepare(this);
  }
  buildSky(){
-  if(this.level.airliner){
+  if(this.level.airliner||this.level.orbital){
    // Preserve the environment interface without constructing an outdoor dome.
    const g=new T.BufferGeometry();g.setAttribute('color',new T.Float32BufferAttribute([],3));
    this.sky=new T.Mesh(g,new T.MeshBasicMaterial());this.sky.visible=false;this.scene.add(this.sky);return;

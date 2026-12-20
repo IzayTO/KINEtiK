@@ -85,6 +85,16 @@ export class FallenSoldiers{
  }
  pose(s,age){
   const e=s.event,r=s.rig,f=falls[e.variant],sign=e.side;
+  if(e.float){
+   const q=e.float,t=Math.max(0,age-.16),u=t-(1-Math.exp(-t*2))*.5;
+   s.group.position.y=0;r.root.position.set(e.x+q.x*u,e.y+q.lift*u,e.z+q.z*u);
+   r.root.rotation.set(q.pitch*u,e.yaw+q.spin*u,q.roll*u,'YXZ');
+   r.pelvis.position.y=s.pelvisY;
+   s.joints.forEach((j,i)=>j.quaternion.copy(s.start[i]));
+   r.root.updateMatrixWorld(true);s.material.emissive.setHex(0);s.led.emissive.setHex(0);
+   for(const b of s.batch.batches){for(const p of b.parts)b.mesh.setMatrixAt(p.index,p.bone.matrixWorld);b.mesh.instanceMatrix.needsUpdate=true;}
+   return;
+  }
   const t=unit((age-f.delay)/f.turn);
   // Accelerate into the fall. Shoulders and feet settle at different times.
   const turn=t*t*(1.58-.58*t);
@@ -135,7 +145,7 @@ export class FallenSoldiers{
   for(const s of this.slots){if(!s.event)continue;const age=time-s.event.at;
    if(age>=8){s.event=null;s.group.visible=false;continue;}
    s.group.visible=s.id!==this.view.match.player.id||this.view.match.player.alive;
-   if(!s.finished){const poseAge=s.id===0?age:age/.60;this.pose(s,poseAge);s.finished=poseAge>=s.contactAt+settleSeconds;}
+   if(s.event.float)this.pose(s,age);else if(!s.finished){const poseAge=s.id===0?age:age/.60;this.pose(s,poseAge);s.finished=poseAge>=s.contactAt+settleSeconds;}
    s.material.opacity=s.led.opacity=bodyOpacity(age);
   }
  }

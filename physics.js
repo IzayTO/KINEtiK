@@ -182,7 +182,7 @@ export class Player {
     for(let i=0;i<parts;i++)this.move(dt/parts);
     if(!groundedBefore && this.grounded){this.landEvent=true;this.groundTime=0;if(this.airSlide){this.airSlide=false;this.groundTime=.04;this.trySlide();}}
     this.distance+=Math.hypot(this.x-this.previous.x,this.z-this.previous.z);
-    if(this.y< -15 || !Number.isFinite(this.x+this.y+this.z))this.reset();
+    if(this.y< -15 && !this.world.level?.orbital || !Number.isFinite(this.x+this.y+this.z))this.reset();
     this.state=this.sliding?'DESLIZANDO':!this.grounded?(this.vy>0?'SALTANDO':'CAYENDO'):
       this.height<BODY.stand-0.05?'AGACHADO':this.speed<0.15?'QUIETO':sprint?'SPRINT':input.walk?'CAMINANDO':'CORRIENDO';
   }

@@ -11,7 +11,7 @@ export class RemoteCar{
  get active(){return this.state==='drive';}
  deploy(yaw,pitch,a=this.match.player){const m=this.match,p=a.body;if(m.nuclear?.restricted||m.staging||this.engaged||!a.alive||!a.rcCharges||a.throwAction||!p.grounded||!m.running||m.ended)return false;
   let spot=null;for(const angle of [0,.65,-.65,1.25,-1.25,Math.PI]){const x=p.x-Math.sin(yaw+angle)*.9,z=p.z-Math.cos(yaw+angle)*.9,f=m.world.support(x,p.y,z,.25,.6);if(f&&m.world.clear(x,f.y,z,.36)&&obstruction(m.world.colliders,{x:p.x,y:p.y+.25,z:p.z},{x,y:f.y+.25,z})>.999){spot={x,y:f.y,z};break;}}
-  if(!spot)return false;this.owner=a;m.nuclear?.recordUse('rc',a);a.rcCharges--;m.supplies.cancel(a);a.arsenal.reload=null;a.held=null;a.spawnUntil=Math.min(a.spawnUntil,m.time);this.body.reset(spot);this.body.height=.36;this.savedYaw=a.yaw;this.savedPitch=a.pitch;p.vx=p.vz=0;p.sliding=false;this.yaw=yaw;this.pitch=-.06;this.born=m.time;this.state='drive';this.command={};this.nextMotor=m.time;this.reason='ENLACE ESTABLE';m.events.push({type:'rc-start',actor:a.id,position:spot});return true;
+  if(!spot)return false;this.owner=a;m.nuclear?.recordUse('rc',a);a.rcCharges--;m.supplies.cancel(a);a.arsenal.reload=null;a.held=null;a.spawnUntil=Math.min(a.spawnUntil,m.time);this.body.reset(spot);this.takeoff=spot.y;this.body.height=.36;this.savedYaw=a.yaw;this.savedPitch=a.pitch;p.vx=p.vz=0;p.sliding=false;this.yaw=yaw;this.pitch=-.06;this.born=m.time;this.state='drive';this.command={};this.nextMotor=m.time;this.reason='ENLACE ESTABLE';m.events.push({type:'rc-start',actor:a.id,position:spot});return true;
  }
  control(input){const c=this.command;c.x=input.x;c.z=input.z;c.sprint=input.sprint;c.jump=input.jump;c.fireStart=input.fireStart;this.yaw=input.yaw;this.pitch=clamp(input.pitch,-.85,.8);}
  stop(reason='SEÑAL PERDIDA'){if(!this.active)return;this.state='lost';this.until=this.match.time+1.1;this.reason=reason;this.body.vx=this.body.vy=this.body.vz=0;this.command={};Object.assign(this.body.previous,{x:this.body.x,y:this.body.y,z:this.body.z});this.match.events.push({type:'rc-lost',actor:this.owner.id});}
@@ -44,7 +44,8 @@ export class RemoteCar{
   p.vx+=clamp(wx*speed-p.vx,-response*dt,response*dt);p.vz+=clamp(wz*speed-p.vz,-response*dt,response*dt);
   if(age>=RC_CONNECT_SECONDS&&c.jump&&p.grounded&&m.world.clear(p.x,p.y+.05,p.z,p.height)){p.vy=5.4;p.grounded=false;}p.vy-=24*dt;
   const n=Math.max(1,Math.ceil(Math.max(p.speed,Math.abs(p.vy))*dt/.10));for(let i=0;i<n;i++)p.move(dt/n);
-  if(p.y< -5||!Number.isFinite(p.x+p.y+p.z)){this.stop();return;}
+  if(p.grounded)this.takeoff=p.y;
+  if(p.y<(m.level.orbital?this.takeoff-20:-5)||!Number.isFinite(p.x+p.y+p.z)){this.stop();return;}
   if(age>=RC_CONNECT_SECONDS)for(const a of m.actors){if(!a.alive||!m.enemy(this.owner,a)||m.time<a.spawnUntil||distance(p,a.body)>.76||Math.abs(p.y-a.body.y)>1.05)continue;const o={x:p.x,y:p.y+.24,z:p.z},t={x:a.body.x,y:a.body.y+.5,z:a.body.z};if(obstruction(m.world.colliders,o,t)>.999){this.explode();break;}}
 
   // Edge inputs are consumed once even if a simulation step runs without fresh input.

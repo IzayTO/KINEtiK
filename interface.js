@@ -23,7 +23,8 @@ export class GameInterface{
   if(e.type==='zone-captured')this.notice('ZONA '+e.zone+' CONTROLADA','Equipo '+team(e.team),e.team);
   if(e.type==='zone-neutralized')this.notice('ZONA '+e.zone+' NEUTRALIZADA','Captura en curso · '+team(e.team),e.team);
   if(e.type==='zone-defended')this.notice('ZONA '+e.zone+' DEFENDIDA','Equipo '+team(e.team)+' mantiene el control',e.team);
-  if(e.type==='airstrike-earned')this.notice('APOYO AÉREO DISPONIBLE','20 bajas · '+e.count+' carga(s) guardada(s)');
+  if(e.type==='meteor-call')this.notice('LLUVIA DE METEORITOS',e.ids.map(id=>this.match.level.islands[id-1].name).join(' · '));
+  if(e.type==='airstrike-earned')this.notice(this.match.orbit?'METEORITOS DISPONIBLES':'APOYO AÉREO DISPONIBLE','20 bajas · '+e.count+' carga(s) guardada(s)');
   if(e.type==='airstrike-called')this.notice('APOYO AÉREO EN CAMINO','Tres objetivos confirmados');
   if(e.type==='rc-earned')this.notice('RC EXPLOSIVO DISPONIBLE','10 bajas · '+e.count+' '+(e.count===1?'carga guardada':'cargas guardadas'));
  }
