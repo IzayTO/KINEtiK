@@ -1,3 +1,4 @@
+import {EARLY,EXPOSURE} from './galaxy-chaos.js';
 const $=id=>document.getElementById(id);
 export function outline(c,r){
  c.beginPath();for(const p of r.rim)c.lineTo(p.x,p.z);c.closePath();
@@ -23,10 +24,29 @@ export function orbitalChart(level,canvas,extent){
  }
  return canvas;
 }
-export function orbitalPlan(l,p,yaw){
+export function railRadar(c,m){
+ const chaos=m.orbit?.chaos;
+ if(!chaos||!['warning','off'].includes(chaos.phase))return;
+ const off=chaos.phase==='off';
+ c.save();c.lineWidth=1.9;c.lineCap='round';c.strokeStyle=off?'#354256':'#ff4545';
+ for(const id of chaos.selected){
+  const {a,b}=m.level.lines[id];
+  c.beginPath();c.moveTo(a.x,a.z);c.lineTo(b.x,b.z);c.stroke();
+  if(off){
+   const x=(a.x+b.x)*.5,z=(a.z+b.z)*.5;
+   c.fillStyle='#e78773';c.fillRect(x-1.35,z-1.35,2.7,2.7);
+  }
+ }
+ c.restore();
+}
+export function orbitalPlan(l,p,yaw,chaos){
  const islands=l.islands.map(r=>'<polygon stroke="#aac9e0" stroke-width=".48" fill="#344862" points="'+r.rim.map(v=>v.x+','+v.z).join(' ')+'"/>'+
   '<text fill="#fff" font-size="4" font-weight="700" x="'+r.x+'" y="'+r.z+'" text-anchor="middle">0'+r.id+' · '+r.name+'</text>').join('');
- const lines=l.lines.map(({a,b})=>'<path d="M'+a.x+' '+a.z+'L'+b.x+' '+b.z+'" stroke="#f3c28b" stroke-width=".71"/>').join('');
+ const lines=l.lines.map(({a,b,id})=>{
+  const state=chaos?.state(id);
+  const style=state==='off'?'stroke="#7d8295" stroke-dasharray="2 2"':state==='warning'?'stroke="#ff4e45"':'stroke="#f3c28b"';
+  return '<path d="M'+a.x+' '+a.z+'L'+b.x+' '+b.z+'" '+style+' stroke-width=".85"/>';
+ }).join('');
  return '<svg viewBox="-108 -101 216 202" aria-label="Circuito GALAXY">'+islands+lines+
   '<ellipse fill="#7584b444" stroke="#8697bd" cx="0" cy="0" rx="32" ry="11" transform="rotate(-34)"/><path transform="translate('+p.x+' '+p.z+') rotate('+(-yaw*180/Math.PI)+')" d="M0 -4L3 3L0 1L-3 3Z" fill="#fff2a0"/></svg>';
 }
@@ -34,13 +54,24 @@ export function magnetHUD(m){
  const a=m.player,badge=$('mag-shield'),flag=$('orbit-hazard');
  badge.hidden=!a.ride||!a.alive;
  if(!badge.hidden)$('mag-value').textContent=Math.ceil(a.magnetic);
- const o=a.orbit,s=o?.seconds||0,alarm=m.orbit&&o&&a.alive&&m.running&&!a.ride;
- const storm=alarm&&m.orbit.danger(o.island);
- flag.hidden=!alarm||(!storm&&s<390);
- if(!flag.hidden){
-  flag.textContent=storm?'METEORITOS  /  Busca un techo o cambia de isla':s>=420?
-   'RADIACIÓN CÓSMICA. Exposición crítica. Trasládate a otra isla':
-   'RADIACIÓN CÓSMICA  /  Exposición crítica en '+Math.ceil(420-s)+' s';
+ const o=a.orbit,s=(o?.seconds||0)+1e-7,chaos=m.orbit?.chaos;
+ if(!m.orbit||!a.alive||!m.running){flag.hidden=true;return;}
+ const lines=[];
+ if(chaos?.phase==='warning'){
+  lines.push('FALLO MAGNÉTICO EN '+Math.max(1,Math.ceil(chaos.edge-m.time-1e-7))+' s  /  Evita los cables rojos');
+ }else if(chaos?.phase==='off'&&!a.ride){
+  lines.push('7 ENLACES SIN SERVICIO  /  Vuelven en '+Math.max(1,Math.ceil(chaos.edge+5-m.time-1e-7))+' s');
+ }
+ if(chaos?.rain&&m.time-chaos.rain.start<3.2)lines.push('LLUVIA DE PERSEIDAS  /  7 ISLAS');
+ if(!a.ride&&o){
+  if(m.orbit.danger(o.island))lines.push('METEORITOS  /  Busca un techo o cambia de isla');
+  if(s>=EXPOSURE)lines.push('RADIACIÓN CÓSMICA. Exposición crítica. Trasládate a otra isla');
+  else if(s>=EARLY)lines.push('RADIACIÓN CÓSMICA  /  Exposición crítica en '+Math.ceil(EXPOSURE-s)+' s');
+ }
+ flag.hidden=!lines.length;
+ if(lines.length){
+  const text=lines.join('\n');
+  if(flag.textContent!==text){flag.style.whiteSpace='pre-line';flag.textContent=text;}
  }
 }
 export function strikeText(ui){

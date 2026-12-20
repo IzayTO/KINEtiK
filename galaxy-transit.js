@@ -3,7 +3,8 @@ import {distance,obstruction} from './navigation.js';
 import {clearance,contains} from './galaxy.js';
 import {clamp,BODY} from './physics.js';
 import {sheltered} from './galaxy-meteors.js';
-const SPEED=12,SEP=3;
+import {Chaos,EXPOSURE,EARLY} from './galaxy-chaos.js';
+const SPEED=17,SEP=3;
 const snap=p=>({x:p.x,y:p.y,z:p.z});
 export class OrbitalTraffic{
  constructor(m){
@@ -21,7 +22,8 @@ export class OrbitalTraffic{
    return from.ports.filter(p=>p.to===first.get(to.id));
   }));
  }
- reset(){
+ reset(start=false){
+  this.chaos=start&&this.m.config.environment==='caos'?new Chaos(this.m.level.lines):null;
   for(const stop of this.stops)stop.riders.length=0;
   for(const a of this.m.actors){a.ride=null;a.magnetic=0;a.placed=false;a.orbit=null;}
  }
@@ -58,7 +60,7 @@ export class OrbitalTraffic{
   const p=a.body,r=this.m.level.islandAt(p.x,p.z);
   const previous=a.orbit;
   a.placed=true;a.voidDeath=false;
-  a.orbit={island:r?.id||1,ground:p.y,seconds:0,next:420,lock:0,paid:false,goal:0,
+  a.orbit={island:r?.id||1,ground:p.y,seconds:0,next:EXPOSURE,lock:0,paid:false,goal:0,
    decide:this.m.time+2+a.id*.32,port:null,force:null};
   if(previous&&previous.island===a.orbit.island){
    for(const k of ['seconds','next','warned','paid'])a.orbit[k]=previous[k];
@@ -83,7 +85,9 @@ export class OrbitalTraffic{
   return q;
  }
  danger(id){return !!this.m.support?.shower?.ids.includes(id);}
+ state(port){return this.chaos?.state(port.line)||'live';}
  open(port){
+  if(this.state(port)==='off')return false;
   const {riders,l}=this.stops[port.line];
   return riders.every(b=>b.ride.dir===port.sign&&
    (port.sign===1?b.ride.s:l.length-b.ride.s)*l.len/l.length>=SEP-1e-7);
@@ -120,9 +124,9 @@ export class OrbitalTraffic{
    if(k===1){
     this.detach(a);
     if(dest.island!==v.src){
-     o.seconds=0;o.next=420;o.paid=false;o.warned=false;o.island=dest.island;o.decide=this.m.time+4+a.id%5;
+     o.seconds=0;o.next=EXPOSURE;o.paid=false;o.warned=false;o.island=dest.island;o.decide=this.m.time+4+a.id%5;
     }
-    o.port=null;o.force=null;o.arrivedAt=this.m.time;o.lock=this.m.time+.74;o.ground=p.y;
+    o.port=null;o.force=null;o.waiting=null;o.arrivedAt=this.m.time;o.lock=this.m.time+.74;o.ground=p.y;
     p.grounded=true;p.ground=this.m.world.support(p.x,p.y,p.z,.1,.2)?.c;p.groundTime=.1;p.coyote=.1;
     p.vx=p.vy=p.vz=0;p.state='QUIETO';p.previous.x=p.x;p.previous.y=p.y;p.previous.z=p.z;
     if(!a.human){a.nextSteer=a.nextDecision=a.nextTactic=a.nextRoute=0;a.stuck=0;a.lastProgress=snap(p);a.input.x=a.input.z=0;}
@@ -134,6 +138,7 @@ export class OrbitalTraffic{
  // Advance existing reservations together before checking either end for requests.
  step(dt){
   const m=this.m;
+  this.chaos?.advance(m);
   for(const a of m.actors)if(a.alive&&a.ride)this.ride(a,dt);
   for(const a of m.actors){
    if(!a.alive||a.ride||!a.orbit)continue;
@@ -142,7 +147,7 @@ export class OrbitalTraffic{
     o.ground=p.y;
     if(!a.dummy&&!m.nuclear.restricted&&m.time>=o.lock&&!(a.human?m.remote.engaged:m.botRemote.active&&m.botRemote.owner===a)){
      for(const q of r.ports)if(distance(q,p)<=1.04&&Math.abs(p.y-q.y)<.42){
-      if(this.mount(a,q))break;
+      if(this.state(q)!=='off'&&this.mount(a,q))break;
       if(!this.open(q)){
        const l=m.level.lines[q.line],out=(p.vx*l.dx+p.vz*l.dz)*q.sign;
        if(out>0){p.vx-=l.dx*q.sign*out;p.vz-=l.dz*q.sign*out;}
@@ -155,33 +160,62 @@ export class OrbitalTraffic{
    }
    if(a.ride||a.dummy||m.nuclear.restricted||!a.alive||o.arrivedAt===m.time)continue;
    o.seconds+=dt;
-   if(o.seconds>=390-1e-7&&!o.warned){o.warned=true;if(a.human)m.events.push({type:'radiation-alert',actor:0});}
+   if(o.seconds>=EARLY-1e-7&&!o.warned){o.warned=true;if(a.human)m.events.push({type:'radiation-alert',actor:0});}
    if(o.seconds+1e-7>=o.next){
-    if(a.human&&o.next===420)m.events.push({type:'radiation-alert',actor:0});
+    if(a.human&&o.next===EXPOSURE)m.events.push({type:'radiation-alert',actor:0});
     o.next++;m.damage(a,5,a,'radiation',{self:true,healthOnly:true,gunToken:null});
    }
   }
  }
  // Local walking plans terminate at a socket; a crossing starts a fresh plan on landing.
  transfer(b,id){
-  const o=b.orbit,ports=this.routes[o.island-1][id-1];if(!ports?.length)return null;
+  const o=b.orbit;let ports=this.routes[o.island-1][id-1];if(!ports?.length)return null;
+  if(this.chaos){
+   const r=this.ring[o.island-1];
+   let usable=ports.filter(q=>this.state(q)!=='off');
+   // A short outage costs less than a lap. For urgent evacuations take either safe exit.
+   if(!usable.length&&(o.force||this.danger(o.island))){
+    usable=r.ports.filter(q=>this.state(q)!=='off');
+   }
+   if(!usable.length){
+    o.port=null;
+    if(!o.waiting){
+     const socket=ports[b.id%ports.length],nodes=this.nodes[o.island-1];
+     let best=Infinity;
+     for(const n of nodes){
+      const d=distance(n,socket.land)+Math.abs(n.y-socket.y)*3+
+       (this.m.bots.some(a=>a!==b&&a.orbit?.waiting===n)?6:0);
+      if(d<best){o.waiting=n;best=d;}
+     }
+    }
+    b.state='ESPERA';return o.waiting||ports[0].land;
+   }
+   o.waiting=null;
+   const live=usable.filter(q=>this.state(q)!=='warning');
+   ports=live.length?live:usable;
+   if(ports.length===1){o.port=ports[0];return o.port;}
+  }
   if(!ports.includes(o.port)||!this.open(o.port)&&ports.some(x=>this.open(x))){
    const cost=q=>distance(b.body,q)+(this.open(q)?0:12)+this.stops[q.line].riders.length*3+
     (this.m.bots.filter(a=>a!==b&&a.alive&&a.orbit?.port===q).length*2);
-   o.port=cost(ports[0])<=cost(ports[1])?ports[0]:ports[1];
+   o.port=ports.reduce((a,q)=>cost(a)<=cost(q)?a:q);
   }
   return o.port;
  }
  target(b,g){
   const o=b.orbit,id=g.island||this.m.level.islandAt(g.x,g.z)?.id;
-  if(g.line!=null&&g.to&&g.island===o.island){o.port=g;return g;}
+  if(g.line!=null&&g.to&&g.island===o.island){
+   if(this.state(g)==='off')return this.transfer(b,g.to);
+   o.port=g;return g;
+  }
+  if(g!==o.waiting)o.waiting=null;
   if(id&&id!==o.island)return this.transfer(b,id)||g;
   o.port=null;return g;
  }
  strategy(b){
   const m=this.m,o=b.orbit,id=o.island;
   if(b.ride)return true;
-  if(this.danger(id)&&o.seconds<380){
+  if(this.danger(id)&&o.seconds<EXPOSURE-17){
    if(sheltered(m,b.body,b.body.height)){b.goal=null;b.path=[];b.input.x=b.input.z=0;b.state='A CUBIERTO';return true;}
    if(!o.hide||o.hide.island!==id||distance(o.hide,b.body)<.95){
     let cost=Infinity;
@@ -193,9 +227,10 @@ export class OrbitalTraffic{
    if(o.hide){m.setGoal(b,o.hide);b.state='REFUGIO';return true;}
   }else o.hide=null;
   if(o.force===id)o.force=null;
-  if(o.seconds>=370&&!o.force){
+  if(o.seconds>=EXPOSURE-22&&!o.force){
    const e=this.ring[id-1].ports;
-   o.force=(e.find(p=>!this.danger(p.to))||e[0]).to;
+   o.force=(e.find(p=>!this.danger(p.to)&&this.open(p)&&this.state(p)!=='warning')||
+    e.find(p=>this.state(p)!=='off'&&!this.danger(p.to))||e.find(p=>this.open(p))||e[0]).to;
   }
   if(o.force){b.state='EVACUAR';m.setGoal(b,this.transfer(b,o.force));return true;}
   if(b.carrying||m.objectives.active&&m.config.mode!=='confirmed'||b.target&&b.lastSeen>=m.time-.6&&distance(b.body,b.target.body)<24){
@@ -228,6 +263,13 @@ export class OrbitalTraffic{
   const p=b.body,o=b.orbit,r=this.ring[o.island-1],cmd=b.input;
   if(!p.grounded||b.ride)return;
   const q=o.port;
+  if(this.chaos?.phase==='off'){
+   for(const v of r.ports)if(this.state(v)==='off'&&distance(v,p)<1.68&&Math.abs(p.y-v.y)<.7){
+    const d=distance(v.land,p)||1;
+    p.vx=p.vz=0;p.sliding=false;cmd.x=(v.land.x-p.x)/d;cmd.z=(v.land.z-p.z)/d;
+    cmd.yaw=0;cmd.sprint=cmd.jump=cmd.slide=false;return;
+   }
+  }
   if(q&&distance(q,p)<2.8&&Math.abs(p.y-q.y)<.55&&this.m.nav.walkable(p,q)>=0){
    const d=distance(q,p)||1;
    cmd.x=(q.x-p.x)/d;cmd.z=(q.z-p.z)/d;cmd.yaw=0;cmd.slide=cmd.jump=cmd.sprint=false;

@@ -4,6 +4,7 @@ import {andromeda} from './galaxy-core.js';
 import {surfaceAtlas} from './galaxy-atlas.js';
 import {workshop,lithosphere} from './galaxy-mesh.js';
 import {buildCampus,terminals,aprons} from './galaxy-architecture.js';
+import {RailLights} from './galaxy-signals.js';
 import {fieldFX} from './galaxy-effects.js';
 
 export function buildGalaxy(v,image=null){
@@ -15,13 +16,18 @@ export function buildGalaxy(v,image=null){
   m.userData.atomicBaked=true;m.forceSinglePass=true;return m;
  };
  const body=texture(maps.atlas),mats={base:body,trim:body,detail:body,stone:texture(maps.stone),
+   signal:texture(maps.atlas,{fog:false,toneMapped:false}),
    shadow:texture(maps.atlas,{transparent:true,depthWrite:false}),
    glass:texture(maps.atlas,{transparent:true,opacity:.28,depthWrite:false})};
+ // The stone atlas is sRGB. A neutral 192/255 tint is ~75% in display space.
+ mats.stone.color.setHex(0xc0c0c0);
+ const signals=new RailLights();
  for(const r of level.islands){
   const b=workshop(r);lithosphere(r,b);buildCampus(r,b);terminals(r,level,b);aprons(r,b);
   root.add(b.group);
   for(const [k,data] of Object.entries(b.buckets)){
    const g=data.bake();if(!g)continue;
+   if(k==='signal'&&!image)signals.add(g.attributes.color.setUsage(T.DynamicDrawUsage),b.signals);
    const mesh=new T.Mesh(g,mats[k]);mesh.name=r.name+'/'+k;b.group.add(mesh);
    if(k==='detail'||k==='trim'||k==='shadow')detail.push({mesh,r,trim:k==='trim'});
    else solid.push(mesh);
@@ -51,10 +57,12 @@ export function buildGalaxy(v,image=null){
    const range=(profile.detail||65)*(trim?.68:1)+r.w*.46;
    mesh.visible=(!trim||profile.particles>.5)&&((p.x-r.x)**2+(p.z-r.z)**2<range*range);
   }
+  signals.update(m.orbit?.chaos,m.time);
   effects?.update(m,v.camera,profile.particles);
  }
+ function reset(){signals.reset();effects?.reset();}
  function dispose(){
-  if(disposed)return;disposed=true;
+  if(disposed)return;disposed=true;reset();
   const materials=new Set(Object.values(mats)),textures=new Set(Object.values(maps)),geos=new Set();
   for(const group of [root,dynamic])if(group){
    group.traverse(o=>{
@@ -70,5 +78,5 @@ export function buildGalaxy(v,image=null){
    for(const mesh of [root,...solid]){const i=list.indexOf(mesh);if(i!==-1)list.splice(i,1);}
   }
  }
- return {update,setProfile,dispose};
+ return {update,setProfile,reset,dispose};
 }

@@ -4,6 +4,8 @@ import {atomicAlarm,atomicAlarmPhase,atomicFade,ALARM_SECONDS,ATOMIC_FLIGHT_STAR
 import {createAudioBank,BANK_SECONDS} from './audio-bank.js';
 // Original procedural sounds. Distance culling, priority stealing and bounded voices.
 const PRESETS={
+ 'caos-warn':['interface',.37,1970,.26,4],'caos-online':['interface',.29,1220,.19,3],
+ 'caos-sky':['effects',1.45,2470,.105,1],'caos-dust':['effects',.20,3670,.17,1],
  'meteor-call':['effects',1.96,540,.47,4],
  singularity:['weapons',.74,780,.73,5],'sng-lock':['weapons',1.08,1250,.29,3],
  'sng-open':['effects',.59,122,.66,5],'sng-swallow':['effects',.84,220,.75,6],
@@ -49,7 +51,12 @@ export class AudioFX{
   const ctx=this.ctx,t=ctx.currentTime,source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),envelope=ctx.createGain(),panner=ctx.createStereoPanner?ctx.createStereoPanner():ctx.createGain();const baked=this.bank[kind];source.buffer=baked||this.noise;source.playbackRate.value=kind==='atomic-pulse'?1-.085*(this.atomicStage||1):baked?.96+Math.random()*.08:category==='steps'?.85:1;
   if(lowAmmo)source.playbackRate.value*=1.045+.065*lowAmmo;
   filter.type=baked?'lowpass':category==='steps'||kind==='land'?'lowpass':'bandpass';filter.frequency.setValueAtTime(baked?16000:freq,t);filter.frequency.exponentialRampToValueAtTime(baked?9000-2400*lowAmmo:Math.max(60,freq*.35),t+duration);filter.Q.value=kind==='shield-hit'?5:.65;
-  envelope.gain.setValueAtTime(.0001,t);envelope.gain.linearRampToValueAtTime(gain,t+.006);if(baked){envelope.gain.setValueAtTime(gain,t+Math.max(.008,duration-.025));envelope.gain.linearRampToValueAtTime(.0001,t+duration);}else envelope.gain.exponentialRampToValueAtTime(.0001,t+duration);if(kind==='meteor-call'){
+  envelope.gain.setValueAtTime(.0001,t);envelope.gain.linearRampToValueAtTime(gain,t+.006);if(baked){envelope.gain.setValueAtTime(gain,t+Math.max(.008,duration-.025));envelope.gain.linearRampToValueAtTime(.0001,t+duration);}else envelope.gain.exponentialRampToValueAtTime(.0001,t+duration);if(kind==='caos-sky'){
+   filter.Q.value=2.2;filter.frequency.exponentialRampToValueAtTime(440,t+duration);
+   envelope.gain.cancelScheduledValues(t);envelope.gain.setValueAtTime(.0001,t);
+   envelope.gain.linearRampToValueAtTime(gain,t+.39);envelope.gain.exponentialRampToValueAtTime(.0001,t+duration);
+  }
+  if(kind==='meteor-call'){
    filter.frequency.cancelScheduledValues(t);filter.frequency.setValueAtTime(1780,t);
    filter.frequency.exponentialRampToValueAtTime(124,t+1.84);
    envelope.gain.cancelScheduledValues(t);envelope.gain.setValueAtTime(.0001,t);
@@ -57,7 +64,7 @@ export class AudioFX{
   }
   if(panner.pan)panner.pan.value=pan;
   source.connect(filter);filter.connect(envelope);envelope.connect(panner);panner.connect(this.master);const voice={source,filter,envelope,panner,priority,kind};this.voices.push(voice);
-  if(!baked&&['ping-danger','airstrike-earned','airstrike-called','rc-start','rc-earned','rc-lost','shield-hit','spawn','supply','ping','elimination','capture','zone-captured','flag-taken','flag-return'].includes(kind)){const tone=ctx.createOscillator(),tg=ctx.createGain();tone.type=['spawn','supply','ping'].includes(kind)?'sine':'triangle';const hz=kind==='shotgun'?75:kind==='rifle'?130:kind==='elimination'?140:freq*.42;tone.frequency.setValueAtTime(hz,t);tone.frequency.exponentialRampToValueAtTime(kind==='spawn'||kind==='supply'?hz*1.6:hz*.45,t+duration);tg.gain.setValueAtTime(gain*.35,t);tg.gain.exponentialRampToValueAtTime(.0001,t+duration);tone.connect(tg);tg.connect(panner);tone.start(t);tone.stop(t+duration);voice.tone=tone;voice.tg=tg;}
+  if(!baked&&['caos-warn','caos-online','ping-danger','airstrike-earned','airstrike-called','rc-start','rc-earned','rc-lost','shield-hit','spawn','supply','ping','elimination','capture','zone-captured','flag-taken','flag-return'].includes(kind)){const tone=ctx.createOscillator(),tg=ctx.createGain();tone.type=['spawn','supply','ping'].includes(kind)?'sine':'triangle';const hz=kind==='shotgun'?75:kind==='rifle'?130:kind==='elimination'?140:freq*.42;tone.frequency.setValueAtTime(hz,t);tone.frequency.exponentialRampToValueAtTime(kind==='spawn'||kind==='supply'||kind==='caos-online'?hz*1.6:hz*.45,t+duration);tg.gain.setValueAtTime(gain*.35,t);tg.gain.exponentialRampToValueAtTime(.0001,t+duration);tone.connect(tg);tg.connect(panner);tone.start(t);tone.stop(t+duration);voice.tone=tone;voice.tg=tg;}
   source.start(t,baked?0:Math.random()*.25);if(!secondary&&this.pending.length<24){const delay=kind==='rifle'?.09:kind==='pump'?.12:0;if(delay)this.pending.push({kind:'casing',at:t+delay,position:position?{...position}:null});}source.stop(t+duration);source.onended=()=>{const i=this.voices.indexOf(voice);if(i>=0)this.voices.splice(i,1);source.disconnect();filter.disconnect();envelope.disconnect();panner.disconnect();voice.tone?.disconnect();voice.tg?.disconnect();};
  }
  breathe(level,phase){
@@ -151,9 +158,14 @@ export class AudioFX{
   }
   if(!fields?.count)voices.length=0;
  }
+ stopOrbit(){
+  for(const v of this.voices)if(v.kind?.startsWith('caos-')||v.kind==='meteor-call'){
+   v.source.stop();v.tone?.stop();
+  }
+ }
  suspend(){
-  this.magnetic(null);this.gravity(null);
-  for(const v of this.voices)if(v.kind==='meteor-call'||v.kind==='singularity'||v.kind?.startsWith('sng-'))v.source.stop();
+  this.stopOrbit();this.magnetic(null);this.gravity(null);
+  for(const v of this.voices)if(v.kind==='singularity'||v.kind?.startsWith('sng-'))v.source.stop();
   this.breathe(0,0);stopWeather(this);
   this.atomic(null);this.aircraft(null);this.motor(false);this.pending.length=0;
   // Pause the world mix. Menu and presentation cues use a separate output

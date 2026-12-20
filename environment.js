@@ -125,8 +125,8 @@ export class NightEnvironment{
  }
  setMode(mode){
   if(this.view.level.orbital){
-   this.mode='space';this.night=false;this.dayFog.setHex(0x060916);
-   this.galaxy??=buildGalaxy(this.view);return;
+   this.mode=mode==='caos'?'caos':'space';this.night=false;this.dayFog.setHex(0x060916);
+   this.galaxy??=buildGalaxy(this.view);this.galaxy.reset();return;
   }
   if(this.view.level.airliner){
    const target=cabinMode(mode);

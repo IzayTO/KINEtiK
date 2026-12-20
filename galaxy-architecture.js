@@ -251,6 +251,7 @@ function ornament(q,b){
 export function terminals(r,l,b){
  const {frame,local,box,beam,flat,panel}=b;
  for(const p of r.ports){
+  const start=b.buckets.signal.rgb.length;
   const v=local(p),line=l.lines[p.line],a=Math.atan2(-line.dx,line.dz)-r.a,s=p.line%2?-1:1,q=p.sign;
   frame(v.x,0,v.z,a);
   // Offset the cantilever so an arrival never passes through a support.
@@ -258,27 +259,30 @@ export function terminals(r,l,b){
   box(s*1.36,.44,0,.79,.9,.96,U.vent,silver);
   box(s*1.36,1.7,0,.48,1.64,.74,U.gate,ink);
   for(const side of [-1,1]){
-   panel(s*1.36,1.8,side*.38,.42,1.1,U.number+p.to-1,snow,1,side);
-   box(s*1.36,1.1,side*.42,.36,.077,.065,U.guide,snow,1.32);
+   panel(s*1.36,1.8,side*.38,.42,1.1,U.number+p.to-1,snow,1,side,'signal');
+   box(s*1.36,1.1,side*.42,.36,.077,.065,U.guide,snow,1.32,'signal');
    beam([s*1.34,2.1,side*.26],[s*.68,2.84,side*.26],.085,1,silver);
   }
   box(s*.62,2.91,0,2.18,.32,.72,U.vent,ink);
   box(0,2.68,0,.62,.35,.84,U.alloy,brass);
-  box(0,2.95,0,.49,.18,.77,U.guide,snow,1.35);
+  box(0,2.95,0,.49,.18,.77,U.guide,snow,1.35,'signal');
   box(s*.7,3.42,0,1.78,.71,.24,U.slab,black);
-  panel(s*.7,3.42,-q*.13,1.65,.64,U.sign+p.to-1,snow,1,-q);
+  panel(s*.7,3.42,-q*.13,1.65,.64,U.sign+p.to-1,snow,1,-q,'signal');
   flat(0,.019,-.56*q,1.87,2.38,U.tread,silver);
   for(const side of [-1,1]){
-   flat(side*.86,.03,-.57*q,.071,2.28,U.warm,snow,1.2);
-   for(let j=0;j<3;j++)beam([side*.53,.049,-q*(1.5-j*.52)],[0,.049,-q*(1.24-j*.52)],.035,U.guide,snow,1.1);
+   flat(side*.86,.03,-.57*q,.071,2.28,U.warm,snow,1.2,'signal');
+   for(let j=0;j<3;j++)beam([side*.53,.049,-q*(1.5-j*.52)],[0,.049,-q*(1.24-j*.52)],.035,U.guide,snow,1.1,'signal');
   }
+  const range={line:p.line,start,end:b.buckets.signal.rgb.length};
+  b.signals.push(range);
   if(q<0)continue;
   const P=(i,k)=>[k,2.51+(line.b.y-line.a.y)*i/12+.62*Math.sin(Math.PI*i/12),line.len*i/12];
   for(let i=0;i<12;i++){
    beam(P(i,0),P(i+1,0),.064,0,ink);
-   for(const side of [-1,1])beam(P(i,.057*side),P(i+1,.057*side),.027,U.wire,snow,1.52);
-   if(i%3===1)beam(P(i,0),P(i+.13,0),.092,U.warm,snow,1.32);
+   for(const side of [-1,1])beam(P(i,.057*side),P(i+1,.057*side),.027,U.wire,snow,1.52,'signal');
+   if(i%3===1)beam(P(i,0),P(i+.13,0),.092,U.warm,snow,1.32,'signal');
   }
+  range.end=b.buckets.signal.rgb.length;
  }
 }
 
@@ -295,7 +299,7 @@ export function aprons(r,b){
   }
   return null;
  }
- function path(a,c,width){
+ function path(a,c,width,rail=false){
   const D=Math.hypot(c.x-a.x,c.z-a.z);
   if(D<.5)return;
   const dx=(c.x-a.x)/D,dz=(c.z-a.z)/D,count=Math.ceil(D/1.64);
@@ -310,14 +314,15 @@ export function aprons(r,b){
    for(const s of [-1,1]){
     const k=width*s;
     face([Q(i+.05,k*.8,.037),Q(i+.05,k*.89,.037),Q(i+.95,k*.89,.037),Q(i+.95,k*.8,.037)],
-     i%4?0:U.warm,i%4?silver:snow,i%4?0:.85,.83,'detail');
+     i%4?0:U.warm,i%4?silver:snow,i%4?0:.85,.83,rail&&i%4===0?'signal':'detail');
    }
   }
  }
  for(const port of r.ports){
-  const a=local(port.land),v=local(port);
+  const a=local(port.land),v=local(port),start=b.buckets.signal.rgb.length;
   path({x:v.x+(a.x-v.x)*.59,z:v.z+(a.z-v.z)*.59},
-    {x:a.x+(a.x-v.x)*(r.w>36?1.18:.21),z:a.z+(a.z-v.z)*(r.w>36?1.18:.21)},.83);
+    {x:a.x+(a.x-v.x)*(r.w>36?1.18:.21),z:a.z+(a.z-v.z)*(r.w>36?1.18:.21)},.83,true);
+  b.signals.push({line:port.line,start,end:b.buckets.signal.rgb.length});
  }
  // Different approach axes keep the wayfinding legible from the opposite island.
  if(r.id===1){

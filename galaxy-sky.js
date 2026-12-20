@@ -30,7 +30,9 @@ float fbm(vec3 p){float clouds=.52*noise3(p)+.27*noise3(p*2.07+4.3);if(skyDetail
         float dust=(band*arm*structure+bulge*.30)*(1.-rift*riftMask*.89)*(1.-branch*.60);
         float veil=night*milkyOn;
         vec3 color=mix(vec3(.053,.065,.078),vec3(.104,.089,.069),central*.82);
-        gl_FragColor=vec4(color*dust*veil*skyGain,1.);
+        // A faint outer disc leaves the original dark rift intact.
+        float skirt=exp(-abs(lat+bend)*6.4)*(.34+.66*clouds);
+        gl_FragColor=vec4(vec3(.004,.006,.012)+color*(dust+.14*skirt)*veil*skyGain,1.);
       }`;
 
 
@@ -50,14 +52,16 @@ export class Cosmos{
   this.stars=new T.Points(g,new T.ShaderMaterial({uniforms:this.u,depthWrite:false,depthTest:true,blending:T.AdditiveBlending,toneMapped:false,
    vertexShader:`attribute float magnitude;attribute vec3 starColor;uniform mat4 field;uniform float night,pixelRatio,mode,starLimit;varying vec3 vColor;varying float vAlpha;
     void main(){vec3 dir=mat3(field)*position;vec3 vd=mat3(viewMatrix)*dir;vec4 p=projectionMatrix*vec4(vd,1.);float visible=1.-smoothstep(starLimit-.5,starLimit+.22,magnitude);gl_Position=p.w>0.?vec4(p.xy,p.w,p.w):vec4(2.,2.,2.,1.);
-    float strength=clamp(pow(10.,-.145*(magnitude-1.)),.14,1.55)*1.22;
-    gl_PointSize=(mix(1.35,1.95,mode)+clamp(5.4-magnitude,0.,6.)*.47)*pixelRatio;
-    vAlpha=visible*strength*night*(p.w>0.?1.:0.);vColor=mix(mix(vec3(.89,.93,1.),vec3(1.),starColor.r),starColor,mode);}`,
-   fragmentShader:`varying vec3 vColor;varying float vAlpha;void main(){vec2 q=gl_PointCoord*2.-1.;float r=dot(q,q);float core=exp(-4.5*r)*(1.-smoothstep(.52,1.,r));gl_FragColor=vec4(vColor*vAlpha*core*1.3,1.);}`
+    float rank=clamp((8.1-magnitude)/7.2,0.,1.);
+    float strength=clamp(pow(10.,-.127*(magnitude-1.)),.136,1.35)*2.18;
+    gl_PointSize=(2.05+rank*1.8+rank*rank*4.45)*clamp(pixelRatio,1.,1.8);
+    vAlpha=visible*strength*night*(p.w>0.?1.:0.);vColor=mix(vec3(.89,.93,1.),starColor,.76);}`,
+   fragmentShader:`varying vec3 vColor;varying float vAlpha;void main(){vec2 q=gl_PointCoord*2.-1.;float r=dot(q,q);float core=exp(-5.7*r);float haze=.14*exp(-2.3*r);
+    gl_FragColor=vec4(vColor*vAlpha*(core+haze)*(1.-smoothstep(.55,1.,r))*1.32,1.);}`
   }));this.stars.frustumCulled=false;this.stars.renderOrder=10001;this.root.add(this.stars);this.count=catalog.length/4;
   this.q.copy(this.base);this.field.makeRotationFromQuaternion(this.q);
   this.u.galacticNormal.value.copy(GN).applyQuaternion(this.q);this.u.galacticCenter.value.copy(GC).applyQuaternion(this.q);this.u.galacticTangent.value.copy(GT).applyQuaternion(this.q);
-  this.u.skyGain.value=1.8;this.u.night.value=1;this.u.starLimit.value=7.95;
+  this.u.skyGain.value=3.45;this.u.night.value=1;this.u.starLimit.value=8.24;
   this.stars.onBeforeRender=r=>this.u.pixelRatio.value=r.getPixelRatio();
  }
  dispose(){this.root.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});this.root.removeFromParent();}

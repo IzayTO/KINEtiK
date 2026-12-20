@@ -45,7 +45,7 @@ class MeshData{
 export function workshop(r){
  const rng=randomStream(912+r.id*101),group=new T.Group();
  group.position.set(r.x,r.y,r.z);group.rotation.y=-r.a;group.name=r.name;
- const buckets={};for(const k of ['stone','base','detail','glass','trim','shadow'])buckets[k]=new MeshData(r,k);
+ const buckets={};for(const k of ['stone','base','detail','glass','trim','shadow','signal'])buckets[k]=new MeshData(r,k);
  let x=0,y=0,z=0,c=1,s=0,k=1,active='base';
  const frame=(X=0,Y=0,Z=0,a=0,scale=1,key='base')=>{x=X;y=Y;z=Z;c=Math.cos(a);s=Math.sin(a);k=scale;active=key;};
  const pt=(u,h,v)=>vec(x+k*(c*u-s*v),y+k*h,z+k*(s*u+c*v));
@@ -107,7 +107,7 @@ export function workshop(r){
    last=row;
   }
  }
- return {group,buckets,frame,pt,local,face,box,panel,flat,beam,tube,rock,rng,accent:accents[r.id-1]};
+ return {group,buckets,signals:[],frame,pt,local,face,box,panel,flat,beam,tube,rock,rng,accent:accents[r.id-1]};
 }
 export function lithosphere(r,b){
  const {frame,pt,local,face,rock,tube,beam,rng}=b;
