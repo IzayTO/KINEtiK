@@ -19,8 +19,8 @@ export function buildGalaxy(v,image=null){
    signal:texture(maps.atlas,{fog:false,toneMapped:false}),
    shadow:texture(maps.atlas,{transparent:true,depthWrite:false}),
    glass:texture(maps.atlas,{transparent:true,opacity:.28,depthWrite:false})};
- // The stone atlas is sRGB. A neutral 192/255 tint is ~75% in display space.
- mats.stone.color.setHex(0xc0c0c0);
+ // Display-space tint relative to the previous #c0c0c0 basalt. Keep the blue relief.
+ mats.stone.color.setHex(0x81899a);
  const signals=new RailLights();
  for(const r of level.islands){
   const b=workshop(r);lithosphere(r,b);buildCampus(r,b);terminals(r,level,b);aprons(r,b);

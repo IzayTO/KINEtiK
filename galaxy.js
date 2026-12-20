@@ -2,6 +2,7 @@
 // Shared by collision, chart, render batches and the magnetic railway.
 import {rectPoly,makeCollider,clamp} from './physics.js';
 import {distance,randomStream} from './navigation.js';
+import {mountPanels} from './galaxy-supplies.js';
 import {installations} from './galaxy-sites.js';
 const TAU=2*Math.PI;
 const specs=[
@@ -130,6 +131,7 @@ export function createGalaxy(){
  });
  const p=at(1,0,16);
  l.spawn={...p,yaw:Math.atan2(p.x,p.z)};
+ l.reactiveSites=mountPanels(l,point);
  // Per-island broad phase for line of sight, ballistic rays and occlusion.
  Object.defineProperty(solids,'sectors',{value:islands});
  return l;

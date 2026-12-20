@@ -20,9 +20,17 @@ export function contact(ray,body,lower,upper){
 const FADE=.55,EPS=1e-7;
 export class Perseids{
  constructor(start,duration,seed){
+  this.list=[];this.free=[];this.aim={};this.from={};this.near=[];this.next=Array(7);
+  this.restart(start,duration,seed);
+ }
+ restart(start,duration,seed){
+  this.recycle();
   this.start=start;this.end=start+duration;this.rng=randomStream(seed);
-  this.skyAt=start;this.tickAt=start;this.next=Array(7).fill(start);
-  this.near=[];this.list=[];this.free=[];this.aim={};this.from={};this.last=start;
+  this.skyAt=start;this.tickAt=start;this.next.fill(start);
+  this.near.length=0;this.last=start;
+ }
+ recycle(){
+  while(this.list.length)this.free.push(this.list.pop());
  }
  launch(m,r,actor=null){
   const rng=this.rng,end=this.aim,from=this.from;
@@ -33,7 +41,7 @@ export class Perseids{
    const b=actor.body,t=rng()*6.283185,d=4.6*Math.sqrt(rng());
    end.x=b.x+Math.cos(t)*d;end.y=b.y+.86;end.z=b.z+Math.sin(t)*d;
   }
-  const angle=.66+(rng()-.5)*2.35,tilt=.22+rng()*.82,h=24+rng()*19;
+  const angle=.66+(rng()-.5)*.62,tilt=.22+rng()*.82,h=24+rng()*19;
   const sx=Math.cos(angle)*tilt,sz=Math.sin(angle)*tilt;
   from.x=end.x+sx*h;from.y=end.y+h;from.z=end.z+sz*h;
   if(actor){
@@ -52,7 +60,7 @@ export class Perseids{
  }
  update(m){
   const now=m.time,t=now+EPS;
-  if(t>=this.end+FADE)return false;
+  if(t>=this.end+FADE){this.recycle();return false;}
   if(t>=this.end)return true; // Only the short visual tail remains. No spawns, checks or sound.
   const rng=this.rng;
   if(t>=this.skyAt){

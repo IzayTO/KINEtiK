@@ -29,7 +29,11 @@ export function mapProps(map,solids,placements=sites[map]){
    placed.push(best);return best;
   });
  }
- return placements.map(([kind,x,y,z,degrees],id)=>{
+ return assembleProps(solids,placements);
+}
+export function assembleProps(solids,placements,offset=0){
+ return placements.map(([kind,x,y,z,degrees],index)=>{
+  const id=offset+index;
   const panel=kind==='panel',drum=kind==='drum',yaw=(degrees||0)*Math.PI/180;
   const w=panel?.77:drum?.77:.54,h=panel?.90:drum?1.04:1.36,d=panel?.42:w;
   const poly=rectPoly(x,z,w,d,yaw);

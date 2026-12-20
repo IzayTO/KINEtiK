@@ -42,7 +42,8 @@ export class OrbitalTraffic{
    const start=Math.floor(m.rng()*list.length);
    for(let i=0;i<Math.min(list.length,12);i++){
     const n=list[(start+Math.floor(i*list.length/12))%list.length];
-    if(m.crates.some(c=>distance(n,c)<1.6))continue;
+    if(m.crates.some(c=>distance(n,c)<1.6)||
+       m.level.reactiveSites.some(p=>p.island===r.id&&Math.abs(p.y-n.y)<2&&distance(n,p)<1.85))continue;
     let s=m.rng()*6-cost;
     for(const b of others){
      const d=distance(n,b.body);if(d<2){s-=400;break;}

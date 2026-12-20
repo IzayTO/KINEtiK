@@ -3,6 +3,7 @@ import {GunGame,goalFor} from './gun-game.js';
 import {armamentEntry,LoadoutDraft,normalizeLoadout,usesPersonalLoadout,SLOT_COUNT} from './armament.js';
 import {cabinMode,cabinDark,cabinClimate,cabinSpawn,cabinCrates} from './stratos09.js';
 import {MatchWeather} from './weather.js';
+import {distribute} from './galaxy-supplies.js';
 import {ReactiveProps} from './reactive-props.js';
 import {Nuclear} from './nuclear.js';
 import {Accolades} from './accolades.js';
@@ -57,7 +58,7 @@ export class Match{
   return this.crateCandidates;
  }
  shuffleCrates(){
-  if(this.orbit)return;
+  if(this.orbit)return distribute(this);
   if(this.level.airliner)return cabinCrates(this);
   const candidates=this.crateLocations();
   const placed=[];

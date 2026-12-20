@@ -58,7 +58,11 @@ function flush(mesh){
 }
 export class ReactiveView{
  constructor(view){
-  this.view=view;this.group=new T.Group();this.group.visible=false;view.scene.add(this.group);this.entries=[];this.batches=[];
+  this.view=view;
+  if(!view.level.orbital)this.prepare(view);
+ }
+ prepare(view){
+  this.group=new T.Group();this.group.visible=false;view.scene.add(this.group);this.entries=[];this.batches=[];
   const sites=view.level.reactiveSites||[],map=scorch();this.textures=[map];
   const clean=new T.MeshLambertMaterial({vertexColors:true}),burn=new T.MeshLambertMaterial({vertexColors:true,map});
   this.materials=[clean,burn];this.geometries=[];
@@ -67,7 +71,7 @@ export class ReactiveView{
    const g=casing(kind,mounted);this.geometries.push(g);
    const pair=[clean,burn].map(m=>{const mesh=new T.InstancedMesh(g,m,rows.length);mesh.frustumCulled=false;this.group.add(mesh);this.batches.push(mesh);return mesh;});
    rows.forEach((p,i)=>{temp.position.set(p.x,p.y,p.z);temp.rotation.set(0,p.yaw,0);temp.scale.setScalar(1);temp.updateMatrix();
-    this.entries[p.id]={pair,i,matrix:temp.matrix.clone(),damaged:null};});
+    this.entries[p.id]={kind:p.kind,pair,i,matrix:temp.matrix.clone(),damaged:null};});
   }
   const tex=cloudTexture();this.textures.push(tex);
   const smoke=new T.MeshBasicMaterial({map:tex,transparent:true,opacity:.78,depthWrite:false});
@@ -85,9 +89,18 @@ export class ReactiveView{
   this.smoke=fx(plane,smoke,12);this.smoke.renderOrder=4;this.flame=fx(plane,flame,11);this.flame.renderOrder=5;this.arc=fx(bolt,spark,4);
  }
  update(m,camera){
+  // GALAXY rolls its floor items when the match starts. Reuse the casing
+  // batches on restarts and refresh only their transforms.
+  const moved=m.level.orbital&&this.placement!==m.level.reactiveSites;
+  if(moved&&this.group&&(this.entries.length!==m.reactive.items.length||
+     m.reactive.items.some(p=>this.entries[p.id].kind!==p.kind)))this.dispose();
+  if(!this.group)this.prepare(this.view);
+  if(moved)this.placement=m.level.reactiveSites;
   this.group.visible=true;
   const zero=this.zero??=new T.Matrix4().makeScale(0,0,0);
-  for(const p of m.reactive.items){const s=this.entries[p.id],damaged=!!p.owner;if(s.damaged===damaged)continue;s.damaged=damaged;
+  for(const p of m.reactive.items){const s=this.entries[p.id],damaged=!!p.owner;
+   if(moved)s.matrix.setPosition(p.x,p.y,p.z);
+   else if(s.damaged===damaged)continue;s.damaged=damaged;
    s.pair.forEach((mesh,j)=>{mesh.setMatrixAt(s.i,!!j===damaged?s.matrix:zero);mesh.instanceMatrix.needsUpdate=true;});}
   const ratio=this.view.graphics?.particles??1;
   const {flame,smoke,arc}=this;flame.count=smoke.count=arc.count=0;
@@ -113,5 +126,5 @@ export class ReactiveView{
   }
   flush(smoke);flush(flame);flush(arc);
  }
- dispose(){this.group.removeFromParent();for(const m of this.batches)m.dispose();for(const g of this.geometries)g.dispose();for(const m of this.materials)m.dispose();for(const t of this.textures)t.dispose();}
+ dispose(){if(!this.group)return;this.group.removeFromParent();this.group=null;this.placement=null;for(const m of this.batches)m.dispose();for(const g of this.geometries)g.dispose();for(const m of this.materials)m.dispose();for(const t of this.textures)t.dispose();}
 }

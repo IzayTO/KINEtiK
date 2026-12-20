@@ -3,7 +3,7 @@ import {Perseids} from './galaxy-perseids.js';
 
 // All boundaries are absolute simulation times. No wall clock, render or audio timers.
 export const EXPOSURE=120,EARLY=EXPOSURE-30;
-const PERIOD=30,WARN=5,OUT=5,RESTORE=.32,SHOWER=300,DURATION=15,EPS=1e-7;
+const PERIOD=20,WARN=5,OUT=5,RESTORE=.32,SHOWER=60,DURATION=15,EPS=1e-7;
 export class Chaos{
  constructor(lines,seed=Math.floor(Math.random()*4294967296)){
   this.random=randomStream(seed);this.seed=seed;
@@ -47,7 +47,9 @@ export class Chaos{
   const index=Math.floor(t/SHOWER),start=index*SHOWER;
   if(index>this.rainIndex&&t<start+DURATION){
    this.rainIndex=index;
-   this.rain=new Perseids(start,DURATION,this.seed+index*2371);
+   if(this.pool)this.pool.restart(start,DURATION,this.seed+index*2371);
+   else this.pool=new Perseids(start,DURATION,this.seed+index*2371);
+   this.rain=this.pool;
   }
   if(this.rain&&!this.rain.update(m))this.rain=null;
  }

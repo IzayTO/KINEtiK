@@ -1,3 +1,4 @@
+import {radiant} from './galaxy-radiant.js';
 import * as T from './three.module.min.js';
 import {radial} from './galaxy-core.js';
 import {randomStream} from './navigation.js';
@@ -34,83 +35,30 @@ export function fieldFX(root){
   t.updateMatrix();mesh.setMatrixAt(mesh.count++,t.matrix);return true;
  }
  const rot=new T.Quaternion(),angles=new T.Euler();
- // Only created for a live CAOS shower. One batch each for streaks, tips and embers.
- function createDust(){
-  const stream=randomStream(92873),distant=[];
-  const hot=()=>{const m=basic(0xffffff,true);m.toneMapped=false;return m;};
-  const ribbons=pool(new T.CylinderGeometry(.001,1,1,4,1,true),hot(),640);
-  const beads=pool(new T.OctahedronGeometry(1),hot(),640);
-  const embers=pool(new T.OctahedronGeometry(1),hot(),112);
-  // Horizon trails are tangent to an outer cylinder. Overhead ones stay above
-  // the tallest building, so decorative particles cannot impersonate local hits.
-  for(let i=0;i<340;i++){
-   const a=stream()*Math.PI*2,co=Math.cos(a),si=Math.sin(a),high=i%4===0;
-   const radius=high?stream()*135:154+stream()*34,speed=25+stream()*57;
-   const turn=(stream()>.26?1:-1)*(.31+stream()*.67),slope=.45+stream()*.51;
-   const span=Math.hypot(turn,slope),duration=.46+stream()*.79;
-   distant.push({x:co*radius,z:si*radius,y:high?123+stream()*39:-35+stream()*164,
-    dx:si*turn/span,dy:-slope/span,dz:-co*turn/span,speed,duration,
-    length:7+stream()*24,width:.065+.165*stream()**2,
-    tint:stream(),power:.52+stream()*.98,phase:stream(),period:duration+.12+stream()*.78});
-  }
-  return {distant,ribbons,beads,embers};
- }
- function dropDust(){
-  if(!dust)return;
-  for(const mesh of [dust.ribbons,dust.beads,dust.embers]){
-   pools.splice(pools.indexOf(mesh),1);mesh.removeFromParent();
-   mesh.dispose();mesh.material.dispose();mesh.geometry.dispose();
-  }
-  dust=null;
- }
- const hues=[0xff3823,0xff6328,0xff8834,0xffb33a,0xffd16a,0xffe5ac,0xfff2d2];
  function tint(mesh,hex,scale){
   mesh.setColorAt(mesh.count-1,color.setHex(hex).multiplyScalar(scale));
  }
- function streak(x,y,z,dx,dy,dz,length,width,hue,power){
-  const {ribbons,beads}=dust;
-  const half=length*.5,hot=hues[Math.floor(hue*hues.length)];
-  axis.set(-dx,-dy,-dz);rot.setFromUnitVectors(up,axis);
-  if(put(ribbons,x-dx*half,y-dy*half,z-dz*half,width,length,width,rot))tint(ribbons,hot,power);
-  const b=width*1.36;
-  if(put(beads,x,y,z,b,b*1.95,b,rot))tint(beads,hue>.55?0xfff5dc:0xffbc5c,power*1.8);
- }
  function drawDust(m,camera,f){
-  const rain=m.orbit?.chaos?.rain;
-  if(!rain){dropDust();return;}
-  dust??=createDust();
-  const elapsed=m.time-rain.start,fade=Math.max(0,1-Math.max(0,m.time-rain.end)/.55)**2;
-  const far=dust.distant,limit=Math.round(far.length*f);
-  for(let i=0;i<limit;i++){
-   const p=far[i],age=(elapsed+p.phase*p.period)%p.period;
-   if(age>=p.duration||m.time-age>=rain.end)continue;
-   const u=age/p.duration,power=fade*Math.min(1,u*7,(1-u)*5)*p.power;
-   const d=(u-.5)*p.speed*p.duration;
-   streak(p.x+d*p.dx,p.y+d*p.dy,p.z+d*p.dz,p.dx,p.dy,p.dz,
-    p.length*Math.min(1,u*5),p.width,p.tint,power);
-  }
-  for(const p of rain.list){
-   const age=m.time-p.born;
-   if(age<=0)continue;
-   const u=Math.min(p.until,age/p.life),x=p.x+p.vx*u,y=p.y+p.vy*u,z=p.z+p.vz*u;
-   const d=p.stop?m.time-p.stop:0,tail=Math.max(0,1-d/.145);
-   // Actual projectiles are never dropped by the profile. LOD affects only decoration.
-   if(tail>0){
-    const len=Math.min(p.span*u,p.length)*tail;
-    streak(x,y,z,p.vx/p.span,p.vy/p.span,p.vz/p.span,len,p.width,p.tint,p.power*tail*fade);
-   }
-   if(!p.stop||d>=.145||m.time>=rain.end)continue;
-   const radius=Math.hypot(x-camera.position.x,y-camera.position.y,z-camera.position.z);
-   if(radius>72*f)continue;
-   const w=(.43+p.width*4)*tail;
-   put(flashes,x,y+.065,z,w,w,1,camera.quaternion);
+  const chaos=m.orbit?.chaos;
+  if(!chaos){dropDust();return;}
+  if(chaos.rain&&!dust)dust=radiant(root);
+  dust?.update(m,camera,f);
+  if(!chaos.rain||m.time>=chaos.rain.end)return;
+  for(const p of chaos.rain.list){
+   if(!p.stop)continue;
+   const age=m.time-p.stop;
+   if(age>=.145)continue;
+   const x=p.x+p.vx*p.until,y=p.y+p.vy*p.until,z=p.z+p.vz*p.until;
+   if((x-camera.position.x)**2+(y-camera.position.y)**2+(z-camera.position.z)**2>(72*f)**2)continue;
+   const t=1-age/.145,w=(.54+p.width*5)*t;
+   put(flashes,x,y+.05,z,w,w,1,camera.quaternion);
    for(let j=0;j<Math.ceil(f*3);j++){
-    const a=p.tint*23+j*2.1,e=tail*.035;
-    if(put(dust.embers,x+d*1.7*Math.cos(a),y+d*(1.7+Math.cos(a*4)),z+d*1.7*Math.sin(a),e,2*e,e,a))
-     tint(dust.embers,0xffac52,tail);
+    const a=p.tint*23+j*2.1,e=t*.24;
+    put(sparks,x+age*1.7*Math.cos(a),y+age*(1.7+Math.cos(a*4)),z+age*1.7*Math.sin(a),e,2*e,e,a);
    }
   }
  }
+ function dropDust(){dust?.dispose();dust=null;}
  function reset(){
   dropDust();
   for(const mesh of pools){mesh.count=0;mesh.visible=false;}
