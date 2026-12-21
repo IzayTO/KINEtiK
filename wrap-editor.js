@@ -1,5 +1,6 @@
 import {wraps} from './wrap-library.js';
-import {settings,nameOf,limits,equip,distribute,removeDesign,undoLast,TYPES,BOTS,CHARMS,keyOf} from './wrap-state.js';
+import {animatedSkin,GifPlayback} from './wrap-motion.js';
+import {INCOMPATIBLE,settings,nameOf,limits,equip,distribute,removeDesign,undoLast,TYPES,BOTS,CHARMS,keyOf} from './wrap-state.js';
 import {botName} from './bot-roster.js';
 import {WrapPreview,drawCrop,gesture,moveCrop} from './wrap-preview.js';
 import {sourceImage,scaled} from './wrap-images.js';
@@ -32,7 +33,7 @@ function markup(){
    <div class="wl-collection"><span>GALERÍA <b id="wl-count"></b></span><span id="wl-equipped"></span></div>
    <div class="wl-strip">
     <button data-do="import" class="wl-import"><b>＋</b>Importar</button>
-    <input type="file" id="wl-file" hidden accept="image/png,image/jpeg,image/webp,.jpg,.jpeg,.png,.webp">
+    <input type="file" id="wl-file" hidden accept="image/png,image/jpeg,image/webp,image/gif,.gif,.jpg,.jpeg,.png,.webp">
     <div id="wl-gallery" aria-label="Diseños guardados"></div>
    </div>
   </section>
@@ -61,7 +62,7 @@ function markup(){
      <button data-do="save" class="wl-accent">Guardar diseño</button>
      <div class="wl-row"><button data-do="duplicate">Duplicar</button><button data-do="delete" class="wl-danger">Eliminar</button></div>
      <h3>Colección universal</h3>
-     <p>Importa PNG, JPEG o WebP desde tu dispositivo. Las copias comparten la misma imagen. Exporta tu configuración para conservar un respaldo.</p>
+     <p>Importa PNG, JPEG, WebP o GIF de hasta 5 s. Los GIF animados son exclusivos del jugador. Las copias comparten la misma imagen. Exporta tu configuración para conservar un respaldo.</p>
      <button data-do="import">＋ Importar imagen</button>
     </section>
     <section id="wl-bulk" hidden>
@@ -101,7 +102,11 @@ export class WrapEditor{
   this.f('file').onchange=e=>{
    const file=e.target.files[0];e.target.value='';
    if(file)this.run(async()=>{
+    const token=this.version;
     const id=await wraps.create(file,file.name.replace(/\.[^.]+$/,'').trim()||'Mi diseño');
+    if(!this.opened)return;
+    if(token!==this.version){this.gallery();this.markCards();return;}
+    if(this.actor&&design(id)?.animated){this.gallery();this.markCards();this.message(INCOMPATIBLE,true);return;}
     this.refresh(id);this.message('Imagen guardada. Ajusta el encuadre antes de aplicar.');
    });
   };
@@ -127,6 +132,10 @@ export class WrapEditor{
   this.clearCrop=gesture(this.crop,(dx,dy,r)=>{
    if(!this.asset||this.busy)return;
    moveCrop(this.crop,this.frames[this.p.cover],this.p,this.asset,dx,dy,r);this.adjust();
+  });
+  this.playback=new GifPlayback(()=>{this.cropDirty=true;this.invalidate();},e=>this.message(e.message,true));
+  document.addEventListener('visibilitychange',()=>{
+   if(document.hidden)this.stopMotion();else if(this.opened)this.invalidate();
   });
   this.resize=new ResizeObserver(()=>this.invalidate());
  }
@@ -156,7 +165,16 @@ export class WrapEditor{
   for(const url of this.urls.values())URL.revokeObjectURL(url);
   this.urls.clear();this.selected=null;this.frames=null;this.dialog.close();
  }
+ stopMotion(){
+  clearTimeout(this.motionTimer);this.motionTimer=0;this.playback.stop();
+ }
+ updateMotion(){
+  if(this.motionTimer||!this.asset?.movie||this.asset.movie.failed||this.original||!this.opened||document.hidden)return;
+  this.playback.tick(this.asset,performance.now());
+  this.motionTimer=setTimeout(()=>{this.motionTimer=0;this.updateMotion();},67);
+ }
  clearImage(){
+  this.stopMotion();
   this.asset?.dispose();this.asset=null;this.assetId=null;
   this.crop.width=this.crop.height=1;this.f('layout').hidden=true;
  }
@@ -186,6 +204,7 @@ export class WrapEditor{
  }
  selectTarget(){
   if(!this.ready)return;
+  ++this.version;
   this.actor=Number(this.f('actor').value);this.kind=this.f('kind').value;
   this.f('model').textContent=(this.actor?'BOT':'1P')+' / '+CHARMS[this.kind];
   const dst=this.f('scope');dst.value='one';
@@ -195,7 +214,7 @@ export class WrapEditor{
   const view=this.getView();
   this.preview?.select(view,this.kind,!!this.actor);
   this.frames=this.preview?.frames||view.wraps.rack.get(this.kind).frames;
-  this.pick(this.slot?.id||this.selected||null);
+  this.pick(this.slot?.id||null);
  }
  refresh(id=this.slot?.id||null){
   this.gallery();this.pick(id);
@@ -206,6 +225,7 @@ export class WrapEditor{
   const images=new Map();
   for(const d of wraps.state.designs){
    const b=document.createElement('button'),im=document.createElement('img'),n=document.createElement('span');
+   if(d.animated){b.classList.add('wl-gif');b.setAttribute('aria-label',d.name+' · GIF animado · Solo jugador');}
    b.dataset.pick=d.id;b.title=d.name;n.textContent=d.name;im.alt='';im.loading='lazy';
    b.append(im,n);list.append(b);
    if(!images.has(d.image))images.set(d.image,[]);
@@ -229,14 +249,8 @@ export class WrapEditor{
   };
   load();
  }
- async pick(id){
-  const token=++this.version,d=design(id),same=d&&this.assetId===d.image;
-  this.selected=d?.id||null;this.original=false;this.clearCrop();
-  if(!same)this.clearImage();
-  this.p=settings(d&&this.slot?.id===id?this.slot:d?.preset);
-  this.f('equipped').textContent='Equipado · '+(design(this.slot?.id)?.name||'Original');
-  this.f('name').value=d?.name||'';
-  this.btn('apply').title='Aplicar a '+actorName(this.actor)+' · '+CHARMS[this.kind];
+ markCards(){
+  const id=this.selected;
   for(const b of this.all('[data-pick]')){
    b.setAttribute('aria-pressed',b.dataset.pick===id);
    b.classList.toggle('wl-on',b.dataset.pick===this.slot?.id);
@@ -245,13 +259,25 @@ export class WrapEditor{
     if(a.left<box.left||a.right>box.right)list.scrollLeft+=a.left-box.left-(box.width-a.width)/2;
    }
   }
+ }
+ async pick(id){
+  const d=design(id);
+  if(d?.animated&&this.actor){this.message(INCOMPATIBLE,true);return;}
+  const token=++this.version,same=d&&this.assetId===d.image;
+  this.selected=d?.id||null;this.original=false;this.clearCrop();
+  if(!same)this.clearImage();
+  this.p=settings(d&&this.slot?.id===id?this.slot:d?.preset);
+  this.f('equipped').textContent='Equipado · '+(design(this.slot?.id)?.name||'Original');
+  this.f('name').value=d?.name||'';
+  this.btn('apply').title='Aplicar a '+actorName(this.actor)+' · '+CHARMS[this.kind];
+  this.markCards();
   this.message(d?'Selección · '+d.name:'Elige un diseño o importa una imagen.');
   this.adjust();this.enabled();
   if(!d||same)return;
   try{
    const data=await wraps.image(d.image);if(token!==this.version)return;
-   const image=await sourceImage(data.blob);if(token!==this.version)return;
-   this.asset=canvasSkin(scaled(image,512),data.width/data.height);this.assetId=d.image;
+   const image=await sourceImage(data.animated?data.thumb:data.blob);if(token!==this.version)return;
+   this.asset=data.animated?animatedSkin(data,image,512):canvasSkin(scaled(image,512),data.width/data.height);this.assetId=d.image;
    this.adjust();this.enabled();
   }catch(e){if(token===this.version)this.message(e.message,true);}
  }
@@ -275,6 +301,8 @@ export class WrapEditor{
    this.btn('compare').setAttribute('aria-pressed',this.original);
    this.btn('compare').textContent=this.original?'Ver diseño':'Ver original';
    this.f('state').textContent=asset?this.p.cover==='classic'?'CLÁSICO':'INTEGRAL':'ORIGINAL';
+   if(asset?.movie)this.updateMotion();
+   else if(this.motionTimer||this.playback.asset)this.stopMotion();
    this.preview?.draw(this.p,asset);
    if(this.cropDirty&&this.asset&&!this.f('adjust').hidden){
     drawCrop(this.crop,this.frames[this.p.cover],this.p,this.asset);this.cropDirty=false;
@@ -307,6 +335,7 @@ export class WrapEditor{
    }
    case 'apply':case 'apply-to':case 'restore':{
     const dst=this.f('scope'),scope=cmd==='apply'?'one':dst.value,clear=cmd==='restore';
+    if(!clear&&d?.animated&&(this.actor||scope==='type'||scope==='bots'))return this.message(INCOMPATIBLE,true);
     if(scope!=='one'&&!confirm('¿'+(clear?'Restaurar originales':'Aplicar «'+d.name+'»')+' en «'+dst.selectedOptions[0].text+'»?'))return;
     return this.run(async()=>{
      const n=await wraps.edit(s=>equip(s,this.actor,this.kind,scope,clear?null:id,p));

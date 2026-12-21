@@ -52,7 +52,7 @@ export function buildGalaxy(v,image=null){
  const skyFX=dynamic&&skyEvents(dynamic,mats.lamps),contacts=dynamic&&supplyShadows(dynamic);
  let profile={particles:1,detail:0},disposed=false;
  function setProfile(p){
-  profile=p;core.profile(p.particles);sky.u.skyDetail.value=p.particles===.5?0:1;
+  profile=p;core.profile(p.particles);
  }
  function update(p){
   const m=v.match;

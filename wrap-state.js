@@ -2,6 +2,7 @@
 import {BOTS} from './visor-designs.js';
 import {CHARMS} from './charm-designs.js';
 export {BOTS,CHARMS};
+export const INCOMPATIBLE='Envoltorio incompatible. Las texturas animadas son exclusivas del jugador';
 export const TYPES=Object.freeze(Object.keys(CHARMS));
 export const keyOf=(actor,kind)=>actor+':'+(kind==='dummy'?'grenade':kind);
 export const defaults=Object.freeze({cover:'classic',fit:'crop',zoom:1,x:0,y:0,turn:0,
@@ -38,6 +39,7 @@ function change(s,key,value,undo){
 export function equip(s,actor,kind,scope,id,params){
  if(id!==null&&!s.designs.some(d=>d.id===id))throw Error('Elige un diseño de la galería.');
  const keys=targets(actor,kind,scope),undo=scope==='one'?null:{};
+ if(s.designs.find(d=>d.id===id)?.animated&&keys.some(k=>!k.startsWith('0:')))throw Error(INCOMPATIBLE);
  for(const k of keys)change(s,k,id?{id,...settings(params)}:null,undo);
  if(undo&&Object.keys(undo).length)s.undo=undo;
  return keys.length;
@@ -58,6 +60,8 @@ export function undoLast(s){
 // current bot first, including the equipment kept by "fill empty only".
 export function distribute(s,bots,cover,fill,rng=Math.random){
  if(!s.designs.length)throw Error('Importa al menos una imagen.');
+ const pool=bots?s.designs.filter(d=>!d.animated):s.designs;
+ if(!pool.length)throw Error(INCOMPATIBLE);
  const undo={},pick=list=>list[Math.floor(rng()*list.length)],draws=[];
  let bag=[],start=0;
  for(let actor=bots?1:0;actor<=(bots?BOTS:0);actor++){
@@ -69,13 +73,13 @@ export function distribute(s,bots,cover,fill,rng=Math.random){
   for(const kind of TYPES){
    const key=keyOf(actor,kind);
    if(fill&&s.slots[key])continue;
-   if(!bag.length){bag=s.designs.slice();start=draws.length;}
+   if(!bag.length){bag=pool.slice();start=draws.length;}
    const unseen=bag.filter(d=>!used.get(d.id));
    let d=pick(unseen.length?unseen:bag);
    // A bot with existing wraps may already own the last design in this
    // round. Trade with an earlier draw in that same round when possible.
    let trade;
-   if(!unseen.length&&fill&&used.size<s.designs.length){
+   if(!unseen.length&&fill&&used.size<pool.length){
     for(let i=draws.length-1;i>=start;i--){
      const prev=draws[i];
      if(prev.used===used||used.get(prev.d.id))continue;

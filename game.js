@@ -153,7 +153,11 @@ function setupSettings(){
   $('defaults').addEventListener('click',()=>{Object.assign(params,DEFAULTS);view.dynamicScale=1;refreshSettings();resizeGame(true);saveSettings();});
   refreshSettings();
 }
+let pendingOrbitResize=false;
 function resizeGame(force=false){
+  // Changing the drawing buffer size would clear the frozen canvas in Safari.
+  if(supportUI?.coversWorld){pendingOrbitResize=true;return;}
+  pendingOrbitResize=false;
   const w=canvas.clientWidth,h=canvas.clientHeight;
   if(view&&w>0&&h>0)view.resize(w,h,force);
 }
@@ -166,6 +170,7 @@ let recoveringOrbit=false;
 function tick(now){
   frame=requestAnimationFrame(tick);const rawDt=Math.max(0,(now-lastTime)/1000||0),dt=Math.min(rawDt,0.1);lastTime=now;
   if(recoveringOrbit)return;
+  if(!playing&&view?.wraps?.playback?.asset)view.wraps.playback.stop();
   if(presentation?.active){presentation.frame(now);return;}
   if(armamentPanel?.draft&&!armamentPanel.draft.timed)return;
   if(!playing&&!editor?.editing&&(!$('welcome').hidden||!$('pause').hidden)){
@@ -289,10 +294,12 @@ function tick(now){
   }
   combatUI.frame(dt,editor.editing);fieldHUD.frame(dt,editor.editing);gameUI.frame(dt,editor.editing,playing);supportUI.frame(dt,editor.editing,playing);operationUI.frame(dt,editor.editing,playing);audio.atomic(playing?match.nuclear:null);minimap.updateRadar(match,player,input.yaw,preferences.mapRotate,dt);
   if(!input.touchMode&&(!match.player.alive||armamentPanel.locked))armamentPanel.trackPointer();
-  // The opaque picker covers the scene. Simulation, audio and match events
-  // keep running. Skip only the covered draw and its adaptive FPS sample.
+  // Preserve the last browser-composited image in place. No readback, new
+  // WebGL context or retained drawing buffer. The simulation, audio and UI
+  // above still advance normally, including the entire closing animation.
   if(armamentPanel.draft?.timed||supportUI.coversWorld)return;
-  if(!editor.editing&&playing){const renderStart=performance.now();view.render();metrics.renderMS=diagnostic?0:performance.now()-renderStart;}
+  if(pendingOrbitResize)resizeGame(true);
+  if(!editor.editing&&playing){const renderStart=performance.now();view.wraps.animate(now);view.render();metrics.renderMS=diagnostic?0:performance.now()-renderStart;}
   frameCount++;frameSum+=rawDt;hudTime+=dt;if(playing)autoTime+=dt;
   if(frameSum>=0.5){fps=frameCount/frameSum;frameCount=0;frameSum=0;}
   if(hudTime>=0.12){

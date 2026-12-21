@@ -30,13 +30,71 @@ export class Input {
     canvas.addEventListener('mousedown',e=>{if(!this.active)return;if(e.button===0){this.beginFire();this.fire=true;}if(e.button===2){if(this.throwableMode)this.aimToggle=!this.aimToggle;else this.aim=true;}});
     window.addEventListener('mouseup',e=>{if(e.button===0&&this.fire){this.fire=false;this.endFire(true);}if(e.button===2)this.aim=false;});
     document.addEventListener('contextmenu',e=>e.preventDefault());
-    this.joy.addEventListener('pointerdown',e=>{
-      if(!this.active||this.joystickId!==null)return;e.preventDefault();this.joystickId=e.pointerId;
-      capture(this.joy,e.pointerId);const r=this.joy.getBoundingClientRect();this.joyCenter={x:r.left+r.width/2,y:r.top+r.height/2,r:r.width*0.34};this.moveStick(e);
+    // A PointerEvent ID and a UIKit Touch identifier are different namespaces.
+    // Keep one owner, and use the native contact list as a second release path.
+    this.stickTouch=null;this.stickPending=null;this.stickOrigin=null;
+    const inside=target=>target===this.joy||this.joy.contains(target);
+    const own=e=>{
+      this.joystickId=e.pointerId;this.stickOrigin={x:e.clientX,y:e.clientY};
+      this.stickTouch=null;this.stickPending=null;this.stickCaptured=false;
+      capture(this.joy,e.pointerId);
+      this.stickCaptured=this.joy.hasPointerCapture?.(e.pointerId)===true;
+      const r=this.joy.getBoundingClientRect();
+      this.joyCenter={x:r.left+r.width/2,y:r.top+r.height/2,r:Math.max(1,r.width*.34)};
+      this.moveStick(e);
+    };
+    this.joy.addEventListener('gotpointercapture',e=>{
+      if(e.pointerId===this.joystickId)this.stickCaptured=true;
     });
-    this.joy.addEventListener('pointermove',e=>{if(e.pointerId===this.joystickId)this.moveStick(e);});
-    const releaseStick=e=>{if(e.pointerId===this.joystickId){this.joystickId=null;this.touchMove.x=0;this.touchMove.z=0;this.knob.style.transform='translate(-50%, -50%)';}};
-    for(const name of ['pointerup','pointercancel','lostpointercapture'])this.joy.addEventListener(name,releaseStick);
+    this.joy.addEventListener('pointerdown',e=>{
+      if(!this.active)return;
+      if(this.joystickId!==null){
+        if(e.pointerType!=='touch')return;
+        if(!e.isPrimary&&e.pointerId!==this.joystickId){
+          // A second finger cannot steal the stick. Retain this event only
+          // until touchstart can tell us whether the old finger is still down.
+          this.stickPending={pointerId:e.pointerId,clientX:e.clientX,clientY:e.clientY};
+          return;
+        }
+        this.releaseStick();
+      }
+      e.preventDefault();own(e);
+    });
+    const release=e=>{
+      if(e.pointerId===this.stickPending?.pointerId)this.stickPending=null;
+      if(e.pointerId===this.joystickId)this.releaseStick();
+    };
+    const observe={capture:true,passive:true};
+    for(const name of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(name,release,observe);
+    window.addEventListener('pointermove',e=>{
+      if(e.pointerId!==this.joystickId)return;
+      if(e.buttons===0&&e.pressure===0&&this.stickTouch===null){this.releaseStick();return;}
+      this.moveStick(e);
+    },observe);
+    const reconcile=e=>{
+      if(this.joystickId===null)return;
+      const active=e.touches;
+      if(this.stickTouch!==null){
+        for(let i=0;i<active.length;i++)if(active[i].identifier===this.stickTouch){
+          this.stickPending=null;return;
+        }
+        const pending=this.stickPending;
+        this.releaseStick();
+        if(!pending||e.type!=='touchstart'||!this.active)return;
+        own(pending);
+      }
+      let candidate=null,best=Infinity;
+      for(let i=0;i<active.length;i++){
+        const t=active[i];if(!inside(t.target))continue;
+        const d=(this.stickOrigin.x-t.clientX)**2+(this.stickOrigin.y-t.clientY)**2;
+        if(d<best){best=d;candidate=t;}
+      }
+      if(candidate)this.stickTouch=candidate.identifier;
+      else if(!active.length||e.type!=='touchstart')this.releaseStick();
+      this.stickPending=null;
+    };
+    for(const name of ['touchstart','touchmove','touchend','touchcancel'])window.addEventListener(name,reconcile,observe);
+    window.addEventListener('pagehide',()=>this.releaseStick());
     this.lookArea.addEventListener('pointerdown',e=>{
       if(!this.active||this.lookId!==null)return;e.preventDefault();this.lookId=e.pointerId;
       this.lastLook={x:e.clientX,y:e.clientY};capture(this.lookArea,e.pointerId);
@@ -82,6 +140,13 @@ export class Input {
     this.yaw+=dyaw;this.pitch=clamp(this.pitch+dpitch,-1.48,1.48);
     this.lookDX=dx;this.lookDY=dy;
   }
+  releaseStick(){
+    const id=this.joystickId;this.stickCaptured=false;
+    this.joystickId=this.stickTouch=this.stickOrigin=this.stickPending=null;
+    this.touchMove.x=this.touchMove.z=0;
+    if(this.knob)this.knob.style.transform='translate(-50%, -50%)';
+    try{if(id!=null&&this.joy.hasPointerCapture(id))this.joy.releasePointerCapture(id);}catch{}
+  }
   moveStick(e){
     const c=this.joyCenter;let dx=(e.clientX-c.x)/c.r,dy=(e.clientY-c.y)/c.r;const len=Math.hypot(dx,dy);
     if(len>1){dx/=len;dy/=len;}const mag=Math.min(1,len);
@@ -91,6 +156,10 @@ export class Input {
     this.knob.style.transform=`translate(calc(-50% + ${dx*c.r/visualScale}px), calc(-50% + ${dy*c.r/visualScale}px))`;
   }
   sample(consume=true){
+    // Some interrupted edge gestures lose capture without delivering the
+    // final event. Probe only a previously confirmed capture, never elapsed time.
+    if(this.stickCaptured&&this.joystickId!==null&&this.joy.hasPointerCapture&&
+       !this.joy.hasPointerCapture(this.joystickId))this.releaseStick();
     const k=this.keys;
     let x=this.touchMove.x+(k.has('KeyD')?1:0)-(k.has('KeyA')?1:0);
     let z=this.touchMove.z+(k.has('KeyS')?1:0)-(k.has('KeyW')?1:0);
@@ -107,9 +176,8 @@ export class Input {
   clear(){
     this.actions.length=0;this.fireQueued=false;this.releaseQueued=null;this.throwArmed=false;this.fireOrigins?.clear();
     this.opticSensitivity=1;this.keys.clear();this.fire=false;this.aim=false;this.aimToggle=false;this.sprintToggle=false;this.crouchToggle=false;
-    this.touchMove={x:0,z:0};this.joystickId=null;this.lookId=null;this.firePointers.clear();this.buttons.clear();
+    this.releaseStick();this.lookId=null;this.firePointers.clear();this.buttons.clear();
     this.jumpQueued=false;this.slideQueued=false;this.lookDX=0;this.lookDY=0;
-    if(this.knob)this.knob.style.transform='translate(-50%, -50%)';
     document.querySelectorAll('[data-action]').forEach(b=>b.classList.remove('pressed','selected'));
   }
 }

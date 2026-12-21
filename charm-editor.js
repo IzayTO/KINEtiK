@@ -30,32 +30,44 @@ export function parseCharmArt(text,cols=COLS,rows=ROWS){
  return pixels;
 }
 function markup(){return `
- <header class="ve-head"><div class="ve-title"><span>K↗　 |　 Laboratorio de movimiento</span><h1>Editor de llaveros</h1></div>
- <button type="button" data-act="close">Volver</button></header>
- <div class="charm-loadout"><label>Diseño de <select data-field="actor">${actors.map(id=>'<option value="'+id+'">'+actorName(id)+'</option>').join('')}</select></label>
+ <header class="ve-head"><div class="ve-title"><span>K↗　/　PERSONALIZACIÓN</span><h1>Llaveros</h1></div>
+ <nav class="ch-tabs" aria-label="Secciones de llaveros">
+ ${button('edit-page','Editor')}${button('browse','Galería')}${button('assign-page','Asignaciones')}
+ </nav>
+ ${button('close','Volver')}</header>
+ <div class="charm-loadout"><label>Participante <select data-field="actor">${actors.map(id=>'<option value="'+id+'">'+actorName(id)+'</option>').join('')}</select></label>
  <label>Arma <select data-field="weapon">${Object.entries(CHARMS).map(([key,name])=>'<option value="'+key+'">'+name+'</option>').join('')}</select></label>
- ${button('browse','Galería')}${button('recipients','Destinatarios')}${button('save','Aplicar')}</div>
- <section class="charm-recipients" hidden><div><b>Aplicar a</b>${button('self','Solo yo')}${button('bots','Todos los bots')}${button('clear-targets','Limpiar selección')}${button('recipients','Listo')}</div>
- <div class="charm-checks">${actors.map(id=>'<label><input type="checkbox" value="'+id+'">'+actorName(id)+'</label>').join('')}</div></section>
- <div class="ve-panels"><section class="ve-card ve-led"><header><h2>Diseño LED</h2><span>40 × 20 · 800 LED</span></header>
+ ${button('save','Aplicar')}</div>
+ <div class="ve-panels">
+ <section class="ve-card ve-led" data-part="edit" aria-label="Editor"><header><h2>Lienzo LED</h2><span>40 × 20</span></header>
  <canvas id="charm-grid" aria-label="Cuadrícula editable de 40 columnas y 20 filas"></canvas>
- <div class="ve-navigation"><div class="ve-zoom"><button type="button" data-act="minus" aria-label="Alejar cuadrícula">−</button><output id="charm-scale">100%</output><button type="button" data-act="plus" aria-label="Acercar cuadrícula">+</button></div>${button('pan','Desplazar')}${button('mirror','Simetría')}</div>
+ <div class="ve-navigation"><div class="ve-zoom"><button type="button" data-act="minus" aria-label="Alejar cuadrícula">−</button><output id="charm-scale">100%</output><button type="button" data-act="plus" aria-label="Acercar cuadrícula">+</button></div>${button('pan','Desplazar')}${button('mirror','Simetría')}${button('undo','Deshacer')}${button('redo','Rehacer')}</div>
  <div class="ve-colors"><strong>Color</strong>${inks.map(hex=>'<button type="button" data-ink="'+hex+'" style="--ink:'+hex+'" aria-label="Color '+hex+'"></button>').join('')}<label class="ve-custom">＋<input type="color" data-field="color" value="#78f9d7" aria-label="Elegir color"></label></div>
- <div class="ve-tools">${[['pencil','Lápiz'],['erase','Borrar'],['cut','Recortar LED'],['opacity','Opacar LED'],['bucket','Rellenar zona'],['fill','Llenar todo'],['off','Apagar todo'],['undo','Deshacer'],['redo','Rehacer']].map(([k,v])=>button(k,v)).join('')}</div></section>
- <section class="ve-card ve-preview"><header><h2>Vista previa 3D</h2>${button('whole','Ver arma completa')}</header>
- <div class="ve-stage"><canvas id="charm-model" aria-label="Arma y llavero en 3D"></canvas><span class="ve-preview-error" hidden>Vista 3D no disponible.</span></div>
- <div class="ve-stage-caption"><span data-field="model-name"></span><span>Arrastra para girar</span></div>
- <div class="ch-picked"><div><small>SELECCIÓN</small><strong data-field="picked"></strong></div>
- ${button('restore','Ver equipado')}</div>
- <div class="ch-summary"><span data-field="target"></span>${button('preview-apply','Aplicar')}</div></section>
-  <section class="charm-collection" aria-label="Colección de llaveros">
- <header><h2>Mis diseños <span data-field="count"></span></h2>
- <span class="ch-current" data-field="equipped"></span></header>
-
- <div class="ch-shelf" data-field="gallery" role="group" aria-label="Diseños guardados"></div>
+ <div class="ve-tools">${[['pencil','Lápiz'],['erase','Borrar'],['cut','Recortar LED'],['opacity','Opacar LED'],['bucket','Rellenar zona'],['fill','Llenar todo'],['off','Apagar todo']].map(([k,v])=>button(k,v)).join('')}</div> <div class="ch-manage">
+ <label>Nombre <input type="text" maxlength="64" placeholder="Nuevo diseño" data-field="preset-name"></label>${button('save-preset','Guardar diseño')}
+ </div>
+ <details class="ch-drawer">
+  <summary>Portapapeles y Pixel LED</summary>
+  <div>${button('copy','Copiar diseño')}${button('paste','Pegar diseño')}${button('insert-art','Insertar 20x40 art')}</div>
+ </details>
+ <details class="ch-drawer">
+  <summary>Importar y exportar</summary>
+  <div>${button('import','Importar JSON')}${button('export','Exportar diseño')}${button('backup','Exportar todos')}</div>
+  <input type="file" data-field="file" accept=".json,application/json,text/json" hidden>
+ </details>
+ </section>
+ <section class="ve-card charm-collection" aria-label="Galería" data-part="gallery" hidden>
+  <header><h2>Diseños <span data-field="count"></span></h2>
+   <input type="search" data-field="search" placeholder="Buscar por nombre" aria-label="Buscar llaveros" autocomplete="off" autocorrect="off" spellcheck="false">
+  </header>
+  <div class="ch-shelf" data-field="gallery" role="group" aria-label="Diseños guardados"></div>
+  <div class="ch-bar"><span class="ch-current" data-field="equipped"></span>${button('remove-preset','Quitar de galería')}</div>
+ </section>
+ <section class="ve-card ch-assign" data-part="assign" aria-label="Asignaciones" hidden>
+ <header><h2>Destinos</h2>${button('recipients','Destinatarios')}</header>
  <div class="ch-destination">
   <label>Aplicar a<select data-field="scope">
-   <option value="slot">Solo este espacio</option>
+   <option value="slot">Participante y arma actuales</option>
    <option value="mine">Todo mi arsenal</option>
    <option value="kind">Este tipo en todos los bots</option>
    <option value="throw">Lanzables de todos los bots</option>
@@ -64,18 +76,25 @@ function markup(){return `
    <option value="custom">Destinatarios elegidos</option>
   </select></label>
   <label data-field="bot-row" hidden>Bot<select data-field="bot">${actors.slice(1).map(id=>'<option value="'+id+'">'+actorName(id)+'</option>').join('')}</select></label>
- <label>Asignaciones<select data-field="policy"><option value="replace">Reemplazar existentes</option><option value="empty">Solo espacios sin personalizar</option></select></label>
+ <label>Reemplazo<select data-field="policy"><option value="replace">Reemplazar existentes</option><option value="empty">Solo espacios sin personalizar</option></select></label>
  </div>
- <div class="ch-actions">${button('equip','Aplicar')}${button('shuffle','Aleatorizar llaveros')}${button('undo-batch','Deshacer reparto')}
- </div>
- <p class="ch-rule">El sorteo usa los ${BOTS} bots y sus ${WEAPON_KEYS.length} espacios por bot. Los espacios de fábrica cuentan como libres. El sorteo respeta la opción de reemplazo.</p>
- </section></div>
- <div class="ch-manage">
- <label>Nombre <input type="text" maxlength="64" placeholder="Nuevo diseño" data-field="preset-name"></label>${button('save-preset','Guardar diseño')}
- <label>Guardados <select data-field="presets"></select></label>${button('load-preset','Usar diseño')}${button('remove-preset','Quitar de la colección')}</div>
+ <section class="charm-recipients" hidden><div>${button('self','Solo yo')}${button('bots','Todos los bots')}${button('clear-targets','Limpiar selección')}</div>
+ <div class="charm-checks">${actors.map(id=>'<label><input type="checkbox" value="'+id+'">'+actorName(id)+'</label>').join('')}</div></section>
 
- <footer class="ve-footer">${button('copy','Copiar diseño')}${button('paste','Pegar diseño')}<div class="ve-files">${button('export','Exportar diseño')}${button('backup','Exportar todos')}${button('import','Importar JSON')}${button('insert-art','insertar 20x40 art')}</div><input type="file" data-field="file" accept=".json,application/json,text/json" hidden></footer>
+ <p class="ch-rule">Pulsa Aplicar para enviar el diseño de la vista previa a los destinos elegidos.</p>
+ <div class="ch-batch"><h2>Reparto aleatorio</h2>
+ <p class="ch-rule">Usa la galería para repartir llaveros entre los ${BOTS} bots y sus ${WEAPON_KEYS.length} espacios por bot. Respeta el reemplazo elegido. Los valores de fábrica cuentan como espacios libres.</p>
+ <div class="ch-actions">${button('shuffle','Aleatorizar llaveros')}${button('undo-batch','Deshacer reparto')}</div></div>
+ </section>
+ <section class="ve-card ve-preview"><header><h2>Vista previa 3D</h2>${button('whole','Ver arma')}</header>
+ <div class="ve-stage"><canvas id="charm-model" aria-label="Arma y llavero en 3D"></canvas><span class="ve-preview-error" hidden>Vista 3D no disponible.</span></div>
+ <div class="ve-stage-caption"><span data-field="model-name"></span><span>Arrastra para girar</span></div>
+ <div class="ch-picked"><div><small>SELECCIÓN</small><strong data-field="picked"></strong></div>
+ ${button('restore','Ver equipado')}</div>
+ <div class="ch-summary"><span data-field="target"></span></div>
  <p id="charm-status" role="status" aria-live="polite"></p>
+ </section>
+ </div>
  <style>
  #charm-editor #charm-art-dialog{box-sizing:border-box;width:min(640px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;margin:auto;padding:16px;border:1px solid var(--line);border-radius:10px;background:#202d3a;color:var(--text);font:inherit;overscroll-behavior:contain}
  #charm-art-dialog::backdrop{background:rgba(8,14,22,.8)}
@@ -111,10 +130,10 @@ export class CharmEditor{
   };
   this.field('file').onchange=e=>this.load(e.target);
   this.field('color').oninput=e=>this.setColor(e.target.value);
-  this.field('presets').onchange=e=>this.pick(e.target.value);
+  this.field('search').oninput=()=>this.filterGallery(true);
   this.field('scope').onchange=()=>{
    this.updateScope();
-   if(this.field('scope').value==='custom')this.recipients(true);
+   this.recipients(this.field('scope').value==='custom');
   };
   this.field('bot').onchange=()=>this.updateScope();
   this.field('policy').onchange=()=>this.updateScope();
@@ -133,7 +152,36 @@ export class CharmEditor{
  el(selector){return this.dialog.querySelector(selector);}
  field(name){return this.el('[data-field="'+name+'"]');}
  act(name){return this.el('[data-act="'+name+'"]');}
- status(text){this.el('#charm-status').textContent=text;}
+ status(text){
+  clearTimeout(this.notice);
+  const line=this.el('#charm-status');line.textContent=text;
+  if(text)this.notice=setTimeout(()=>{line.textContent='';},text.length>58?5500:3400);
+ }
+ page(name){
+  this.board.cancel();this.pageName=name;
+  for(const panel of this.dialog.querySelectorAll('[data-part]'))panel.hidden=panel.dataset.part!==name;
+  for(const [key,tab] of [['edit-page','edit'],['browse','gallery'],['assign-page','assign']])
+   this.act(key).setAttribute('aria-pressed',String(name===tab));
+  this.dialog.dataset.page=name;
+  this.status('');this.redraw();
+ }
+ filterGallery(reset=false){
+  const normalize=v=>v.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const q=normalize(this.field('search').value.trim());
+  let count=0;
+  for(const [name,{card}] of this.cards){
+   card.hidden=!!q&&!normalize(name).includes(q);
+   if(!card.hidden)count++;
+  }
+  this.field('count').textContent=q?count+' / '+this.cards.size:String(count);
+  this.emptyHint.hidden=count>0;
+  this.emptyHint.textContent=this.cards.size?'Sin coincidencias. Prueba con otro nombre.':'Guarda un diseño en Editor para añadirlo aquí.';
+  if(reset){
+   this.field('gallery').scrollTop=0;
+   const active=this.cards.get(this.activeCard);
+   this.act('remove-preset').disabled=!active||active.card.hidden;
+  }
+ }
  get selected(){return this.checks.filter(input=>input.checked).map(input=>Number(input.value));}
  historyFor(actor){
   const key=actor+'/'+this.weapon;
@@ -141,14 +189,13 @@ export class CharmEditor{
   return this.histories.get(key);
  }
  get history(){return this.draft||this.historyFor(this.actor);}
- refreshPresets(preferred=this.field('presets').value){
-  const list=this.field('presets'),shelf=this.field('gallery');
+ refreshPresets(preferred=''){
+  const shelf=this.field('gallery');
   const pos=shelf.scrollTop;
   const previous=this.cards;
-  list.replaceChildren();this.cards=new Map();
+  this.cards=new Map();
   const fragment=document.createDocumentFragment();
   for(const [name,pixels] of this.library.presets){
-   list.add(new Option(name,name));
    // Saved arrays are replaced, never edited in place. Reuse all unchanged
    // bitmaps on Save/Delete without retaining a second thumbnail cache.
    const old=previous?.get(name);
@@ -165,15 +212,9 @@ export class CharmEditor{
    tile.append(canvas);card.append(tile,label,state);
    card.onclick=()=>this.pick(name);this.cards.set(name,{card,state,pixels});fragment.append(card);
   }
-  const empty=!list.length;
-  if(empty){
-   list.add(new Option('Sin diseños guardados',''));
-   const hint=document.createElement('p');hint.textContent='Guarda tu primer diseño para verlo aquí y usarlo con cualquier arma o lanzable.';
-   fragment.append(hint);
-  }else if(this.library.presets.has(preferred))list.value=preferred;
-  shelf.replaceChildren(fragment);shelf.scrollTop=pos;
-  this.field('count').textContent=String(this.cards.size);
-  list.disabled=this.act('load-preset').disabled=this.act('remove-preset').disabled=this.act('shuffle').disabled=empty;
+  this.emptyHint=document.createElement('p');fragment.append(this.emptyHint);
+  shelf.replaceChildren(fragment);this.filterGallery();shelf.scrollTop=pos;
+  this.act('shuffle').disabled=!this.cards.size;
   this.field('preset-name').value=preferred&&this.library.presets.has(preferred)?preferred:'';
   this.syncGallery();
  }
@@ -183,6 +224,7 @@ export class CharmEditor{
   const current=name||(equipped.custom?'Personalizado':'De fábrica');
   const selected=this.draft?this.picked:'';
   this.field('equipped').textContent='✓ Equipado · '+current;
+  this.field('picked').previousElementSibling.textContent=this.draft?'SELECCIÓN':'EQUIPADO';
   this.field('picked').textContent=this.draft?(selected||'Diseño editado'):current;
   // Touch only the previous and next cards, even when painting frame by frame.
   for(const id of new Set([this.activeCard,this.usedCard,selected,name])){
@@ -191,10 +233,11 @@ export class CharmEditor{
    const active=selected===id,used=name===id;
    card.setAttribute('aria-pressed',String(active));
    card.classList.toggle('ch-equipped',used);
-   state.textContent=used?(active?'✓ Seleccionado':'✓ Equipado'):active?'Seleccionado':'';
+   state.textContent=used?(active?'✓ En uso · Elegido':'✓ Equipado'):active?'Seleccionado':'';
   }
   this.activeCard=selected;this.usedCard=name;
   this.act('restore').disabled=!this.draft;
+  this.act('remove-preset').disabled=!selected||!this.cards.has(selected)||this.cards.get(selected).card.hidden;
   const undo=this.act('undo-batch');
   undo.disabled=!this.library.undoBatch;
   undo.textContent='Deshacer reparto'+(this.library.undoBatch?' · '+this.library.undoBatch.size:'');
@@ -205,21 +248,16 @@ export class CharmEditor{
   const p=this.library.getPreset(name);if(!p)return;
   this.board.cancel();this.selectionVersion++;
   this.picked=name;this.draft=new DesignHistory();this.pixels=p;
-  this.field('presets').value=name;this.field('preset-name').value=name;
+  this.field('preset-name').value=name;
   this.syncGallery();this.redraw();
   this.status('Vista previa de '+name+' · Pulsa Aplicar para equiparlo.');
-  if(globalThis.matchMedia?.('(max-width:640px) and (orientation:portrait)').matches)this.jump(this.el('.ve-preview'));
  }
  restore(){
   this.board.cancel();this.draft=null;this.picked='';this.selectionVersion++;
   this.pixels=this.library.get(this.actor,this.weapon);
   const equipped=this.library.equipped(this.actor,this.weapon).name;
   this.field('preset-name').value=equipped;
-  if(equipped)this.field('presets').value=equipped;
   this.syncGallery();this.redraw();
- }
- jump(target){
-  target.scrollIntoView({block:'nearest',inline:'nearest'});
  }
  updateScope(){
   const scope=this.field('scope').value,bot=Number(this.field('bot').value);
@@ -229,9 +267,9 @@ export class CharmEditor{
    bot:actorName(bot)+' · '+n+' espacios',all:BOTS+' bots · '+(BOTS*n)+' espacios',custom:this.selected.length+' destinatarios · '+weapon};
   this.selectionVersion++;
   this.field('target').textContent=names[scope]+(this.field('policy').value==='empty'?' · Solo libres':'');
-  this.act('save').textContent=scope==='slot'?'Aplicar':'Aplicar · '+this.field('scope').selectedOptions[0].textContent;
-  this.act('preview-apply').disabled=scope==='custom'&&!this.selected.length;
-  this.act('equip').disabled=this.act('save').disabled=scope==='custom'&&!this.selected.length;
+  this.act('save').textContent=scope==='slot'?'Aplicar':'Aplicar a grupo';
+  this.act('save').title=this.field('target').textContent;
+  this.act('save').disabled=scope==='custom'&&!this.selected.length;
  }
  distribute(action){
   this.board.cancel();this.selectionVersion++;
@@ -266,12 +304,15 @@ export class CharmEditor{
   if(this.opened)return;this.dialog.showModal();const canvas=this.el('#charm-model');
   try{this.preview=new CharmPreview(canvas,this.getView(),()=>this.redraw(false));}catch{this.preview=null;}
   this.el('.ve-preview-error').hidden=!!this.preview;this.act('whole').disabled=!this.preview;
+  this.field('search').value='';this.page('edit');
+  for(const panel of this.dialog.querySelectorAll('[data-part]'))panel.scrollTop=0;
+  for(const group of this.dialog.querySelectorAll('.ch-drawer'))group.open=false;
   this.select(actor,weapon);this.refreshPresets('');this.dialog.scrollTop=0;this.resize.observe(this.el('#charm-grid'));this.resize.observe(this.el('.ve-stage'));
  }
  close(){
   if(!this.opened)return;this.closeArt(false);this.board.cancel();this.resize.disconnect();cancelAnimationFrame(this.frame);this.frame=0;
   this.preview?.dispose();this.preview=null;this.draft=null;this.cards=null;this.selectionVersion++;
-  this.field('gallery').replaceChildren();
+  this.status('');this.emptyHint=null;this.field('gallery').replaceChildren();
   // A new canvas can immediately acquire a fresh context when the dialog reopens on iOS.
   const canvas=this.el('#charm-model');canvas.replaceWith(canvas.cloneNode(false));this.dialog.close();
  }
@@ -281,15 +322,16 @@ export class CharmEditor{
   this.field('scope').value='slot';this.field('bot').value=String(actor||1);
   this.field('preset-name').value='';
   this.field('actor').value=String(actor);this.field('weapon').value=weapon;this.checks.forEach(input=>{input.checked=Number(input.value)===actor;});
-  this.el('.charm-recipients').hidden=true;this.updateRecipients();
+  this.recipients(false);this.updateRecipients();
   this.field('model-name').textContent=CHARMS[weapon];this.preview?.select(weapon);
-  this.act('whole').textContent=this.preview?.whole?'Ver llavero':'Ver arma completa';
-  this.syncGallery();this.status('Elige un diseño para probarlo o edita el llavero equipado.');this.redraw();
+  this.act('whole').textContent=this.preview?.whole?'Ver llavero':'Ver arma';
+  this.syncGallery();this.status('');this.redraw();
  }
  recipients(show){
   const panel=this.el('.charm-recipients');panel.hidden=!show;
-  if(show)this.jump(panel);
-  else if(this.field('scope').value==='custom')this.jump(this.el('.charm-collection'));
+  this.act('recipients').setAttribute('aria-expanded',String(show));
+  if(!show&&this.field('scope').value!=='custom')this.act('recipients').textContent='Destinatarios';
+  if(show)this.updateRecipients(true);
  }
  updateRecipients(custom=false){
   if(custom)this.field('scope').value='custom';
@@ -347,7 +389,9 @@ export class CharmEditor{
   switch(name){
    case 'close':this.close();return;
    case 'recipients':this.recipients(this.el('.charm-recipients').hidden);return;
-   case 'browse':this.jump(this.el('.charm-collection'));return;
+   case 'edit-page':this.page('edit');return;
+   case 'browse':this.page('gallery');return;
+   case 'assign-page':this.page('assign');return;
    case 'restore':this.restore();this.status('Mostrando el llavero equipado.');return;
    case 'shuffle':case 'undo-batch':this.distribute(name);return;
    case 'self':case 'bots':case 'clear-targets':
@@ -367,21 +411,21 @@ export class CharmEditor{
    }
    case 'copy':this.clipboard=this.pixels.slice();this.status('Diseño copiado. Elige otra arma o personaje y pulsa Pegar diseño.');break;
    case 'paste':if(this.clipboard)this.replace(this.clipboard,true);return;
-   case 'save':case 'equip':case 'preview-apply':this.distribute('apply');return;
+   case 'save':this.distribute('apply');return;
    case 'save-preset':{
     const name=this.field('preset-name').value.trim();
     try{const saved=this.library.savePreset(name,this.pixels);if(this.draft)this.picked=name;this.refreshPresets(name);this.status(saved?'Diseño guardado en tu colección.':'Diseño en memoria. Exporta el JSON para conservarlo.');}
     catch(error){this.status(error.message);}return;
    }
-   case 'load-preset':this.pick(this.field('presets').value);this.jump(this.el('.ve-preview'));return;
    case 'remove-preset':{
-    const name=this.field('presets').value;
+    const name=this.picked;
+    if(!name||!this.library.presets.has(name)||!confirm('¿Quitar «'+name+'» de la galería?'))return;
     const saved=this.library.removePreset(name);
     if(this.picked===name)this.restore();
     this.refreshPresets('');
     this.status(saved?'Diseño retirado de la colección.':'Cambio en memoria. Exporta una copia JSON para conservarlo.');return;
    }
-   case 'whole':if(this.preview){this.preview.whole=!this.preview.whole;this.act('whole').textContent=this.preview.whole?'Ver llavero':'Ver arma completa';}break;
+   case 'whole':if(this.preview){this.preview.whole=!this.preview.whole;this.act('whole').textContent=this.preview.whole?'Ver llavero':'Ver arma';}break;
    case 'export':this.download(encodeCharm(this.pixels),'KINETIK-llavero-'+this.weapon+'.json');return;
    case 'backup':this.download(this.library.export(),'KINETIK-todos-los-llaveros.json');return;
    case 'import':this.field('file').click();return;
@@ -410,7 +454,7 @@ export class CharmEditor{
  redraw(design=true){
   if(!this.opened)return;this.dirty=this.dirty||design;if(this.frame)return;
   this.frame=requestAnimationFrame(()=>{
-   this.frame=0;if(!this.opened)return;this.board.draw(this.pixels);
+   this.frame=0;if(!this.opened)return;if(this.pageName==='edit')this.board.draw(this.pixels);
    if(this.dirty)this.preview?.setDesign(this.pixels);this.dirty=false;this.preview?.draw();
    const zoom=this.board.view.zoom;this.el('#charm-scale').textContent=Math.round(zoom*100)+'%';
    this.act('minus').disabled=zoom<=1.001;this.act('plus').disabled=zoom>=5.999;

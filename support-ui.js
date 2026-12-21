@@ -14,17 +14,13 @@ export class SupportUI{
   $('strike-undo').onclick=()=>{if(this.state!=='ready')return;this.targets.pop();this.draw();};$('strike-cancel').onclick=()=>this.close();$('strike-confirm').onclick=()=>{if(this.state!=='ready')return;if(this.match.support.deploy(this.targets))this.close(true,'ATAQUE TRANSMITIDO');else $('strike-count').textContent='APOYO NO DISPONIBLE EN ESTE MOMENTO';};
   $('pause-map').addEventListener('pointerdown',e=>{if(!this.match.running||this.match.ended||this.match.staging||!this.match.player.alive)return;const svg=$('pause-map').querySelector('svg');if(!svg)return;const point=svg.createSVGPoint();point.x=e.clientX;point.y=e.clientY;const matrix=svg.getScreenCTM();if(!matrix)return;const p=point.matrixTransform(matrix.inverse()),world=this.match.support.point(p.x,p.y);if(!world)return;e.preventDefault();const ping=this.match.support.playerPing(world,performance.now()/1000);if(ping)this.onMapPing?.();});
  }
- // GALAXY already has a 2D island map. Keep the console on one flat,
- // opaque surface to avoid compositing a live WebGL frame with a rotating layer.
+ // The main canvas keeps its last presented frame while this panel is open.
  get coversWorld(){return this.opened&&!!this.match.level.orbital;}
- open(){if(this.opened||!this.match.support.available())return false;strikeText(this);this.opened=true;this.redrawIn=0;this.linked=null;
+ open(){if(this.opened||!this.match.support.available())return false;strikeText(this);this.opened=true;this.redrawIn=0;this.noiseClock=0;
   this.panel.classList.toggle('orbital-console',this.coversWorld);
-  if(this.coversWorld){
-   this.console.style.transform='none';this.console.style.opacity='1';
-   this.panel.style.backgroundColor='#0a111b';this.noise.hidden=true;
-  }
   this.state='opening';this.age=0;this.phase=0;this.targets=[];this.input.clear();this.input.active=false;this.match.player.body.vx=this.match.player.body.vz=0;document.body.classList.add('support-targeting');this.panel.hidden=false;this.signalLabel.textContent='ADQUIRIENDO SEÑAL…';this.fit();
-  if(!this.coversWorld){this.cacheMap();this.draw();this.paintNoise();}
+  if(!this.coversWorld){this.cacheMap();this.draw();}
+  this.paintNoise();
   this.monitorFrame(0);if(document.pointerLockElement)document.exitPointerLock();return true;}
  close(restore=true,message='CERRANDO ENLACE'){
   if(!this.opened)return;if(!restore){this.finishClose(false);return;}if(this.state==='closing')return;
@@ -39,19 +35,12 @@ export class SupportUI{
   if(this.state==='opening'){this.phase=smooth(this.age/OPEN_SECONDS);signal=clamp((this.age-OPEN_SECONDS)/LINK_SECONDS,0,1);if(signal>=1){this.state='ready';this.draw();this.redrawIn=1/30;}}
   else if(this.state==='closing'){this.phase=this.closeFrom*(1-smooth((this.age-CLOSE_HOLD)/CLOSE_SECONDS));if(this.age>=CLOSE_HOLD+CLOSE_SECONDS){this.finishClose(true);return;}}
   if(this.state==='ready'){this.phase=1;signal=1;}
+  // Keep enemy positions live, but leave the orbital backdrop in the minimap.
   if(this.coversWorld){
-   const linked=this.state==='ready';
-   if(this.linked!==linked){
-    this.linked=linked;this.signalLabel.hidden=linked;this.signalLabel.style.opacity='1';
-    this.panel.setAttribute('aria-busy',String(!linked));
-    this.console.classList.toggle('link-unavailable',!linked);
-    this.console.style.pointerEvents=linked?'':'none';
-   }
-   if(linked&&(this.redrawIn-=dt)<=0){this.redrawIn=1/30;this.draw(false);}
-   return;
-  }
-  if(signal>0)this.draw(false);
-  this.console.style.transform=`perspective(${Math.max(innerWidth,innerHeight)*1.6}px) rotateX(${(1-this.phase)*82}deg)`;this.console.style.opacity=String(clamp(this.phase*8,0,1));this.panel.style.backgroundColor=`rgba(7,16,27,${this.phase*.8})`;
+   if(signal>0&&(this.redrawIn-=dt)<=0){this.redrawIn=1/30;this.draw(false);}
+   if(this.state==='ready'&&this.console.style.transform==='none')return;
+  }else if(signal>0)this.draw(false);
+  this.console.style.transform=this.coversWorld&&this.state==='ready'?'none':`perspective(${Math.max(innerWidth,innerHeight)*1.6}px) rotateX(${(1-this.phase)*82}deg)`;this.console.style.opacity=String(clamp(this.phase*8,0,1));this.panel.style.backgroundColor=`rgba(7,16,27,${this.phase*.8})`;
   this.console.classList.toggle('link-unavailable',signal===0);this.console.style.pointerEvents=this.state==='ready'?'':'none';this.noise.hidden=signal>=1;this.signalLabel.hidden=signal>=1;this.noise.style.opacity=this.signalLabel.style.opacity=String(1-signal);this.panel.setAttribute('aria-busy',String(this.state!=='ready'));
   if(!this.noise.hidden){this.noiseClock+=dt;if(this.noiseClock>=.07){this.noiseClock=0;this.paintNoise();}}
  }

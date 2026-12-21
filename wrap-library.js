@@ -1,4 +1,4 @@
-import {fresh,settings,nameOf,TYPES,BOTS,keyOf} from './wrap-state.js';
+import {INCOMPATIBLE,fresh,settings,nameOf,TYPES,BOTS,keyOf} from './wrap-state.js';
 import {packImage,toData,fromData} from './wrap-images.js';
 const invalid=()=>Error('La colección de envoltorios está incompleta o dañada.');
 const blocked=()=>Error('Almacenamiento no disponible. Revisa los permisos del sitio y el espacio libre.');
@@ -16,7 +16,7 @@ export async function readConfigFile(file){
   if(file.size>84*1024*1024)throw Error('Archivo demasiado grande. Usa el respaldo original sin reformatear.');
   return JSON.parse(await file.text());
  }
- const images=[],chunk=512*1024;
+ const images=[],chunk=512*1024,maxLine=45*1024*1024;
  let pos=start.length,tail=false;
  for(let offset=pos;offset<file.size&&!tail;offset+=chunk){
   const bytes=new Uint8Array(await file.slice(offset,offset+chunk).arrayBuffer());
@@ -25,11 +25,11 @@ export async function readConfigFile(file){
    if(offset+i===pos&&bytes[i]===93){tail=true;break;}
    const end=bytes.indexOf(10,i);
    if(end<0)break;
-   if(offset+end-pos>1800500||offset+end<=pos)throw invalid();
+   if(offset+end-pos>maxLine||offset+end<=pos)throw invalid();
    images.push(file.slice(pos,offset+end));
    pos=offset+end+1;i=end+1;
   }
-  if(!tail&&offset+bytes.length-pos>1800500)throw invalid();
+  if(!tail&&offset+bytes.length-pos>maxLine)throw invalid();
  }
  if(!tail||file.size-pos>32*1024*1024)throw invalid();
  const raw=JSON.parse(start+await file.slice(pos).text());
@@ -68,7 +68,15 @@ export async function unpack(payload,decode=packImage){
   const asset=await decode(fromData(entry.data),true);
   originals.set(entry.id,asset.id);assets.set(asset.id,asset);
  }
- for(const d of designs)d.image=originals.get(d.image);
+ const animated=new Set();
+ for(const d of designs){
+  d.image=originals.get(d.image);
+  const asset=assets.get(d.image);
+  if(asset.animated){d.animated=true;d.duration=asset.duration;animated.add(d.id);}
+ }
+ // The decoded file, never the user-supplied JSON flags, establishes eligibility.
+ for(const [key,p] of Object.entries(slots))
+  if(!key.startsWith('0:')&&animated.has(p.id))throw Error(INCOMPATIBLE);
  return {designs,slots,assets};
 }
 export function mergeBackup(state,{designs,slots}){
@@ -137,7 +145,7 @@ export class WrapLibrary{
  async create(file,name){
   await this.check();const asset=await packImage(file);
   return this.edit(s=>{
-   const id=uid();s.designs.push({id,name:nameOf(name),image:asset.id,preset:settings()});return id;
+   const id=uid();s.designs.push({id,name:nameOf(name),image:asset.id,preset:settings(),...(asset.animated?{animated:true,duration:asset.duration}:{})});return id;
   },new Map([[asset.id,asset]]));
  }
  duplicate(id,params){

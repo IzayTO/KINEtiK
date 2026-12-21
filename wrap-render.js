@@ -1,6 +1,7 @@
 import * as T from './three.module.min.js';
 import {wraps} from './wrap-library.js';
 import {BOTS} from './wrap-state.js';
+import {animatedSkin,GifPlayback} from './wrap-motion.js';
 import {scaled,sourceImage} from './wrap-images.js';
 import {chartModel,charts,mapping,vertical} from './wrap-map.js';
 import {paintMaterial,armInk,canvasSkin} from './wrap-paint.js';
@@ -58,14 +59,14 @@ class LayerCache{
   const {id,index}=task;
   const asset=await wraps.image(id);
   if(this.slots.get(id)!==task)return;
-  const im=await sourceImage(asset.blob);
+  const im=await sourceImage(asset.animated?asset.thumb:asset.blob);
   if(this.slots.get(id)!==task)return;
   const tex=this.uniform.value,n=this.size,c=scaled(im,n,true);
   const pixels=c.getContext('2d').getImageData(0,0,n,n);
   tex.image.data.set(pixels.data,index*n*n*4);
   c.width=c.height=1;
   tex.addLayerUpdate(index);tex.needsUpdate=true;
-  task.aspect=asset.width/asset.height;task.ready=true;
+  task.aspect=(asset.sourceWidth||asset.width)/(asset.sourceHeight||asset.height);task.ready=true;
  }
  dispose(){this.slots.clear();this.uniform.value?.dispose();this.uniform.value=null;}
 }
@@ -89,6 +90,7 @@ function bind(chart,index,assignment,layer,flash){
 }
 export class WrapRender{
  constructor(view){
+  this.playback=new GifPlayback(null,err=>console.warn('WRAP LAB',err));
   this.view=view;this.layers=new LayerCache();this.groups=new Map();this.profile=1;
   this.assignments=[];this.rack=new Map();this.textures=new Map();this.disposed=false;
   this.material=new T.MeshLambertMaterial({vertexColors:true,flatShading:true});
@@ -115,12 +117,14 @@ export class WrapRender{
  }
  setProfile(q){if(this.profile===q)return;this.profile=q;this.sync();}
  sync(){
+  this.playback.stop();this.activeHand=null;
   const {slots,designs}=wraps.state;
+  const animated=new Set(designs.filter(d=>d.animated).map(d=>d.id));
   const byId=new Map(designs.map(d=>[d.id,d.image])),refs=new Set(),personal=new Set(),equipped=new Set();
   this.assignments=Array.from({length:MAX_ACTORS},()=>Object.create(null));
   for(const [key,params] of Object.entries(slots)){
    const [id,kind]=key.split(':'),image=byId.get(params.id);
-   if(!image||!this.assignments[id])continue;
+   if(!image||!this.assignments[id]||id!=='0'&&animated.has(params.id))continue;
    this.assignments[id][kind]={params,image};
    refs.add(image);equipped.add(kind);if(id==='0')personal.add(image);
   }
@@ -152,9 +156,9 @@ export class WrapRender{
  async loadHand(task){
   const data=await wraps.image(task.id);
   if(this.textures.get(task.id)!==task)return;
-  const im=await sourceImage(data.blob);
+  const im=await sourceImage(data.animated?data.thumb:data.blob);
   if(this.textures.get(task.id)!==task)return;
-  task.ready=canvasSkin(scaled(im,task.limit),data.width/data.height);
+  task.ready=data.animated?animatedSkin(data,im,task.limit):canvasSkin(scaled(im,task.limit),data.width/data.height);
  }
  begin(){
   this.layers.stamp++;
@@ -162,7 +166,8 @@ export class WrapRender{
  }
  hand(kind){
   const rack=this.rack.get(kind),slot=this.assignments[0][kind==='dummy'?'grenade':kind];
-  if(!slot||!rack||rack.active===slot)return;
+  if(!slot||!rack)return;
+  if(rack.active===slot)return this.textures.get(slot.image)?.ready;
   let task=this.textures.get(slot.image);
   if(!task){
    task={id:slot.image,limit:this.limit};this.textures.set(slot.image,task);
@@ -170,7 +175,7 @@ export class WrapRender{
   }
   if(task.ready){
    for(const u of rack.inks)armInk(u,rack.frames,slot.params,task.ready);
-   rack.active=slot;
+   rack.active=slot;return task.ready;
   }
  }
  submit(actor,kind,matrix,flash=0){
@@ -190,16 +195,21 @@ export class WrapRender{
   for(const {mesh} of this.groups.values()){
    mesh.visible=mesh.count>0;if(mesh.visible)mesh.instanceMatrix.needsUpdate=true;
   }
-  const view=this.view;
+  const view=this.view;this.activeHand=null;
   if(view.field.hand.visible){
    for(const [kind,entry] of this.rack)if(vertical.has(kind)||kind==='rocket'){
-    if(entry.root.visible)this.hand(kind);
+    if(entry.root.visible)this.activeHand=this.hand(kind);
    }
-  }else this.hand(view.models[view.selectedModel]?.kind);
+  }else this.activeHand=this.hand(view.models[view.selectedModel]?.kind);
+ }
+ animate(now){
+  const v=this.view;
+  const visible=v.match?.player?.alive&&!v.match.remote?.engaged&&v.gunScene.visible&&(!v.scoped||v.cantedScope);
+  this.playback.tick(visible?this.activeHand:null,now);
  }
  drop({mesh}){mesh.removeFromParent();mesh.dispose();mesh.geometry.dispose();}
  dispose(){
-  this.unsubscribe();this.disposed=true;
+  this.playback.stop();this.activeHand=null;this.unsubscribe();this.disposed=true;
   for(const g of this.groups.values())this.drop(g);
   this.groups.clear();this.layers.dispose();this.material.dispose();
   for(const t of this.textures.values())t.ready?.dispose();

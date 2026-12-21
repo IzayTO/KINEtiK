@@ -135,3 +135,5 @@
  #wrap-lab footer button{padding-inline:9px}
  #wrap-lab #wl-notice{font-size:10px}
 }
+
+#wrap-lab #wl-gallery button.wl-gif::before{content:"GIF";position:absolute;top:4px;left:4px;padding:1px 4px;border-radius:3px;background:#11151bee;color:#ffda72;font:700 10px/14px system-ui;letter-spacing:.05em;pointer-events:none}

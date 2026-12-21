@@ -1,5 +1,6 @@
-// Decode local raster files only. Drop EXIF and flatten animated images on import.
-const decodeError=()=>Error('No se pudo leer la imagen. Elige un PNG, JPEG o WebP válido.');
+import {inspectGif} from './wrap-motion.js';
+// Animated files never go through the browser's continuously running image decoder.
+const decodeError=()=>Error('No se pudo leer la imagen. Elige un PNG, JPEG, WebP o GIF válido.');
 export async function sourceImage(blob){
  const url=URL.createObjectURL(blob),im=new Image();
  try{
@@ -9,9 +10,10 @@ export async function sourceImage(blob){
  }finally{URL.revokeObjectURL(url);}
 }
 export function scaled(im,limit,square=false){
- const c=document.createElement('canvas'),ratio=Math.min(1,limit/Math.max(im.naturalWidth,im.naturalHeight));
- c.width=square?limit:Math.max(1,Math.round(im.naturalWidth*ratio));
- c.height=square?limit:Math.max(1,Math.round(im.naturalHeight*ratio));
+ const w=im.naturalWidth||im.width,h=im.naturalHeight||im.height;
+ const c=document.createElement('canvas'),ratio=Math.min(1,limit/Math.max(w,h));
+ c.width=square?limit:Math.max(1,Math.round(w*ratio));
+ c.height=square?limit:Math.max(1,Math.round(h*ratio));
  const ctx=c.getContext('2d');if(!ctx)throw Error('Memoria de imagen insuficiente.');
  ctx.imageSmoothingQuality='high';ctx.drawImage(im,0,0,c.width,c.height);return c;
 }
@@ -25,17 +27,7 @@ async function isRaster(blob){
   b[0]===137&&b[1]===80&&b[2]===78&&b[3]===71||
   String.fromCharCode(...b.slice(0,4),...b.slice(8,12))==='RIFFWEBP';
 }
-export async function packImage(file,backup=false){
- if(!file?.size||file.size>32*1024*1024)throw Error('Elige una imagen de hasta 32 MB.');
- if(!await isRaster(file))throw decodeError();
- const im=await sourceImage(file);
- try{
-  const w=im.naturalWidth,h=im.naturalHeight;
-  if(w*h>64000000||backup&&Math.max(w,h)>512)throw Error('Las dimensiones de la imagen exceden el límite.');
-  const canvas=scaled(im,512),width=canvas.width,height=canvas.height;
-  // Keep one canonical lossless bitmap, so restore never recompresses a JPEG twice.
-  const thumb=await encode(scaled(im,128),'image/webp');
-  const blob=await encode(canvas);
+async function packed(blob,thumb,width,height,extra={}){
   const bytes=await blob.arrayBuffer();
   let id;
   if(globalThis.crypto?.subtle){
@@ -45,7 +37,34 @@ export async function packImage(file,backup=false){
    let a=2166136261,b=5381;for(const n of new Uint8Array(bytes)){a=Math.imul(a^n,16777619);b=(Math.imul(b,33)^n)>>>0;}
    id='p'+(a>>>0).toString(16)+'-'+b.toString(16)+'-'+bytes.byteLength;
   }
-  return {id,blob,thumb,width,height};
+  return {id,blob,thumb,width,height,...extra};
+}
+async function packGif(file){
+ const {buffer,width,height,sourceWidth,sourceHeight,duration,animated}=await inspectGif(file);
+ const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+ try{
+  const ctx=canvas.getContext('2d');if(!ctx)throw Error('Memoria de imagen insuficiente.');
+  ctx.putImageData(new ImageData(new Uint8ClampedArray(buffer),width,height),0,0);
+  const thumb=await encode(scaled(canvas,128),'image/webp');
+  if(!animated)return packed(await encode(canvas),thumb,width,height);
+  // Store just the original compressed stream plus a static gallery poster.
+  return packed(file.slice(0,file.size,'image/gif'),thumb,width,height,{animated:true,duration,sourceWidth,sourceHeight});
+ }finally{canvas.width=canvas.height=1;}
+}
+export async function packImage(file,backup=false){
+ if(!file?.size||file.size>32*1024*1024)throw Error('Elige una imagen de hasta 32 MB.');
+ const sig=String.fromCharCode(...new Uint8Array(await file.slice(0,6).arrayBuffer()));
+ if(sig==='GIF87a'||sig==='GIF89a')return packGif(file);
+ if(!await isRaster(file))throw decodeError();
+ const im=await sourceImage(file);
+ try{
+  const w=im.naturalWidth,h=im.naturalHeight;
+  if(w*h>64000000||backup&&Math.max(w,h)>512)throw Error('Las dimensiones de la imagen exceden el límite.');
+  const canvas=scaled(im,512),width=canvas.width,height=canvas.height;
+  // Keep one canonical lossless bitmap, so restore never recompresses a JPEG twice.
+  const thumb=await encode(scaled(im,128),'image/webp');
+  const blob=await encode(canvas);
+  return packed(blob,thumb,width,height);
  }finally{im.removeAttribute('src');}
 }
 export function toData(blob){
@@ -54,8 +73,13 @@ export function toData(blob){
  });
 }
 export function fromData(url){
- if(typeof url!=='string'||url.length>1800000||!/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(url))throw decodeError();
- const data=atob(url.slice(url.indexOf(',')+1)),a=new Uint8Array(data.length);
+ const match=typeof url==='string'&&/^data:image\/(png|gif);base64,/.exec(url);
+ if(!match||url.length>(match[1]==='gif'?44739270:1800000))throw decodeError();
+ const raw=url.slice(match[0].length);
+ if(!raw||/[^a-zA-Z0-9+/=]/.test(raw))throw decodeError();
+ let data;
+ try{data=atob(raw);}catch{throw decodeError();}
+ const a=new Uint8Array(data.length);
  for(let i=0;i<data.length;i++)a[i]=data.charCodeAt(i);
- return new Blob([a],{type:'image/png'});
+ return new Blob([a],{type:'image/'+match[1]});
 }

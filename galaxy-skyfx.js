@@ -15,17 +15,28 @@ function sheet(w,h,pixel){
  t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;
  t.generateMipmaps=true;t.needsUpdate=true;return t;
 }
+// Pre-bake the braided wake in the existing linear mask. The leading edge
+// shares its origin with the instanced core. No per-fragment noise at runtime.
 function incandescent(){
+ const bell=x=>exp(-x*x);
  return sheet(256,96,(a,k,u,v)=>{
-  const y=(v-.5)*2-.025*u*sin(u*22)-.009*u*sin(u*76);
-  const dist=Math.abs(y),w=.018+.065*(1-u),plume=.14+.13*sin(PI*u);
-  const filament=exp(-((dist/w)**2))*(.88+.12*cos(29*u));
-  const torn=sin(y*93+3*u+sin(23*u))+sin(y*221+7*u);
-  const glow=exp(-((dist/plume)**2))*(.49+.12*torn)+.19*exp(-5*dist);
-  const hot=filament+glow;
-  a[k]=255;a[k+1]=255*(.28+.5*(1-u)+filament*.48);
-  a[k+2]=255*(.055+.29*(1-u)**2+filament*.84*(1-u));
-  a[k+3]=255*hot*(1-smooth(u))**.64*smooth((1-dist)*5);
+  const r=1-u,drift=.018*sin(19*u)+.012*sin(57*u+.8)+.006*sin(149*u);
+  const y=(v-.5)*2-u*(drift+.048*sin(11*u));
+  const ripple=.11*sin(41*u+2*sin(17*u))+.052*sin(117*u)+.027*sin(207*u);
+  const radius=(.021+.065*r)*(1+ripple);
+  const shock=bell(u/.073)*bell(y/.185),hot=bell(y/radius);
+  const haze=bell(y/(.19+.14*sin(PI*u)))*(.39+.075*sin(89*y+9*u+sin(31*u)));
+  const fringe=(.045+.105*u)*(1+ripple);
+  const white=bell((y-.51*fringe-.022*sin(26*u)-.007*cos(124*u))/(.012+.012*r));
+  const gold=bell((y+.81*fringe+.026*sin(34*u+sin(57*u)))/(.014+.019*r));
+  const split=bell((y-1.48*fringe-.04*sin(16*u)-.009*sin(99*u))/.018)*smooth(8*u);
+  const flare=hot*(.89+.1*sin(39*u))+.78*white+.82*shock;
+  const stream=gold*(.64+.28*sin(18*u))+.5*split;
+  a[k]=255;
+  a[k+1]=255*(.3+.38*r+.51*flare+.31*stream);
+  a[k+2]=255*(.042+.19*r*r+(.52+.42*r)*flare+.09*stream);
+  a[k+3]=255*(flare+stream+haze+.21*exp(-5.1*Math.abs(y)))*
+   (1-smooth(u))**.57*smooth(5*(1-Math.abs(y)));
  });
 }
 function auroralVeil(){
@@ -82,22 +93,24 @@ function fireball(root){
   across.crossVectors(eye,axis).normalize();
   eye.crossVectors(axis,across);
   const length=12+88*smooth(age/1.85);
-  tail.matrix.makeBasis(axis,across,eye).scale(scale.set(length,10.4*pulse,1))
+  tail.matrix.makeBasis(axis,across,eye).scale(scale.set(length,20.8*pulse,1))
    .setPosition(pos.copy(head).addScaledVector(axis,length*.5));
   tail.matrixWorldNeedsUpdate=true;tail.material.opacity=fade*.97;
   embers.count=0;embers.material.opacity=fade;pos.copy(head);
-  spark(camera,26*pulse,0xff913d,.3);
-  spark(camera,11*pulse,0xffd175,.89);
-  spark(camera,6.3*pulse,0xffffff,1.75);
-  spark(camera,3.3,0xffffff,1.6);
+  spark(camera,39*pulse,0xff8534,.27);
+  spark(camera,22*pulse,0xffb055,.48);
+  spark(camera,13*pulse,0xffdc90,1.12);
+  spark(camera,8.7*pulse,0xfff9eb,1.88);
+  spark(camera,5.4,0xffffff,1.93);
   const count=Math.round(26*quality);
   for(let i=0;i<count;i++){
    const key=i*7.91+f.spread,life=age*(.52+.21*sin(key))+i*.618;
    const q=life-Math.floor(life),w=smooth(8*q)*smooth((1-q)*3);
    pos.copy(head).addScaledVector(axis,q*length*(.63+.32*sin(key*3)))
-    .addScaledVector(across,(.3+q*4.7)*cos(key*2.3));
-   pos.y-=2.4*q*q;
-   spark(camera,.85+1.65*(1-q)+.55*cos(key),i%4?0xffbd67:0xfff8dd,w*(.85+.48*sin(t*16+key)));
+    .addScaledVector(across,(.35+q*7.4)*cos(key*2.3)+.44*q*sin(6*age+key));
+   pos.y-=(2.9+1.4*sin(key))*q*q;
+   spark(camera,1.25+2.48*(1-q)+.73*cos(key),i%3?0xffbd60:0xfff9e6,
+    w*(1.16+.53*sin(t*16+key)+.28*cos(9*q+key)));
   }
   embers.instanceMatrix.needsUpdate=true;embers.instanceColor.needsUpdate=true;
  };
