@@ -13,6 +13,7 @@ import {SupportUI} from './support-ui.js';
 import {GameInterface,quickConfig} from './interface.js';
 import {createComplex} from './complex09.js';
 import {createAirport} from './airport.js';
+import {wraps,readConfigFile} from './wrap-library.js';
 import {configurationSnapshot,parseConfiguration,downloadConfiguration} from './config-io.js';
 import {DEFAULTS,Player,CollisionWorld,FixedClock,clamp} from './physics.js';
 import {createLevel} from './level.js';
@@ -62,7 +63,7 @@ let menuStudio,armamentPanel;
 const interfaceAudio=new InterfaceAudio(audio);
 // Explicit diagnostic mode does not pretend to render a game. Normal startup always requires WebGL.
 const diagnostic=new URLSearchParams(location.search).has('qa');
-let presentation,visorEditor,charmEditor,editor,minimap,reticle,refreshV2,assistCache=null,assistTime=0,match,aimSupport,combatUI,fieldHUD,gameUI,supportUI,operationUI;
+let presentation,visorEditor,charmEditor,wrapEditor,editor,minimap,reticle,refreshV2,assistCache=null,assistTime=0,match,aimSupport,combatUI,fieldHUD,gameUI,supportUI,operationUI;
 let matchConfig={...MATCH_DEFAULTS};try{const saved=JSON.parse(localStorage.getItem('kinetic-match-v3'));if(saved)Object.assign(matchConfig,saved);}catch{}
 matchConfig.loadout=normalizeLoadout(matchConfig.loadout);
 matchConfig.gunKills=goalFor(matchConfig.gunKills);
@@ -78,7 +79,7 @@ function tab(name){
  $('tab-'+name).scrollTop=0;
  for(const button of document.querySelectorAll('[data-tab]'))button.classList.toggle('active',button.dataset.tab===name);for(const id of ['settings','map','controls','reticle','match','audio','personalization'])$('tab-'+id).hidden=id!==name;if(name==='map')drawMap($('pause-map'),true);}
 function pause(settings=false){
-  if(armamentPanel?.draft||presentation?.active||!$('match-result').hidden||visorEditor?.opened||charmEditor?.opened||$('pixel-page').open||match?.nuclear.impacted)return;
+  if(armamentPanel?.draft||presentation?.active||!$('match-result').hidden||visorEditor?.opened||charmEditor?.opened||wrapEditor?.opened||$('pixel-page').open||match?.nuclear.impacted)return;
   if(supportUI?.opened){supportUI.close();return;}
   if(editor?.editing){editor.close(false);return;}if(!started){openOptions();return;}playing=false;input.active=false;input.clear();clock.reset();audio.suspend();
   $('resume').hidden=false;$('pause').hidden=false;$('touch-controls').hidden=true;$('hud').hidden=true;
@@ -161,15 +162,17 @@ function refreshSettings(){
   $('value-adsFov').textContent=params.adsFov.toFixed(0)+'° · '+(Math.tan(params.hFov*Math.PI/360)/Math.tan(Math.min(params.hFov,params.adsFov)*Math.PI/360)).toFixed(2)+'×';
   for(const key of ['autoSprint','autoResolution','contextualSlide','sound'])$(key).checked=params[key];
 }
+let recoveringOrbit=false;
 function tick(now){
   frame=requestAnimationFrame(tick);const rawDt=Math.max(0,(now-lastTime)/1000||0),dt=Math.min(rawDt,0.1);lastTime=now;
+  if(recoveringOrbit)return;
   if(presentation?.active){presentation.frame(now);return;}
   if(armamentPanel?.draft&&!armamentPanel.draft.timed)return;
   if(!playing&&!editor?.editing&&(!$('welcome').hidden||!$('pause').hidden)){
-   if(!document.hidden&&!visorEditor?.opened&&!charmEditor?.opened&&!$('pixel-page').open)menuStudio?.frame(now);
+   if(!document.hidden&&!visorEditor?.opened&&!charmEditor?.opened&&!wrapEditor?.opened&&!$('pixel-page').open)menuStudio?.frame(now);
    return;
   }
-  if(visorEditor?.opened||charmEditor?.opened||$('pixel-page').open||!$('match-result').hidden)return;
+  if(visorEditor?.opened||charmEditor?.opened||wrapEditor?.opened||$('pixel-page').open||!$('match-result').hidden)return;
   let alpha=1;
   if(playing){
     const physicsStart=performance.now();let steps=0;
@@ -288,7 +291,7 @@ function tick(now){
   if(!input.touchMode&&(!match.player.alive||armamentPanel.locked))armamentPanel.trackPointer();
   // The opaque picker covers the scene. Simulation, audio and match events
   // keep running. Skip only the covered draw and its adaptive FPS sample.
-  if(armamentPanel.draft?.timed)return;
+  if(armamentPanel.draft?.timed||supportUI.coversWorld)return;
   if(!editor.editing&&playing){const renderStart=performance.now();view.render();metrics.renderMS=diagnostic?0:performance.now()-renderStart;}
   frameCount++;frameSum+=rawDt;hudTime+=dt;if(playing)autoTime+=dt;
   if(frameSum>=0.5){fps=frameCount/frameSum;frameCount=0;frameSum=0;}
@@ -320,9 +323,27 @@ function updateMapIdentity(){document.querySelector('.location b').textContent=l
 function selectLevel(id){if((level.id||'nodo09')===id&&(!level.indoor||level.airliner))return;const renderer=view.renderer;view.dispose();level=makeLevel(id);player.world=new CollisionWorld(level.solids,level.gridSize);player.spawn={...level.spawn};player.reset();match=new Match(player.world,player,arsenal,params,level);view=new V3World(canvas,level,params,{render:!diagnostic,renderer});view.preferences=preferences;resizeGame(true);aimSupport=new AimSupport(match,preferences);Object.assign(combatUI,{match,view});Object.assign(fieldHUD,{match,view});Object.assign(gameUI,{match,view});Object.assign(supportUI,{match,view});operationUI.match=match;minimap.setLevel(level);updateMapIdentity();}
 function setupConfigTransfer(){
  const snapshot=()=>configurationSnapshot(params,preferences,editor.exportLayouts(),matchConfig),status=$('configuration-status');
- $('export-configuration').onclick=()=>{downloadConfiguration(snapshot());status.textContent='Configuración exportada: ajustes y ambos perfiles del HUD.';};
+ $('export-configuration').onclick=async()=>{
+  const button=$('export-configuration');button.disabled=true;status.textContent='Preparando ajustes y envoltorios…';
+  try{
+   const data=snapshot();
+   if(!await wraps.ready){
+    if(!confirm('No hay acceso a los envoltorios. ¿Exportar solo los ajustes y el HUD?')){status.textContent='Exportación cancelada.';return;}
+    downloadConfiguration(data);status.textContent='Solo se exportaron los ajustes y el HUD.';
+   }else{
+    const file=await wraps.portable(data);downloadConfiguration(file);
+    status.textContent='Configuración exportada con HUD y '+wraps.state.designs.length+' diseños de WRAP LAB.';
+   }
+  }catch(error){status.textContent='No se pudo exportar. '+error.message;}
+  finally{button.disabled=false;}
+ };
  $('import-configuration').onclick=()=>$('configuration-file').click();
- $('configuration-file').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;status.textContent='Cargando configuración…';try{if(file.size>262144)throw new Error('El archivo de ajustes es demasiado grande.');const data=parseConfiguration(JSON.parse(await file.text()),snapshot(),controls);Object.assign(params,data.settings);Object.assign(preferences,data.preferences);editor.store.layouts=data.hud;editor.store.draft=null;editor.store.save();editor.apply();matchConfig=data.match;climateMenu($('match-environment'),matchConfig.map,matchConfig.environment);saveSettings();savePreferences(preferences);localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));for(const [key,val]of Object.entries(matchConfig)){const el=$('match-'+key);if(el){if(el.tagName==='SELECT'&&![...el.options].some(o=>o.value===String(val))){const option=document.createElement('option');option.value=String(val);option.textContent=String(val);el.append(option);}el.value=String(val);}}$('map-select').value=matchConfig.map;$('match-mode').onchange();$('match-bots').oninput();arsenal.autoReload=preferences.autoReload;refreshSettings();refreshV2();resizeGame(true);status.textContent='Configuración personalizada aplicada. El mapa elegido se usa en la siguiente partida.';toast('Configuración personalizada aplicada');}catch(error){status.textContent='No se pudo importar: '+error.message;}finally{e.target.value='';}};
+ $('configuration-file').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;status.textContent='Cargando configuración…';try{
+  const raw=await readConfigFile(file),data=parseConfiguration(raw,snapshot(),controls);
+  if(Object.prototype.hasOwnProperty.call(raw,'wrapLab')){
+   status.textContent='Verificando imágenes y asignaciones…';await wraps.restore(raw.wrapLab);
+  }
+  Object.assign(params,data.settings);Object.assign(preferences,data.preferences);editor.store.layouts=data.hud;editor.store.draft=null;editor.store.save();editor.apply();matchConfig=data.match;climateMenu($('match-environment'),matchConfig.map,matchConfig.environment);saveSettings();savePreferences(preferences);localStorage.setItem('kinetic-match-v3',JSON.stringify(matchConfig));for(const [key,val]of Object.entries(matchConfig)){const el=$('match-'+key);if(el){if(el.tagName==='SELECT'&&![...el.options].some(o=>o.value===String(val))){const option=document.createElement('option');option.value=String(val);option.textContent=String(val);el.append(option);}el.value=String(val);}}$('map-select').value=matchConfig.map;$('match-mode').onchange();$('match-bots').oninput();arsenal.autoReload=preferences.autoReload;setGraphics(view,preferences.graphicsProfile);$('graphics-profile').value=preferences.graphicsProfile;refreshSettings();refreshV2();resizeGame(true);status.textContent='Configuración personalizada aplicada. El mapa elegido se usa en la siguiente partida.';toast('Configuración personalizada aplicada');}catch(error){status.textContent='No se pudo importar: '+error.message;}finally{e.target.value='';}};
 }
 // All new-round paths go through this gate. Resume never replaces a live kit.
 function requestArmament(config=matchConfig){
@@ -464,6 +485,14 @@ function setupMatchUI(){
   $('match-team').disabled=mode==='ffa'||mode==='lab'||mode==='gun';$('match-difficulty').disabled=mode==='lab';$('match-bots').disabled=mode==='lab';const n=mode==='lab'?0:+$('match-bots').value;$('bot-count-label').textContent=n;$('bot-warning').textContent=mode==='lab'?'Empiezas solo. Lanza la granada gris para crear un dummy.':n>=12?n+' bots · Mayor carga de CPU. Reduce la cantidad o usa IA adaptativa si baja la fluidez.':n+' bots · Perfiles y percepción activos.';};$('match-bots').oninput=refresh;$('match-mode').onchange=()=>{refresh();for(const b of document.querySelectorAll('[data-pick-mode]'))b.classList.toggle('selected',b.dataset.pickMode===$('match-mode').value);};refresh();
  $('match-gunKills').onchange=()=>{matchConfig.gunKills=goalFor(+$('match-gunKills').value);refresh();saveMatchConfig();};
  for(const b of document.querySelectorAll('[data-pick-mode]'))b.onclick=()=>{$('match-mode').value=b.dataset.pickMode;$('match-mode').onchange();$('match-config').hidden=false;};
+ $('open-wrap').onclick=async()=>{
+  const button=$('open-wrap');button.disabled=true;
+  try{
+   if(!wrapEditor){const {WrapEditor}=await import('./wrap-editor.js');wrapEditor=new WrapEditor(()=>view);}
+   await wrapEditor.open();
+  }catch(error){toast('No se pudo abrir WRAP LAB.');console.error(error);}
+  finally{button.disabled=false;}
+ };
  $('open-visor').onclick=async()=>{
   const button=$('open-visor');button.disabled=true;
   try{if(!visorEditor){const {VisorEditor}=await import('./visor-editor.js');visorEditor=new VisorEditor();}visorEditor.open(0);}
@@ -525,8 +554,29 @@ try{
   window.addEventListener('resize',()=>{resizeGame();input.clear();clock.reset();});
   window.visualViewport?.addEventListener('resize',()=>resizeGame());
   if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>resizeGame()).observe(canvas);
-  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();$('fatal-text').textContent='El navegador liberó el contexto gráfico. Recarga para volver al punto inicial; tus ajustes se conservarán.';$('fatal').hidden=false;});
-  canvas.addEventListener('webglcontextrestored',()=>location.reload());
+  canvas.addEventListener('webglcontextlost',e=>{
+   e.preventDefault();
+   if(level.orbital){
+    // Freeze the existing match, not a new one. A lost link never spends a charge.
+    recoveringOrbit=true;supportUI?.close(false);input.clear();clock.reset();
+    if(playing)pause();
+    $('fatal').querySelector('h2').textContent='Recuperando gráficos…';
+    $('fatal-text').textContent='La partida sigue en memoria. Espera a que vuelva la imagen. Recargar manualmente termina la partida.';
+   }else{
+    pause();$('fatal-text').textContent='El navegador liberó el contexto gráfico. Recarga para volver al punto inicial.';
+   }
+   $('fatal').hidden=false;
+  });
+  canvas.addEventListener('webglcontextrestored',()=>{
+   if(!recoveringOrbit){location.reload();return;}
+   // Three has rebuilt its internals. Upload existing CPU-side texture data
+   // on demand, including any layers that were waiting for a partial upload.
+   view.wraps?.layers.uniform.value?.clearLayerUpdates();
+   recoveringOrbit=false;resizeGame(true);lastTime=performance.now();clock.reset();
+   $('fatal').hidden=true;$('fatal').querySelector('h2').textContent='No se pudo iniciar WebGL.';
+   if(playing)input.active=match.player.alive;
+   toast('Gráficos recuperados · Partida conservada');
+  });
   document.addEventListener('pointerlockerror',()=>{if(started)pause();else $('start-help').textContent='Vuelve a pulsar INICIAR para permitir la captura del mouse.';});
   $('start').disabled=false;$('load-status').hidden=true;
   $('start').addEventListener('click',()=>{matchConfig=quickConfig(matchConfig);if(matchConfig.map==='stratos09')matchConfig.environment=['day','dawn','night','storm','blackout'][Math.floor(Math.random()*5)];for(const key in matchConfig){const el=$('match-'+key);if(el)el.value=String(matchConfig[key]);}$('match-mode').onchange();$('match-bots').oninput();$('match-config').hidden=false;requestArmament();});$('resume').addEventListener('click',start);

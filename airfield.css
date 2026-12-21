@@ -37,3 +37,10 @@ body{color:#e4e8ee}button,input,select{accent-color:#b4c2d5}button:focus-visible
 @media(prefers-reduced-motion:reduce){.strike-console{transform:none!important}}
 
 #strike-panel[hidden]{display:none!important}.strike-map-wrap canvas{flex:0 0 auto;max-width:none}.hud-editing #slot-airstrike{display:block!important}#pause-map{touch-action:manipulation}
+
+/* Use the orbital chart directly. No transformed full-screen backing layer. */
+#strike-panel.orbital-console{background:#0a111b}
+#strike-panel.orbital-console .strike-console{
+ will-change:auto;transform:none;backface-visibility:visible;-webkit-backface-visibility:visible
+}
+#strike-panel.orbital-console .strike-link{background:repeating-linear-gradient(#152334 0 2px,#142131 2px 4px)}

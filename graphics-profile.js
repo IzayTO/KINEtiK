@@ -11,6 +11,7 @@ export function graphicsProfile(key){
 export function setGraphics(view,key){
  const profile=graphicsProfile(key);
  view.graphics=profile;
+ view.wraps?.setProfile(profile.particles);
  view.environment.galaxy?.setProfile(profile);
  view.environment.cabin?.setProfile(profile);
  view.environment.interior?.setProfile(profile);

@@ -14,20 +14,43 @@ export class SupportUI{
   $('strike-undo').onclick=()=>{if(this.state!=='ready')return;this.targets.pop();this.draw();};$('strike-cancel').onclick=()=>this.close();$('strike-confirm').onclick=()=>{if(this.state!=='ready')return;if(this.match.support.deploy(this.targets))this.close(true,'ATAQUE TRANSMITIDO');else $('strike-count').textContent='APOYO NO DISPONIBLE EN ESTE MOMENTO';};
   $('pause-map').addEventListener('pointerdown',e=>{if(!this.match.running||this.match.ended||this.match.staging||!this.match.player.alive)return;const svg=$('pause-map').querySelector('svg');if(!svg)return;const point=svg.createSVGPoint();point.x=e.clientX;point.y=e.clientY;const matrix=svg.getScreenCTM();if(!matrix)return;const p=point.matrixTransform(matrix.inverse()),world=this.match.support.point(p.x,p.y);if(!world)return;e.preventDefault();const ping=this.match.support.playerPing(world,performance.now()/1000);if(ping)this.onMapPing?.();});
  }
- open(){if(this.opened||!this.match.support.available())return false;strikeText(this);this.opened=true;this.state='opening';this.age=0;this.phase=0;this.targets=[];this.input.clear();this.input.active=false;this.match.player.body.vx=this.match.player.body.vz=0;document.body.classList.add('support-targeting');this.panel.hidden=false;this.signalLabel.textContent='ADQUIRIENDO SEÑAL…';this.fit();this.cacheMap();this.draw();this.paintNoise();this.monitorFrame(0);if(document.pointerLockElement)document.exitPointerLock();return true;}
+ // GALAXY already has a 2D island map. Keep the console on one flat,
+ // opaque surface to avoid compositing a live WebGL frame with a rotating layer.
+ get coversWorld(){return this.opened&&!!this.match.level.orbital;}
+ open(){if(this.opened||!this.match.support.available())return false;strikeText(this);this.opened=true;this.redrawIn=0;this.linked=null;
+  this.panel.classList.toggle('orbital-console',this.coversWorld);
+  if(this.coversWorld){
+   this.console.style.transform='none';this.console.style.opacity='1';
+   this.panel.style.backgroundColor='#0a111b';this.noise.hidden=true;
+  }
+  this.state='opening';this.age=0;this.phase=0;this.targets=[];this.input.clear();this.input.active=false;this.match.player.body.vx=this.match.player.body.vz=0;document.body.classList.add('support-targeting');this.panel.hidden=false;this.signalLabel.textContent='ADQUIRIENDO SEÑAL…';this.fit();
+  if(!this.coversWorld){this.cacheMap();this.draw();this.paintNoise();}
+  this.monitorFrame(0);if(document.pointerLockElement)document.exitPointerLock();return true;}
  close(restore=true,message='CERRANDO ENLACE'){
   if(!this.opened)return;if(!restore){this.finishClose(false);return;}if(this.state==='closing')return;
   this.closeFrom=this.phase;this.state='closing';this.age=0;this.signalLabel.textContent=message;this.input.clear();this.input.active=false;this.monitorFrame(0);
   // Request while still in the click/key gesture; controls stay locked until folding ends.
   if(!this.input.touchMode&&this.isPlaying()&&this.match.player.alive&&document.pointerLockElement!==this.input.canvas){try{const p=this.input.canvas.requestPointerLock();p?.catch?.(()=>{});}catch{}}
  }
- finishClose(restore){this.opened=false;this.state='closed';this.phase=0;this.panel.hidden=true;this.noise.hidden=true;this.signalLabel.hidden=true;document.body.classList.remove('support-targeting');this.input.clear();this.input.active=!!(restore&&this.isPlaying()&&this.match.player.alive&&!this.match.ended);}
+ finishClose(restore){this.opened=false;this.state='closed';this.phase=0;this.panel.hidden=true;this.noise.hidden=true;this.signalLabel.hidden=true;document.body.classList.remove('support-targeting');this.panel.classList.remove('orbital-console');this.input.clear();this.input.active=!!(restore&&this.isPlaying()&&this.match.player.alive&&!this.match.ended);}
  paintNoise(){const data=this.noiseImage.data;for(let i=0;i<data.length;i+=4){const k=22+Math.random()*95;data[i]=data[i+1]=data[i+2]=k;data[i+3]=255;}this.noiseContext.putImageData(this.noiseImage,0,0);}
  monitorFrame(dt){
   this.age+=dt;let signal=0;
-  if(this.state==='opening'){this.phase=smooth(this.age/OPEN_SECONDS);signal=clamp((this.age-OPEN_SECONDS)/LINK_SECONDS,0,1);if(signal>=1){this.state='ready';this.draw();}}
+  if(this.state==='opening'){this.phase=smooth(this.age/OPEN_SECONDS);signal=clamp((this.age-OPEN_SECONDS)/LINK_SECONDS,0,1);if(signal>=1){this.state='ready';this.draw();this.redrawIn=1/30;}}
   else if(this.state==='closing'){this.phase=this.closeFrom*(1-smooth((this.age-CLOSE_HOLD)/CLOSE_SECONDS));if(this.age>=CLOSE_HOLD+CLOSE_SECONDS){this.finishClose(true);return;}}
-  if(this.state==='ready'){this.phase=1;signal=1;}if(signal>0)this.draw(false);
+  if(this.state==='ready'){this.phase=1;signal=1;}
+  if(this.coversWorld){
+   const linked=this.state==='ready';
+   if(this.linked!==linked){
+    this.linked=linked;this.signalLabel.hidden=linked;this.signalLabel.style.opacity='1';
+    this.panel.setAttribute('aria-busy',String(!linked));
+    this.console.classList.toggle('link-unavailable',!linked);
+    this.console.style.pointerEvents=linked?'':'none';
+   }
+   if(linked&&(this.redrawIn-=dt)<=0){this.redrawIn=1/30;this.draw(false);}
+   return;
+  }
+  if(signal>0)this.draw(false);
   this.console.style.transform=`perspective(${Math.max(innerWidth,innerHeight)*1.6}px) rotateX(${(1-this.phase)*82}deg)`;this.console.style.opacity=String(clamp(this.phase*8,0,1));this.panel.style.backgroundColor=`rgba(7,16,27,${this.phase*.8})`;
   this.console.classList.toggle('link-unavailable',signal===0);this.console.style.pointerEvents=this.state==='ready'?'':'none';this.noise.hidden=signal>=1;this.signalLabel.hidden=signal>=1;this.noise.style.opacity=this.signalLabel.style.opacity=String(1-signal);this.panel.setAttribute('aria-busy',String(this.state!=='ready'));
   if(!this.noise.hidden){this.noiseClock+=dt;if(this.noiseClock>=.07){this.noiseClock=0;this.paintNoise();}}
@@ -35,7 +58,7 @@ export class SupportUI{
  reset(){this.close(false);for(const n of this.labels){n.el.hidden=true;n.id=-1;}this.targets=[];}
  fit(){const r=this.canvas.parentElement,size=Math.max(1,Math.min(r.clientWidth,r.clientHeight));this.canvas.style.width=this.canvas.style.height=size+'px';}
  cacheMap(){const c=this.mapCache.getContext('2d'),e=this.minimap.extent;c.clearRect(0,0,600,600);c.drawImage(this.minimap.base,0,0,600,600);c.save();c.translate(300,300);c.scale(600/e,600/e);c.lineWidth=.24;c.strokeStyle='#d1d9e123';for(let v=-e/2;v<e/2;v+=10){c.beginPath();c.moveTo(v,-e/2);c.lineTo(v,e/2);c.moveTo(-e/2,v);c.lineTo(e/2,v);c.stroke();}c.restore();}
- draw(refreshControls=true){const c=this.ctx,e=this.minimap.extent,m=this.match,alpha=this.view.visualAlpha??1;c.clearRect(0,0,600,600);c.drawImage(this.mapCache,0,0);c.save();c.translate(300,300);c.scale(600/e,600/e);
+ draw(refreshControls=true){const c=this.ctx,e=this.minimap.extent,m=this.match,alpha=this.view.visualAlpha??1;c.clearRect(0,0,600,600);c.drawImage(this.coversWorld?this.minimap.base:this.mapCache,0,0,600,600);c.save();c.translate(300,300);c.scale(600/e,600/e);
   // The support monitor intentionally reveals live enemies, never allies or dead actors.
   // Interpolate with the same simulation fraction as the 3D world, on every rendered frame.
   for(const a of m.actors){if(!a.alive||!m.enemy(m.player,a))continue;const p=a.body,x=p.previous.x+(p.x-p.previous.x)*alpha,z=p.previous.z+(p.z-p.previous.z)*alpha;c.save();c.translate(x,z);c.rotate(-a.yaw);c.beginPath();c.moveTo(0,-1.45);c.lineTo(1.03,1.1);c.lineTo(0,.55);c.lineTo(-1.03,1.1);c.closePath();c.fillStyle='#ff857b';c.strokeStyle='#351722';c.lineWidth=.24;c.fill();c.stroke();c.restore();}

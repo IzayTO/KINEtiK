@@ -1,7 +1,7 @@
+import {WEAPONS} from './combat.js';
 import {GRAVITY} from './gravity.js';
-import {compactArms} from './compact-arms.js';
+import {compactArms,WeaponParts} from './compact-arms.js';
 import {armorGeometry,helmetParts,VisorAtlas,visorMaterial} from './visor-mesh.js';
-import {PropParts} from './prop-geometry.js';
 import {visors} from './visor-designs.js';
 import * as T from './three.module.min.js';
 import {clamp,damp,surfaceY} from './physics.js';
@@ -14,8 +14,8 @@ const Y=new T.Vector3(0,-1,0),v=new T.Vector3(),q=new T.Quaternion(),matrix=new 
 const C={suit:0x354d49,plate:0xb3b3a7,joint:0x263c39,orange:0xe97b31,visor:0x78f9d7,steel:0x66756d,boot:0x324843,red:0xd85d51,blue:0x4b97d6};
 function joint(parent,x=0,y=0,z=0){const o=new T.Object3D();o.position.set(x,y,z);parent.add(o);return o;}
 // Compact world models. Only actors carrying a P-12 or L-04 submit an instance.
-function rangedMesh(scene,kind,material,capacity){
- const art=new PropParts();
+function shortOrScope(kind){
+ const art=new WeaponParts();
  if(kind==='pistol'){
   art.box(C.steel,[0,.026,-.077],[.079,.063,.224]);
   art.box(C.joint,[0,-.063,.01],[.068,.14,.075],[-.14,0,0]);
@@ -29,12 +29,33 @@ function rangedMesh(scene,kind,material,capacity){
   art.box(C.suit,[0,.063,-.102],[.044,.074,.136]);
   art.add(new T.CylinderGeometry(.041,.041,.22,8),C.joint,[0,.111,-.111],[Math.PI/2,0,0]);
  }
- const mesh=new T.InstancedMesh(art.finish(),material,capacity);
+ return art.finish();
+}
+function rangedMesh(scene,kind,material,capacity){
+ const mesh=new T.InstancedMesh(shortOrScope(kind),material,capacity);
  mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.userData.soldier=true;
  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh);return mesh;
 }
+function primaryBlocks(id,group,add){
+ if(id===0){add(group,[.04,.05,.12],[0,0,0],C.joint);const blade=add(group,[.055,.016,.26],[.06,0,.18],C.steel);blade.bone.rotation.y=.55;}
+   else{add(group,[.09,.11,.23],[0,0,-.06],C.joint);add(group,[id===1?.09:.12,.08,.25],[0,0,-.29],id===1?C.suit:C.steel);add(group,[.028,.03,.30],[0,.015,-.48],C.joint,'box');add(group,[.09,.12,.10],[0,-.015,.14],C.suit);if(id===1)add(group,[.06,.16,.07],[0,-.10,-.10],C.steel);else add(group,[.03,.03,.32],[0,-.04,-.35],C.suit,'box');}
+}
+// Identical dimensions, bones and bevels for the wrapped version of the three
+// older guns embedded in the armour batches. Keep hands and visor independent.
+export function compactWeapon(kind){
+ if(kind==='pistol'||kind==='sniper')return shortOrScope(kind);
+ const id=['knife','rifle','shotgun'].indexOf(kind);
+ if(id<0)return compactArms(kind);
+ const recipe=[],parts=new WeaponParts();
+ primaryBlocks(id,null,(_,size,pos,col,type)=>{
+  const bone=new T.Object3D();recipe.push({size,pos,col,type,bone});return {bone};
+ });
+ for(const {size,pos,col,type,bone} of recipe)
+  parts.add(type==='box'?new T.BoxGeometry():armorGeometry(),col,pos,bone.rotation.toArray().slice(0,3),size);
+ return parts.finish();
+}
 export class SoldierBatch{
- constructor(scene,bots,poseSource=null){this.scene=scene;this.labPool=!!bots[0]?.dummy&&!poseSource;this.parts=[];this.rigs=[];this.ownsAppearance=!poseSource;
+ constructor(scene,bots,poseSource=null){this.scene=scene;this.labPool=!!bots[0]?.dummy&&!poseSource;this.parts=[];this.rigs=[];this.ownsAppearance=!poseSource;this.wrapped=new Set();
   this.material=poseSource?.material??new T.MeshLambertMaterial({color:0xffffff,flatShading:true});
   this.geometry=poseSource?.geometry??armorGeometry();this.boxGeometry=new T.BoxGeometry(1,1,1);
   this.visorAtlas=poseSource?.visorAtlas??new VisorAtlas(visors);this.ledMaterial=poseSource?.ledMaterial??visorMaterial(this.visorAtlas,true);
@@ -76,12 +97,12 @@ export class SoldierBatch{
   }
   // Weapon rests in the hands. Each weapon has its own silhouette; animation uses the same bones.
   const gun=joint(chest,.15,-.005,-.32),guns=[];
-  for(let id=0, count=this.ownsAppearance?3:0;id<count;id++){const group=joint(gun),start=parts.length;if(id===0){add(group,[.04,.05,.12],[0,0,0],C.joint);const blade=add(group,[.055,.016,.26],[.06,0,.18],C.steel);blade.bone.rotation.y=.55;}
-   else{add(group,[.09,.11,.23],[0,0,-.06],C.joint);add(group,[id===1?.09:.12,.08,.25],[0,0,-.29],id===1?C.suit:C.steel);add(group,[.028,.03,.30],[0,.015,-.48],C.joint,'box');add(group,[.09,.12,.10],[0,-.015,.14],C.suit);if(id===1)add(group,[.06,.16,.07],[0,-.10,-.10],C.steel);else add(group,[.03,.03,.32],[0,-.04,-.35],C.suit,'box');}for(let j=start;j<parts.length;j++)parts[j].weapon=id;guns.push(group);}
+  for(let id=0, count=this.ownsAppearance?3:0;id<count;id++){const group=joint(gun),start=parts.length;primaryBlocks(id,group,add);for(let j=start;j<parts.length;j++)parts[j].weapon=id;guns.push(group);}
   return{bot,root,pelvis,abdomen,chest,neck,head,arms,legs,gun,guns,parts,phase:bot.id*.81,bodyYaw:bot.yaw,pose:0,hit:0,death:0,land:0,previousGround:true,alive:bot.alive,speed:0,moving:0,air:0,bank:0,vx:0,vz:0,accel:0,recoil:0};
  }
  armIK(arm,target){const shoulder=arm.shoulder.position,dx=target.x-shoulder.x,dy=target.y-shoulder.y,dz=target.z-shoulder.z,L1=.29,L2=.27,d=clamp(Math.hypot(dx,dy,dz),.09,.555),dir=ikDir.set(dx,dy,dz).normalize(),bend=ikBend.set(arm.side*.8,-.6,.1);bend.addScaledVector(dir,-bend.dot(dir)).normalize();const a=(L1*L1-L2*L2+d*d)/(2*d),h=Math.sqrt(Math.max(0,L1*L1-a*a));const elbow=ikElbow.copy(dir).multiplyScalar(a).addScaledVector(bend,h);arm.shoulder.quaternion.setFromUnitVectors(Y,ikUnit.copy(elbow).normalize());v.set(dx,dy,dz).sub(elbow).normalize().applyQuaternion(q.copy(arm.shoulder.quaternion).invert());arm.elbow.quaternion.setFromUnitVectors(Y,v);}
- update(dt,alpha,time,showPlayer=false){
+ update(dt,alpha,time,showPlayer=false,wraps=null){
+  this.wrapped.clear();
   for(const mesh of this.ranged)mesh.count=0;
   for(const r of this.rigs){const b=r.bot;
    if(r.swallowed&&!b.absorption){
@@ -155,8 +176,11 @@ export class SoldierBatch{
    }
    r.root.updateMatrixWorld(true);
    const variant=this.ranged[b.arsenal.selected-3];
-   if(variant&&!b.atomicDown&&(b.alive||b.absorption)&&!b.absorption?.item&&!b.held&&!b.throwAction&&time-b.antidoteAt>=.6){
-    variant.setMatrixAt(variant.count++,r.gun.matrixWorld);
+   if((variant||b.arsenal.selected<3)&&!b.atomicDown&&(b.alive||b.absorption)&&!b.absorption?.item&&!b.held&&!b.throwAction&&time-b.antidoteAt>=.6){
+    const flash=variant||b.absorption?0:b.hit>0?2:time<b.spawnUntil?1:0;
+    const kind=WEAPONS[b.arsenal.selected]?.id;
+    if(wraps?.submit(b,kind,r.gun.matrixWorld,flash))this.wrapped.add(b);
+    else if(variant)variant.setMatrixAt(variant.count++,r.gun.matrixWorld);
    }
   }
   for(const mesh of this.ranged){mesh.visible=mesh.count>0;if(mesh.visible)mesh.instanceMatrix.needsUpdate=true;}
@@ -170,7 +194,7 @@ export class SoldierBatch{
     if(p.visorSlot!==undefined&&b.dummy&&p.visorSlot!==b.designId&&b.alive){
      p.visorSlot=b.designId;const slots=batch.mesh.geometry.attributes.visorSlot;slots.setX(i,b.designId);slots.needsUpdate=true;
     }
-    const hidden=(!b.alive&&!b.absorption)||(p.weapon!==null&&(b.absorption?.item||b.atomicDown||p.weapon!==b.arsenal.selected||b.held||b.throwAction||time-b.antidoteAt<.6));if(hidden)matrix.makeScale(0,0,0);else matrix.copy(p.bone.matrixWorld);batch.mesh.setMatrixAt(p.index,matrix);const flash=b.absorption?0:b.hit>0?2:time<b.spawnUntil?1:0;if(p.flash!==flash){p.flash=flash;color.setHex(p.color);if(flash)color.lerp(flash===2?hitColor:flashColor,flash===2?.83:.28);batch.mesh.setColorAt(p.index,color);batch.mesh.instanceColor.needsUpdate=true;}}batch.mesh.instanceMatrix.needsUpdate=true;}
+    const hidden=(!b.alive&&!b.absorption)||(p.weapon!==null&&(this.wrapped.has(b)||b.absorption?.item||b.atomicDown||p.weapon!==b.arsenal.selected||b.held||b.throwAction||time-b.antidoteAt<.6));if(hidden)matrix.makeScale(0,0,0);else matrix.copy(p.bone.matrixWorld);batch.mesh.setMatrixAt(p.index,matrix);const flash=b.absorption?0:b.hit>0?2:time<b.spawnUntil?1:0;if(p.flash!==flash){p.flash=flash;color.setHex(p.color);if(flash)color.lerp(flash===2?hitColor:flashColor,flash===2?.83:.28);batch.mesh.setColorAt(p.index,color);batch.mesh.instanceColor.needsUpdate=true;}}batch.mesh.instanceMatrix.needsUpdate=true;}
  }
  dispose(){for(const mesh of this.ranged){mesh.removeFromParent();mesh.geometry.dispose();mesh.dispose();}this.rangedMaterial?.dispose();for(const b of this.batches){this.scene.remove(b.mesh);b.mesh.dispose();}this.boxGeometry.dispose();if(this.ownsAppearance){this.geometry.dispose();this.material.dispose();this.ledMaterial.dispose();this.visorAtlas.dispose();}}
 }

@@ -67,12 +67,14 @@ export function armFinish(){return mill();}
 const rotX=[Math.PI/2,0,0],rotZ=[0,0,-Math.PI/2],identity=[0,0,0];
 export class Part{
  constructor(){
-  this.p=[];this.n=[];this.c=[];this.u=[];this.color=new T.Color();this.tf=new T.Object3D();this.base=0;
+  this.wrapCuts=[];this.p=[];this.n=[];this.c=[];this.u=[];this.color=new T.Color();this.tf=new T.Object3D();this.base=0;
  }
  // Imported, already-batched parts often have no UVs. Planar charting
  // follows the dominant normal so a long receiver keeps a brushed grain.
  ingest(g,col,surface=0,project=false){
   const {position:p,normal:n,uv,color}=g.attributes,idx=g.index;
+  // Preserve original primitive boundaries through batching, without splitting draws.
+  this.wrapCuts.push(...(g.userData.wrapCuts||[idx?.count??p.count]));
   const tile=surface<8?surface:surface-8,dx=(tile%4)*128,dy=surface<8?(tile>>2)*128:256+(tile>>2)*32;
   if(col!=null)this.color.setHex(col);
   for(let j=0,N=idx?idx.count:p.count;j<N;j++){
@@ -125,7 +127,7 @@ export class Part{
  geometry(){
   const g=new T.BufferGeometry();
   for(const [k,t,n] of [['position',this.p,3],['normal',this.n,3],['color',this.c,3],['uv',this.u,2]])g.setAttribute(k,new T.Float32BufferAttribute(t,n));
-  g.computeBoundingSphere();g.userData.stock=this.base;return g;
+  g.computeBoundingSphere();g.userData.stock=this.base;g.userData.wrapCuts=this.wrapCuts;return g;
  }
  attach(parent,mat){
   const m=new T.Mesh(this.geometry(),mat);m.name='Carcasa';parent.add(m);return m;

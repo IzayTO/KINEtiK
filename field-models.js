@@ -1,8 +1,8 @@
 import * as T from './three.module.min.js';
 import {rocketGeometry} from './rocket-model.js';
 const cache=new Map(),material=new T.MeshLambertMaterial({vertexColors:true,flatShading:true});
-export function itemGeometry(kind){if(kind==='rocket'||kind==='rocket-projectile')return rocketGeometry(kind==='rocket-projectile');if(cache.has(kind))return cache.get(kind);const positions=[],colors=[],matrix=new T.Matrix4();
- const add=(g,color,x,y,z,sx=1,sy=1,sz=1,rz=0)=>{const geom=g.index?g.toNonIndexed():g;matrix.compose(new T.Vector3(x,y,z),new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),rz),new T.Vector3(sx,sy,sz));geom.applyMatrix4(matrix);positions.push(...geom.attributes.position.array);const c=new T.Color(color);for(let i=0;i<geom.attributes.position.count;i++)colors.push(c.r,c.g,c.b);geom.dispose();if(g!==geom)g.dispose();};
+export function itemGeometry(kind){if(kind==='rocket'||kind==='rocket-projectile')return rocketGeometry(kind==='rocket-projectile');if(cache.has(kind))return cache.get(kind);const positions=[],colors=[],cuts=[],matrix=new T.Matrix4();
+ const add=(g,color,x,y,z,sx=1,sy=1,sz=1,rz=0)=>{const geom=g.index?g.toNonIndexed():g;matrix.compose(new T.Vector3(x,y,z),new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),rz),new T.Vector3(sx,sy,sz));geom.applyMatrix4(matrix);positions.push(...geom.attributes.position.array);cuts.push(geom.attributes.position.count);const c=new T.Color(color);for(let i=0;i<geom.attributes.position.count;i++)colors.push(c.r,c.g,c.b);geom.dispose();if(g!==geom)g.dispose();};
  const box=(color,x,y,z,w,h,d)=>add(new T.BoxGeometry(w,h,d),color,x,y,z);
  const tube=(color,x,y,z,rt,rb,h)=>add(new T.CylinderGeometry(rt,rb,h,8),color,x,y,z);
  if(kind==='grenade'||kind==='dummy'){add(new T.IcosahedronGeometry(.095,1),kind==='dummy'?0xa9adb1:0x596747,0,0,0,1,1.35,1);for(const y of [-.06,0,.06])tube(0x293c37,0,y,0,.096,.096,.009);tube(0xb3bba4,0,.14,0,.035,.045,.05);box(0x263a39,.045,.09,0,.025,.20,.05);add(new T.TorusGeometry(.035,.006,4,10),0xc1c5ae,-.03,.17,0);}
@@ -28,7 +28,7 @@ export function itemGeometry(kind){if(kind==='rocket'||kind==='rocket-projectile
   box(ice,0,.202,0,.030,.002,.007);
   box(ice,0,.203,0,.007,.002,.026);
  }
- const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();g.computeBoundingSphere();cache.set(kind,g);return g;
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();g.userData.wrapCuts=cuts;g.computeBoundingSphere();cache.set(kind,g);return g;
 }
 export function itemModel(kind){return new T.Mesh(itemGeometry(kind),material);}
 // One-time CPU projection of the actual model triangles, cached as a small image.

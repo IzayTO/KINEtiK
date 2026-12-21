@@ -3,8 +3,17 @@ import {PropParts} from './prop-geometry.js';
 
 // Third-person silhouettes only. One non-textured vertex-colour mesh per type,
 // instanced across the entire team. Shoulder origin is the standard gun joint.
+export class WeaponParts extends PropParts{
+ constructor(){super();this.cuts=[];}
+ add(...args){
+  const first=this.positions.length;
+  super.add(...args);
+  this.cuts.push((this.positions.length-first)/3);
+ }
+ finish(){const g=super.finish();g.userData.wrapCuts=this.cuts;return g;}
+}
 export function compactArms(kind){
- const p=new PropParts(),dark=0x23343b,light=0x87969b,copper=0xc17a38;
+ const p=new WeaponParts(),dark=0x23343b,light=0x87969b,copper=0xc17a38;
  const box=(c,x,y,z,w,h,d,r)=>p.box(c,[x,y,z],[w,h,d],r);
  const tube=(c,x,y,z,r,h,vertical=false)=>p.add(new T.CylinderGeometry(r,r,h,8),c,[x,y,z],vertical?[0,0,0]:[Math.PI/2,0,0]);
  if(kind==='revolver'){
@@ -55,7 +64,7 @@ export function compactArms(kind){
 // Use the original blocks only when the result camera builds its static poses.
 export function portraitArms(model,rest){
  if(model.moving)return compactArms(model.kind).scale(1.36,1.36,1.36);
- const parts=new PropParts(),nodeMatrix=new T.Matrix4();
+ const parts=new WeaponParts(),nodeMatrix=new T.Matrix4();
  function visit(node,parent){
   if(!node.visible||node===model.flash||node===model.shell)return;
   node.updateMatrix();
@@ -64,6 +73,11 @@ export function portraitArms(model,rest){
    const g=node.geometry,{position,color}=g.attributes,count=g.userData.stock;
    if(count!=null||color){
     const v=parts.point;
+    let left=count??g.index?.count??position.count;
+    for(const n of g.userData.wrapCuts||[left]){
+     if(!left)break;
+     parts.cuts.push(Math.min(n,left));left-=Math.min(n,left);
+    }
     for(let j=0,limit=count??g.index?.count??position.count;j<limit;j++){
      const i=g.index?g.index.getX(j):j;
      v.fromBufferAttribute(position,i).applyMatrix4(matrix);

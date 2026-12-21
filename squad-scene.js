@@ -3,6 +3,8 @@ import {CharmBatch} from './charm-mesh.js';
 import * as T from './three.module.min.js';
 import {SoldierBatch} from './soldier.js';
 import {itemGeometry} from './field-models.js';
+import {paintMaterial} from './wrap-paint.js';
+import {batchChart} from './wrap-render.js';
 import {portraitArms} from './compact-arms.js';
 
 // The presentation camera sees the map, its ordinary lighting and the posing squad.
@@ -214,16 +216,17 @@ export class SquadScene{
   }
   this.weapons=[];
   this.weaponMaterial=new T.MeshLambertMaterial({vertexColors:true,flatShading:true});
+  paintMaterial(this.weaponMaterial,view.wraps.layers.uniform,true);
   for(const kind of new Set(members.map(a=>a.weapon))){
    const model=view.models.find(m=>m.kind===kind);
-   const merged=!!model;
-   const geometry=model?portraitArms(model,view.restingWeaponParts):itemGeometry(kind);
+   const geometry=model?portraitArms(model,view.restingWeaponParts):itemGeometry(kind).clone();
    const rigs=this.soldiers.rigs.filter(r=>r.bot.weapon===kind);
    const mesh=new T.InstancedMesh(geometry,this.weaponMaterial,rigs.length);
    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
    mesh.frustumCulled=false;
    this.group.add(mesh);
-   this.weapons.push({mesh,rigs,merged});
+   const chart=batchChart(geometry,kind,rigs.length,!!model?.moving,model?.moving?1.36:1);
+   this.weapons.push({mesh,rigs,chart,kind});
   }
   this.charms=new CharmBatch(this.group,view.charms.atlas,members.length);
   if(view.level.indoor||view.match?.weather?.storm)this.headlamps=new Headlamps(this.group,members.length);
@@ -290,8 +293,9 @@ export class SquadScene{
    mesh.instanceMatrix.needsUpdate=true;
   }
   this.charms.begin();
-  for(const {mesh,rigs} of this.weapons){
-   rigs.forEach((rig,i)=>{mesh.setMatrixAt(i,rig.gun.matrixWorld);this.charms.add(rig.bot.id,rig.bot.weapon,rig.gun.matrixWorld,Math.sin(time*1.8+rig.bot.id)*.025);});
+  this.view.wraps.layers.stamp++;
+  for(const {mesh,rigs,chart,kind} of this.weapons){
+   rigs.forEach((rig,i)=>{this.view.wraps.portrait(chart,i,rig.bot,kind);mesh.setMatrixAt(i,rig.gun.matrixWorld);this.charms.add(rig.bot.id,rig.bot.weapon,rig.gun.matrixWorld,Math.sin(time*1.8+rig.bot.id)*.025);});
    mesh.instanceMatrix.needsUpdate=true;
   }
   this.charms.end();this.view.environment.update(dt,this.layout.center);
@@ -303,7 +307,7 @@ export class SquadScene{
  }
  dispose(){
   this.headlamps?.dispose();this.charms.dispose();this.soldiers.dispose();
-  for(const {mesh,merged} of this.weapons){mesh.dispose();if(merged)mesh.geometry.dispose();}
+  for(const {mesh} of this.weapons){mesh.dispose();mesh.geometry.dispose();}
   this.weaponMaterial.dispose();
   this.group.removeFromParent();
   this.portraitScene?.clear();

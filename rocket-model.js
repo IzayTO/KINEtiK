@@ -1,8 +1,8 @@
 import * as T from './three.module.min.js';
 import {paneledBody} from './prop-geometry.js';
 const cache=new Map();
-export function rocketGeometry(projectile=false){const key=projectile?'missile':'launcher';if(cache.has(key))return cache.get(key);const positions=[],colors=[];
- const add=(g,color,x,y,z,rx=0)=>{let q=g.index?g.toNonIndexed():g;q.rotateX(rx);q.translate(x,y,z);positions.push(...q.attributes.position.array);const c=new T.Color(color);for(let i=0;i<q.attributes.position.count;i++)colors.push(c.r,c.g,c.b);q.dispose();if(q!==g)g.dispose();};
+export function rocketGeometry(projectile=false){const key=projectile?'missile':'launcher';if(cache.has(key))return cache.get(key);const positions=[],colors=[],cuts=[];
+ const add=(g,color,x,y,z,rx=0)=>{let q=g.index?g.toNonIndexed():g;q.rotateX(rx);q.translate(x,y,z);positions.push(...q.attributes.position.array);cuts.push(q.attributes.position.count);const c=new T.Color(color);for(let i=0;i<q.attributes.position.count;i++)colors.push(c.r,c.g,c.b);q.dispose();if(q!==g)g.dispose();};
  const box=(c,x,y,z,w,h,d)=>add(new T.BoxGeometry(w,h,d),c,x,y,z);
  const tube=(c,z,r,h)=>add(new T.CylinderGeometry(r,r,h,10,1,false),c,0,0,z,Math.PI/2);
  if(projectile){tube(0xc3c6b5,0,.085,.56);add(new T.ConeGeometry(.085,.22,8),0x5e6e7f,0,0,-.39,-Math.PI/2);for(const s of [-1,1]){box(0x414d60,s*.11,0,.20,.14,.018,.18);box(0x414d60,0,s*.11,.20,.018,.14,.18);}}
@@ -39,5 +39,5 @@ export function rocketGeometry(projectile=false){const key=projectile?'missile':
   add(new T.CylinderGeometry(.0065,.017,.054,6),graphite,0,.219,-.65);
   box(0xf2c988,0,.246,-.65,.013,.008,.018);
  }
- const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();g.computeBoundingSphere();cache.set(key,g);return g;
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();g.userData.wrapCuts=cuts;g.computeBoundingSphere();cache.set(key,g);return g;
 }

@@ -71,9 +71,12 @@ function knifeArt() {
   const ring=[-.097,.039,0];
   parts.add(new T.TorusGeometry(.035,.008,6,22),P.collar,ring);
   parts.add(new T.TorusGeometry(.035,.003,4,22),0xbfcbca,[ring[0],ring[1],.006]);
+  const gripVertices=parts.positions.length/3;
   blade(parts);
   // Local -Z is the long axis, as on the other inventory models.
-  return parts.finish().rotateY(Math.PI/2);
+  const g=parts.finish().rotateY(Math.PI/2);
+  g.userData.wrapCuts=[gripVertices,g.attributes.position.count-gripVertices];
+  return g;
 }
 
 export function gripGloveGeometry() {
