@@ -27,8 +27,19 @@ export class Input {
     document.addEventListener('visibilitychange',()=>{if(document.hidden){this.clear();onPause();}});
     document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&this.active&&!this.touchMode)onPause();});
     document.addEventListener('mousemove',e=>{if(this.active&&document.pointerLockElement===canvas)this.look(e.movementX,e.movementY,false);});
-    canvas.addEventListener('mousedown',e=>{if(!this.active)return;if(e.button===0){this.beginFire();this.fire=true;}if(e.button===2){if(this.throwableMode)this.aimToggle=!this.aimToggle;else this.aim=true;}});
-    window.addEventListener('mouseup',e=>{if(e.button===0&&this.fire){this.fire=false;this.endFire(true);}if(e.button===2)this.aim=false;});
+    // Safari can synthesize mouse events after a tap. Touch fire belongs
+    // exclusively to the FIRE button's pointer IDs, including during a drag.
+    const mouseInput=e=>!this.touchMode&&!e.sourceCapabilities?.firesTouchEvents&&e.pointerType!=='touch';
+    canvas.addEventListener('mousedown',e=>{
+      if(!this.active||!mouseInput(e))return;
+      if(e.button===0){this.beginFire();this.fire=true;}
+      if(e.button===2){if(this.throwableMode)this.aimToggle=!this.aimToggle;else this.aim=true;}
+    });
+    window.addEventListener('mouseup',e=>{
+      if(!mouseInput(e))return;
+      if(e.button===0&&this.fire){this.fire=false;this.endFire(true);}
+      if(e.button===2)this.aim=false;
+    });
     document.addEventListener('contextmenu',e=>e.preventDefault());
     // A PointerEvent ID and a UIKit Touch identifier are different namespaces.
     // Keep one owner, and use the native contact list as a second release path.

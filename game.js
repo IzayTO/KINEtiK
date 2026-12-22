@@ -265,7 +265,10 @@ function tick(now){
     });
     if(armamentPanel.draft?.timed)updateArmament(performance.now());
     metrics.physicsMS=performance.now()-physicsStart;metrics.physicsSteps=steps;
-    audio.setListener(match.remote.engaged?match.remote.body:player,input.yaw);audio.gravity(match.gravity);updateWeather(audio,match.weather);audio.motor(match.remote.ready,match.remote.body.speed,match.remote.command.sprint);audio.aircraft(match.support.flight);audio.magnetic(match.running&&match.player.ride);const sampled=match.staging?{yaw:input.yaw,pitch:input.pitch,x:0,z:0,aim:false,fire:false}:input.sample(false);match.nuclear.filterInput(sampled);
+    audio.setListener(match.remote.engaged?match.remote.body:player,input.yaw);audio.gravity(match.gravity);updateWeather(audio,match.weather);
+    // GALAXY has no RC body or command. Do not read either before the first view update.
+    if(!match.level.orbital)audio.motor(match.remote.ready,match.remote.body.speed,match.remote.command.sprint);
+    audio.aircraft(match.support.flight);audio.magnetic(match.running&&match.player.ride);const sampled=match.staging?{yaw:input.yaw,pitch:input.pitch,x:0,z:0,aim:false,fire:false}:input.sample(false);match.nuclear.filterInput(sampled);
     motion.step(dt,player,params,match.player.alive&&!match.staging&&!match.remote.engaged&&!match.nuclear.restricted&&!match.ended);
     view.breathBob=motion.bob;audio.breathe(motion.breath,motion.phase);
     const fringe=$('speed-fringe'),opacity=(motion.lines*.40).toFixed(2);
