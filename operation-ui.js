@@ -25,7 +25,7 @@ export class OperationUI{
   if(!alert.hidden){
    const text=rays?'RAYOS CÓSMICOS EN CAMINO':'PROTOCOLO ATÓMICO';
    const label=alert.querySelector('span');if(label.textContent!==text)label.textContent=text;
-   const count=editing?'20':String(Math.max(0,Math.ceil(rays?5-m.rays.age:20-n.age)));
+   const count=editing?'20':String(rays?m.rays.alarmSeconds:Math.max(0,Math.ceil(20-n.age)));
    if(alert.querySelector('b').textContent!==count)alert.querySelector('b').textContent=count;
   }
   const limited=playing&&n.restricted,down=playing&&n.impacted;document.body.classList.toggle('atomic-limited',limited&&!down);document.body.classList.toggle('atomic-down',down);

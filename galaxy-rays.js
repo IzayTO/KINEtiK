@@ -2,7 +2,8 @@ import {contains} from './galaxy.js';
 import {sheltered} from './galaxy-meteors.js';
 import {clamp} from './physics.js';
 
-const epsilon=1e-7;
+const epsilon=1e-7,warning=5,impactEnd=warning+5;
+export const fronts=[.20,.37,.54,.71];
 // No shared ping or target event. A spectator may only ask for the publicly
 // visible island. The simulation retains the private order until it expires.
 export class CosmicRays{
@@ -16,10 +17,28 @@ export class CosmicRays{
  }
  get active(){return this.#island!==null}
  get age(){return this.active?Math.round((this.m.time-this.start)*1e8)/1e8:-1}
- get alarm(){return this.active&&this.age<5}
- get impact(){return this.age>=5&&this.age<10}
+ get alarm(){return this.active&&this.age<warning}
+ get impact(){return this.age>=warning&&this.age<impactEnd}
+ get impactTime(){return Math.round((this.age-warning)*1e8)/1e8}
+ get alarmSeconds(){return this.alarm?Math.ceil(warning-this.age):0}
+ get alarmPhase(){return this.age/(warning/4)%1}
+ get energy(){
+  if(!this.impact)return 0;
+  const p=this.m.player.body,r=this.#island;
+  return contains(r,p.x,p.z)?1:clamp(36/(26+Math.hypot(p.x-r.x,p.z-r.z)),.17,.55);
+ }
+ // The renderer and the audio mixer follow the same four arrivals.
+ get frontIndex(){
+  const t=this.impactTime;
+  for(let i=fronts.length-1;i>=0;i--)if(t>=fronts[i])return t-fronts[i]<.2?i:-1;
+  return -1;
+ }
+ get surge(){
+  const i=this.frontIndex;
+  return i<0?0:(1-(this.impactTime-fronts[i])*5)**2;
+ }
  visibleTarget(observer){
-  if(!this.active||this.age>=14||this.age<(observer===this.#owner?3:5))return null;
+  if(!this.active||this.age>=14||this.age<(observer===this.#owner?warning-2:warning))return null;
   return this.#island;
  }
  available(a=this.m.player){
@@ -44,7 +63,7 @@ export class CosmicRays{
   if(m.ended||age>=14){this.reset();return}
   // Integrate only the intersection with [start+5,start+10]. Include the
   // final fixed step at t=10, never a gratuitous tick on entry.
-  const dt=Math.min(m.time,this.start+10)-Math.max(this.last,this.start+5);
+  const dt=Math.min(m.time,this.start+impactEnd)-Math.max(this.last,this.start+warning);
   this.last=m.time;
   if(dt<=0)return;
   const r=this.#island,owner=this.#owner,lab=m.config.mode==='lab';
@@ -72,12 +91,14 @@ export class CosmicRays{
   this.kickAt=m.time;this.strength=power;
  }
  // Camera offsets are visual only. The aiming ray never uses them.
+ get meteorPulse(){
+  return 1.85*this.strength*clamp(1-(this.m.time-this.kickAt)/.40,0,1)**2;
+ }
  vibration(){
-  const t=this.m.time,hit=this.strength*clamp(1-(t-this.kickAt)/.32,0,1)**2;
+  const hit=this.meteorPulse;
   if(!this.impact)return hit;
-  const r=this.#island,p=this.m.player.body;
-  const weight=contains(r,p.x,p.z)?1:clamp(1-Math.hypot(p.x-r.x,p.z-r.z)/(r.bound+16),0,.42);
-  return Math.min(1,hit+.72*weight);
+  const t=this.impactTime;
+  return Math.min(2.35,hit+this.energy*(.87+.24*Math.sin(t*19)**2+1.13*this.surge)*clamp((5-t)*5,0,1));
  }
 }
 export const rayIcon='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g fill="none" stroke="#ff795d" stroke-width="3"><ellipse cx="32" cy="14" rx="26" ry="9"/><ellipse cx="32" cy="14" rx="17" ry="4"/><path stroke-width="5" d="m19 21-6 29m32-29 6 29M32 24v33"/><path stroke="#ffeac4" d="m20 21-4 27m28-27 4 27M32 24v33M4 55h56"/></g></svg>');

@@ -28,7 +28,6 @@ function dropRack(){
  rackPromise=null;rack?.wraps?.dispose();rack=null;
 }
 async function equipment(){
- await styles('custom');
  if(!view&&!rack)await studio();
  return view||rack;
 }
@@ -72,7 +71,7 @@ function tab(name){
  const titles={match:'Selección de modos',personalization:'Personalización',map:'Mapa de la partida'};
  $('pause').dataset.page=titles[name]?name:'config';
  $('settings-heading').textContent=titles[name]||'Configuración';
- if(name==='personalization')Promise.all([styles('custom'),studio()]).catch(()=>toast('No se pudo cargar la personalización.'));
+ if(name==='personalization')studio().catch(()=>toast('No se pudo cargar la personalización.'));
  if(name==='match'){
   $('return-menu').textContent=started?'Abandonar partida':'Volver al menú';
   menuStudio?.syncMaps();
@@ -303,7 +302,7 @@ function tick(now){
   }else if(!started&&!editor?.editing){
     view.update(dt,player,{yaw:0,pitch:0.01,x:0},1);
   }
-  combatUI.frame(dt,editor.editing);fieldHUD.frame(dt,editor.editing);gameUI.frame(dt,editor.editing,playing);supportUI.frame(dt,editor.editing,playing);operationUI.frame(dt,editor.editing,playing);audio.atomic(playing?(match.rays?.alarm?match.rays:match.nuclear):null);audio.orbitalBass(playing?match.rays?.vibration()||0:0);minimap.updateRadar(match,player,input.yaw,preferences.mapRotate,dt);
+  combatUI.frame(dt,editor.editing);fieldHUD.frame(dt,editor.editing);gameUI.frame(dt,editor.editing,playing);supportUI.frame(dt,editor.editing,playing);operationUI.frame(dt,editor.editing,playing);audio.atomic(playing?(match.rays?.alarm?match.rays:match.nuclear):null);audio.orbitalBass(playing?match.rays:null);minimap.updateRadar(match,player,input.yaw,preferences.mapRotate,dt);
   if(!input.touchMode&&(!match.player.alive||armamentPanel.locked))armamentPanel.trackPointer();
   // Preserve the last browser-composited image in place. No readback, new
   // WebGL context or retained drawing buffer. The simulation, audio and UI
@@ -613,7 +612,7 @@ function setupMatchUI(){
  };
  $('open-visor').onclick=async()=>{
   const button=$('open-visor');button.disabled=true;
-  try{await styles('custom');if(!visorEditor){const {VisorEditor}=await import('./visor-editor.js');visorEditor=new VisorEditor();}visorEditor.open(0);}
+  try{if(!visorEditor){const {VisorEditor}=await import('./visor-editor.js');visorEditor=new VisorEditor();}visorEditor.open(0);}
   catch(error){toast('No se pudo abrir el editor de visor.');console.error(error);}
   finally{button.disabled=false;}
  };

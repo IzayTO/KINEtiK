@@ -25,7 +25,14 @@ export class SupportUI{
   this.signalLabel=document.createElement('div');this.signalLabel.className='strike-link';this.signalLabel.setAttribute('role','status');this.console.append(this.noise,this.signalLabel);
   window.addEventListener('resize',()=>{if(this.opened)this.fit();});
   this.canvas.addEventListener('pointerdown',e=>{if(this.state!=='ready')return;e.preventDefault();const r=this.canvas.getBoundingClientRect(),extent=this.minimap.extent,p=this.match.support.point(((e.clientX-r.left)/r.width-.5)*extent,((e.clientY-r.top)/r.height-.5)*extent);if(!p){$('strike-count').textContent='ELIGE UN PUNTO DENTRO DEL RECINTO';return;}if(this.match.level.orbital)return this.match.level.services.toggleIsland(this,p);if(this.targets.length<3)this.targets.push(p);else this.targets[2]=p;this.draw();});
-  $('strike-undo').onclick=()=>{if(this.state!=='ready')return;this.targets.pop();this.draw();};$('strike-cancel').onclick=()=>this.close();$('strike-confirm').onclick=()=>{if(this.state!=='ready')return;if(this.rayMode?this.match.rays.launch(this.targets):this.match.support.deploy(this.targets))this.close(true,'ATAQUE TRANSMITIDO');else $('strike-count').textContent='APOYO NO DISPONIBLE EN ESTE MOMENTO';};
+  $('strike-undo').onclick=()=>{if(this.state!=='ready')return;this.targets.pop();this.draw();};$('strike-cancel').onclick=()=>this.close();
+  $('strike-confirm').onclick=()=>{
+   if(this.state!=='ready')return;
+   const sent=this.rayMode?this.match.rays.launch(this.targets):this.match.support.deploy(this.targets);
+   if(!sent){$('strike-count').textContent='APOYO NO DISPONIBLE EN ESTE MOMENTO';return}
+   // The targeting console covers the HUD during its closing animation.
+   this.close(true,this.rayMode?'RAYOS CÓSMICOS EN CAMINO · '+this.match.rays.alarmSeconds:'ATAQUE TRANSMITIDO');
+  };
   $('pause-map').addEventListener('pointerdown',e=>{if(!this.match?.running||this.match.ended||this.match.staging||!this.match.player.alive)return;const svg=$('pause-map').querySelector('svg');if(!svg)return;const point=svg.createSVGPoint();point.x=e.clientX;point.y=e.clientY;const matrix=svg.getScreenCTM();if(!matrix)return;const p=point.matrixTransform(matrix.inverse()),world=this.match.support.point(p.x,p.y);if(!world)return;e.preventDefault();const ping=this.match.support.playerPing(world,performance.now()/1000);if(ping)this.onMapPing?.();});
  }
  // The main canvas keeps its last presented frame while this panel is open.

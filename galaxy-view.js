@@ -34,6 +34,12 @@ export function* prepareSurface(v,image=null){
    signal:texture(maps.atlas,{fog:false,toneMapped:false}),
    glass:texture(maps.atlas,{transparent:true,opacity:.31,depthWrite:false})};
  mats.stone.color.setHex(0x878b92);
+ const surfaces=[body,mats.floor,mats.glass];
+ let emergencyLight=false;
+ function restoreLight(){
+  if(emergencyLight)for(const mat of surfaces)mat.color.setScalar(1);
+  emergencyLight=false;
+ }
  const signals=new RailLights();
  for(const r of level.islands){
   yield 'Isla '+r.id+' / '+r.name;
@@ -86,13 +92,21 @@ export function* prepareSurface(v,image=null){
   if(emergency){
    // The emissive batches replace normal colours completely. Dark intervals
    // never reveal the regular lighting, even during a geomagnetic storm.
-   const value=age<5&&age%1.25<.625?4.3:0;
+   const pulse=m.rays.alarm&&m.rays.alarmPhase<.5;
+   const value=pulse?5.6:0;
    mats.lamps.color.setRGB(value,0,0);mats.signal.color.setRGB(value,0,0);
   }
+  // The architecture uses baked vertex light. Modulate only its shared
+  // materials, leaving the sky, M31, characters and weapon lighting alone.
+  if(m.rays?.alarm){
+   emergencyLight=true;
+   const lit=m.rays.alarmPhase<.5;
+   for(const mat of surfaces)mat.color.setRGB(lit?2.75:.026,lit?.018:.024,lit?.009:.035);
+  }else restoreLight();
   rays?.update(m,v.camera,profile.particles);
   contacts?.(m);
  }
- function reset(){rays?.reset();mats.signal.color.setScalar(1);signals.reset();effects?.reset();skyFX?.reset();contacts?.(null);}
+ function reset(){restoreLight();rays?.reset();mats.signal.color.setScalar(1);signals.reset();effects?.reset();skyFX?.reset();contacts?.(null);}
  function dispose(){
   if(disposed)return;disposed=true;reset();
   const materials=new Set(Object.values(mats)),textures=new Set(Object.values(maps)),geos=new Set();

@@ -1,8 +1,8 @@
 // Increment the version for the next deployment. Installation only requests
 // the home screen. The previous worker stays in charge of its existing tabs.
-const VERSION='v36-streamline-hotfix',scope=new URL(self.registration.scope);
+const VERSION='v37-interface-restoration',scope=new URL(self.registration.scope);
 const PREFIX='nodo09-'+scope.href+'-',CACHE=PREFIX+VERSION;
-const CORE=["icon.svg", "index.html", "interface-audio.js", "kinetik.webmanifest", "launch.js", "led-opacity.js", "map-info.js", "map-loader.js", "menu-industrial.css", "menu-studio.js", "physics.js", "preferences.js", "standalone.html", "style.css", "three.module.min.js", "visor-designs.js", "visor-mesh.js", "visor-preview.js"];
+const CORE=["interface.css","airfield.css","icon.svg", "index.html", "interface-audio.js", "kinetik.webmanifest", "launch.js", "led-opacity.js", "map-info.js", "map-loader.js", "menu-industrial.css", "menu-studio.js", "physics.js", "preferences.js", "standalone.html", "style.css", "three.module.min.js", "visor-designs.js", "visor-mesh.js", "visor-preview.js"];
 const FILES=["accolades.js", "aim-support.js", "airfield.css", "arena-cards.js", "armament-ui.js", "armament.css", "armament.js", "arsenal-finish.js", "arsenal-layout.js", "atomic-cloud.js", "audio-bank.js", "audio.js", "blood.js", "bot-roster.js", "charm-collection.js", "charm-designs.js", "charm-editor.js", "charm-mesh.js", "charm-preview.js", "combat-feedback.js", "combat-ui.js", "combat.js", "combustion.js", "compact-arms.js", "complex-dressing.js", "complex-finish.js", "complex-light.js", "complex-visibility.js", "complex09.js", "config-io.js", "environment.js", "fallen-soldiers.js", "field-effects.js", "field-hud.js", "field-models.js", "field-view.js", "flight-fx.js", "galaxy-architecture.js", "galaxy-atlas.js", "galaxy-catalog.js", "galaxy-chaos.js", "galaxy-core.js", "galaxy-effects.js", "galaxy-events.js", "galaxy-finish.js", "galaxy-lighting.js", "galaxy-m31.webp", "galaxy-mesh.js", "galaxy-meteors.js", "galaxy-perseids.js", "galaxy-radiant.js", "galaxy-rayfield.js", "galaxy-rays.js", "galaxy-signals.js", "galaxy-sites.js", "galaxy-sky.js", "galaxy-skyfx.js", "galaxy-supplies.js", "galaxy-transit.js", "galaxy-ui.js", "galaxy-view.js", "galaxy.js", "game.js", "graphics-profile.js", "gravity-view.js", "gravity.js", "gun-game.css", "gun-game.js", "gun-hud.js", "headlamp.js", "hud.js", "icon.svg", "index.html", "input.js", "interface-audio.js", "interface.css", "interface.js", "kinetik.webmanifest", "launch.js", "led-opacity.js", "level.js", "loadout.css", "loot-visuals.js", "map-info.js", "map-loader.js", "match-verdict.js", "match.js", "menu-industrial.css", "menu-studio.js", "movement-feedback.js", "muzzle-flare.js", "navigation.js", "nodo-fields.js", "nodo-finish.js", "nodo-geometry.js", "nodo-material.js", "nodo-yard.js", "nuclear-view.js", "nuclear.js", "objectives.js", "operation-ui.js", "operation.css", "ordnance.js", "physics.js", "pixel-conversor.html", "play-engine.js", "preferences.js", "prop-geometry.js", "rack-detail.js", "rc-view.js", "rc.js", "reactive-props.js", "reactive-view.js", "refinements.js", "render.js", "rocket-model.js", "settings-v2.js", "sniper-optic.js", "soldier.js", "special-combat.js", "special-models.js", "squad-presentation.js", "squad-scene.js", "squad.css", "standalone.html", "stars.js", "studio-rack.js", "style.css", "supplies.js", "support-ui.js", "support-view.js", "support.js", "surface-colors.js", "talon-model.js", "thermal-sight.js", "three.module.min.js", "throw-guide.js", "visor-board.js", "visor-designs.js", "visor-editor.js", "visor-mesh.js", "visor-preview.js", "visor.css", "weapon-feedback.js", "weapon-models.js", "weather-audio.js", "weather-view.js", "weather.js", "world-v2.js", "world-v3.js", "wrap-editor.js", "wrap-gif.js", "wrap-images.js", "wrap-lab.css", "wrap-library.js", "wrap-map.js", "wrap-motion.js", "wrap-paint.js", "wrap-preview.js", "wrap-render.js", "wrap-state.js"];
 // Only unchanged files can cross a version boundary. Never serve an old script
 // as a fallback for a changed one, even if the connection drops mid-update.
@@ -19,12 +19,12 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
  const cache=await caches.open(CACHE);
  for(const key of await caches.keys()){
   if(!key.startsWith(PREFIX)||key===CACHE)continue;
-  const streamline=key===PREFIX+'v35-streamline';
+  const hotfix=key===PREFIX+'v36-streamline-hotfix',streamline=hotfix||key===PREFIX+'v35-streamline';
   if(streamline||key===PREFIX+'v34-refinement'){
    const old=await caches.open(key);
    for(const req of await old.keys()){
     const name=pathOf(new URL(req.url));
-    if(!name||CORE.includes(name)||name==='game.js'||name==='input.js')continue;
+    if(!name||CORE.includes(name)||['game.js','audio.js','support-ui.js','operation-ui.js','galaxy-rays.js','galaxy-view.js','galaxy-rayfield.js'].includes(name)||(!hotfix&&name==='input.js'))continue;
     if(!streamline&&!reusable.has(name))continue;
     try{const hit=await old.match(req);if(hit?.ok)await cache.put(urlOf(name),hit)}catch{}
    }

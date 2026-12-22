@@ -45,10 +45,14 @@ export class AudioFX{
   if(ctx.state!=='running')ctx.resume().catch(()=>{});
  }
  setListener(p,yaw){if(this.master)this.master.gain.value=this.params.sound?.65:0;Object.assign(this.listener,{x:p.x,y:p.y,z:p.z,yaw});if(this.ctx?.state==='running')for(let i=this.pending.length-1;i>=0;i--)if(this.pending[i].at<=this.ctx.currentTime){const e=this.pending.splice(i,1)[0];this.sound(e.kind,e.position,true);}}
- sound(kind,position=null,secondary=false,lowAmmo=0){if(kind==='shot')kind='rifle';const preset=PRESETS[kind];if(!preset||!this.params.sound||!this.worldConnected||this.ctx.state!=='running')return;const [category,baseDuration,freq,amp,priority]=preset,duration=BANK_SECONDS[kind]||baseDuration,volume=this.preferences['volume'+category[0].toUpperCase()+category.slice(1)]??.8;if(volume<=0)return;
-  let gain=amp*volume,pan=0;if(position){const dx=position.x-this.listener.x,dz=position.z-this.listener.z,d=Math.hypot(dx,dz),max=['explosion','rocket-explosion','airstrike-impact'].includes(kind)?95:category==='weapons'?65:28;if(d>max)return;gain*=1/(1+d*d/80)*Math.max(0,1-d/max);pan=Math.max(-.92,Math.min(.92,(dx*Math.cos(this.listener.yaw)-dz*Math.sin(this.listener.yaw))/Math.max(2,d)));if(gain<.008)return;}
+ sound(kind,position=null,secondary=false,lowAmmo=0,scale=1){
+  if(kind==='shot')kind='rifle';
+  // Reuse the existing impact buffer but retain a separate voice for pause / cleanup.
+  const cue=kind==='ray-impact'?'airstrike-impact':kind;
+  const preset=PRESETS[cue];if(!preset||!this.params.sound||!this.worldConnected||this.ctx.state!=='running')return;const [category,baseDuration,freq,amp,priority]=preset,duration=BANK_SECONDS[cue]||baseDuration,volume=this.preferences['volume'+category[0].toUpperCase()+category.slice(1)]??.8;if(volume<=0)return;
+  let gain=amp*volume*scale,pan=0;if(position){const dx=position.x-this.listener.x,dz=position.z-this.listener.z,d=Math.hypot(dx,dz),max=['explosion','rocket-explosion','airstrike-impact'].includes(kind)?95:category==='weapons'?65:28;if(d>max)return;gain*=1/(1+d*d/80)*Math.max(0,1-d/max);pan=Math.max(-.92,Math.min(.92,(dx*Math.cos(this.listener.yaw)-dz*Math.sin(this.listener.yaw))/Math.max(2,d)));if(gain<.008)return;}
   if(this.voices.length>=this.maxVoices){const victim=this.voices.reduce((a,b)=>a.priority<b.priority?a:b);if(victim.priority>priority)return;try{victim.source.stop();victim.tone?.stop();}catch{}this.voices.splice(this.voices.indexOf(victim),1);}
-  const ctx=this.ctx,t=ctx.currentTime,source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),envelope=ctx.createGain(),panner=ctx.createStereoPanner?ctx.createStereoPanner():ctx.createGain();const baked=this.bank[kind];source.buffer=baked||this.noise;source.playbackRate.value=kind==='atomic-pulse'?1-.085*(this.atomicStage||1):baked?.96+Math.random()*.08:category==='steps'?.85:1;
+  const ctx=this.ctx,t=ctx.currentTime,source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),envelope=ctx.createGain(),panner=ctx.createStereoPanner?ctx.createStereoPanner():ctx.createGain();const baked=this.bank[cue];source.buffer=baked||this.noise;source.playbackRate.value=kind==='atomic-pulse'?1-.085*(this.atomicStage||1):baked?.96+Math.random()*.08:category==='steps'?.85:1;
   if(lowAmmo)source.playbackRate.value*=1.045+.065*lowAmmo;
   filter.type=baked?'lowpass':category==='steps'||kind==='land'?'lowpass':'bandpass';filter.frequency.setValueAtTime(baked?16000:freq,t);filter.frequency.exponentialRampToValueAtTime(baked?9000-2400*lowAmmo:Math.max(60,freq*.35),t+duration);filter.Q.value=kind==='shield-hit'?5:.65;
   envelope.gain.setValueAtTime(.0001,t);envelope.gain.linearRampToValueAtTime(gain,t+.006);if(baked){envelope.gain.setValueAtTime(gain,t+Math.max(.008,duration-.025));envelope.gain.linearRampToValueAtTime(.0001,t+duration);}else envelope.gain.exponentialRampToValueAtTime(.0001,t+duration);if(kind==='caos-sky'){
@@ -117,10 +121,14 @@ export class AudioFX{
   e.gain.gain.setTargetAtTime(.85*volume/(1+d*d/4800),t,.10);e.source.playbackRate.setTargetAtTime(doppler,t,.08);e.tone.frequency.setTargetAtTime(82*doppler,t,.08);e.filter.frequency.setTargetAtTime(1100*doppler,t,.10);if(e.pan.pan)e.pan.pan.setTargetAtTime(Math.max(-.9,Math.min(.9,(dx*Math.cos(this.listener.yaw)-dz*Math.sin(this.listener.yaw))/Math.max(1,d))),t,.09);
  }
  // A single shared low-frequency bed follows actual nearby impacts.
- orbitalBass(power){
+ orbitalBass(rays){
   if(!this.ctx||!this.master)return;
-  const ctx=this.ctx,t=ctx.currentTime;
-  if(!this.params.sound||!this.worldConnected)power=0;
+  const ctx=this.ctx,t=ctx.currentTime,volume=this.preferences.volumeEffects??.8;
+  // Retain the last cue when pause drops the audio bus mid-front.
+  if(rays&&!rays.impact)this.rayFront=-1;
+  const audible=this.params.sound&&this.worldConnected&&volume>0;
+  const energy=audible&&rays?rays.energy:0;
+  const power=audible?Math.max(energy,Math.min(1,rays?.meteorPulse||0)):0;
   if(!power&&!this.bass)return;
   if(!this.bass){
    const tone=ctx.createOscillator(),noise=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),out=ctx.createGain();
@@ -135,8 +143,16 @@ export class AudioFX{
    return;
   }
   bus.silent=null;
-  bus.tone.frequency.setTargetAtTime(64+11*power+3*Math.sin(t*17),t,.022);
-  bus.out.gain.setTargetAtTime(power*.29*(this.preferences.volumeEffects??.8),t,.016);
+  const group=energy?rays.frontIndex:-1,hit=group<0?0:rays.surge;
+  // Trigger once per front in match time. Frame rate and the audio clock
+  // cannot create duplicate hits or replay missed fronts after a pause.
+  if(group>=0&&(this.rayStart!==rays.start||this.rayFront!==group)){
+   this.rayStart=rays.start;this.rayFront=group;
+   this.sound('ray-impact',null,false,0,(.13+.36*energy)*(group%2?.78:1));
+  }
+  bus.filter.frequency.setTargetAtTime(152+energy*(330+75*Math.sin(t*16)+440*hit),t,.025);
+  bus.tone.frequency.setTargetAtTime(64+11*power+3*Math.sin(t*17)+energy*(46+17*Math.sin(t*9)-38*hit),t,.022);
+  bus.out.gain.setTargetAtTime(power*(.29+.10*energy+.22*hit)*volume,t,.016);
  }
  dropBass(){
   if(!this.bass)return;
@@ -145,7 +161,16 @@ export class AudioFX{
  }
  atomic(operation){if(!this.ctx||!this.master)return;const ctx=this.ctx,t=ctx.currentTime,active=operation?.active&&operation.age<ATOMIC_FLIGHT_START;
   if(active&&!this.atomicAlarm){const tone=ctx.createOscillator(),undertone=ctx.createOscillator(),filter=ctx.createBiquadFilter(),gain=ctx.createGain(),mix=ctx.createGain();tone.type='triangle';undertone.type='sine';filter.type='lowpass';filter.frequency.value=1600;mix.gain.value=.35;gain.gain.value=0;tone.connect(filter);undertone.connect(mix);mix.connect(filter);filter.connect(gain);gain.connect(this.master);tone.start();undertone.start();this.atomicAlarm={tone,undertone,filter,gain,mix};}
-  const a=this.atomicAlarm;if(!a)return;const age=operation?.age||0,fade=active?atomicFade(age):0,volume=(this.preferences.volumeEffects??.8)*(this.params.sound?1:0),sweep=.5-.5*Math.cos(atomicAlarmPhase(age)*Math.PI),hz=(650+sweep*430)*(age>ALARM_SECONDS?.20+.80*fade:1);
+  const a=this.atomicAlarm;if(!a)return;
+  if(!active&&a.orbital){
+   this.atomicAlarm=null;
+   a.gain.gain.setTargetAtTime(0,t,.006);
+   a.tone.onended=()=>{a.tone.disconnect();a.undertone.disconnect();a.filter.disconnect();a.gain.disconnect()};
+   a.tone.stop(t+.04);a.undertone.stop(t+.04);
+   return;
+  }
+  a.orbital=!!operation?.alarm;
+  const age=a.orbital?operation.alarmPhase*2:(operation?.age||0),fade=active?atomicFade(age):0,volume=(this.preferences.volumeEffects??.8)*(this.params.sound?1:0),sweep=.5-.5*Math.cos(atomicAlarmPhase(age)*Math.PI),hz=(650+sweep*430)*(age>ALARM_SECONDS?.20+.80*fade:1);
   const envelope=active?atomicAlarm(age):0;
   if(envelope>0)a.gain.gain.setTargetAtTime(.19*volume*envelope,t,.012);
   else a.gain.gain.setValueAtTime(0,t);
@@ -187,7 +212,7 @@ export class AudioFX{
  }
  stopOrbit(){
   this.dropBass();
-  for(const v of this.voices)if(v.kind?.startsWith('caos-')||v.kind==='meteor-call'){
+  for(const v of this.voices)if(v.kind?.startsWith('caos-')||v.kind==='meteor-call'||v.kind==='ray-impact'){
    v.source.stop();v.tone?.stop();
   }
  }
