@@ -1,11 +1,12 @@
 import * as T from './three.module.min.js';
 import {workshop} from './nodo-geometry.js';
 import {dressYard} from './nodo-yard.js';
-import {siteTextures} from './nodo-fields.js';
-import {stencil,yardMaterial} from './nodo-material.js';
+import {clearFields,siteTextures} from './nodo-fields.js';
+import {clearStencil,stencil,yardMaterial} from './nodo-material.js';
 
 export const isNodo=level=>level.id==='nodo09'||(!level.id&&level.name==='NODO 09');
 let buffers;
+export function releaseSurface(){buffers=null;clearFields();clearStencil();}
 // The still renderer and the world have different WebGL contexts. Share
 // immutable CPU bytes, never WebGL handles, draw ranges or dispose events.
 function bind(base){
@@ -62,15 +63,27 @@ function weatherEquipment(view,uniforms){
  }
 }
 
-export function buildYard(view,lamps){
+// The loader drains the same builder incrementally. Keep the synchronous
+// entry point available for existing callers.
+export function buildYard(...args){
+ const work=prepareSurface(...args);
+ for(;;){const next=work.next();if(next.done)return next.value;}
+}
+export function* prepareSurface(view,lamps){
  if(!isNodo(view.level))throw new Error('NODO 09 geometry required');
  if(!buffers){
-  const kit=workshop(view.level,lamps);dressYard(kit,lamps);buffers=kit.finishAll();
+  const kit=workshop(view.level,lamps);
+  yield 'Estructuras del patio';
+  dressYard(kit,lamps);
+  yield 'Geometría de los sectores';
+  buffers=kit.finishAll();
  }
+ yield 'Texturas y luz del patio';
  const textures={...siteTextures(view.level),ydType:stencil()};
  const uniforms={ydRange:{value:0},ydStains:{value:new T.Vector3(0,0,1)},ydGloss:{value:1},
   ydWet:{value:0},ydNight:{value:0},ydStorm:{value:0}};
  for(const [k,value] of Object.entries(textures))uniforms[k]={value};
+ yield 'Instalaciones y materiales';
  const root=new T.Group();root.name='NODO 09 · Patio de transferencia';
  const shell=yardMaterial(uniforms);
  // Main triangles precede optional small fittings in every sector. At

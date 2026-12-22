@@ -8,11 +8,6 @@ const sites={
   ['panel',47.77,1.44,-7,-90],['tank',-10,.68,31],['drum',39,.52,21],
   ['drum',-23,.52,18.5],['tank',20,.68,-32],['panel',-47.77,1.45,25,90]
  ],
- airport:[
-  ['drum',38,.52,18],['tank',46,.68,-19],['drum',8,.52,-22],['tank',-53.39,1.2,19,90],['panel',-53.47,1.45,-8,90],['tank',17,1.16,-46.38,0],
-  ['panel',30.54,1.42,-28,90],['tank',37,.68,18],['drum',-24,.52,28],
-  ['tank',7,.68,-22],['drum',47,.52,-19],['drum',-16,.52,-35]
- ]
 };
 export function mapProps(map,solids,placements=sites[map]){
  if(map!=='complejo09'){
@@ -21,7 +16,7 @@ export function mapProps(map,solids,placements=sites[map]){
    if(p.length>4)return p;
    let best=p,bestGap=-1;
    for(let i=0;i<70;i++){
-    const x=(Math.random()-.5)*(map==='airport'?114:88),z=(Math.random()-.5)*88;
+    const x=(Math.random()-.5)*88,z=(Math.random()-.5)*88;
     if(!world.support(x,0,z,.05,.05)||!world.clear(x,.015,z,1.6,.78))continue;
     const gap=Math.min(...placed.map(q=>Math.hypot(q[1]-x,q[3]-z)));
     if(gap>bestGap){bestGap=gap;best=[p[0],x,p[2],z];}

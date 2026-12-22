@@ -256,3 +256,5 @@ export function makeIrradiance(level,lamps){
   return pair;
  };
 }
+
+export function clearFields(){cached=null;}

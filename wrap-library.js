@@ -1,5 +1,5 @@
 import {INCOMPATIBLE,fresh,settings,nameOf,TYPES,BOTS,keyOf} from './wrap-state.js';
-import {packImage,toData,fromData} from './wrap-images.js';
+import {packImage,toData,fromData,imageKey} from './wrap-images.js';
 const invalid=()=>Error('La colección de envoltorios está incompleta o dañada.');
 const blocked=()=>Error('Almacenamiento no disponible. Revisa los permisos del sitio y el espacio libre.');
 const describe=e=>e?.name==='QuotaExceededError'?Error('Espacio insuficiente. Se conservó la colección anterior.'):e;
@@ -43,17 +43,27 @@ function read(db,store,key){
  });
 }
 // Validate the complete portable collection before starting the single write.
-export async function unpack(payload,decode=packImage){
+function validSettings(p,slot=false){
+ const canonical=settings(p);
+ if(Object.keys(p).length!==Object.keys(canonical).length+Number(slot)||
+  Object.keys(canonical).some(k=>p[k]!==canonical[k]))throw invalid();
+}
+export async function unpack(payload,decode=packImage,strict=false){
  if(payload?.version!==1||!Array.isArray(payload.designs)||!Array.isArray(payload.images)||
    !payload.slots||typeof payload.slots!=='object'||Array.isArray(payload.slots))throw invalid();
  const ids=new Set(),needed=new Set(),assets=new Map(),originals=new Map();
  const designs=payload.designs.map(d=>{
   if(!idOK(d?.id)||!idOK(d.image)||ids.has(d.id)||!d.preset)throw invalid();
+  if(strict){
+   if(d.name!==nameOf(d.name)||Object.keys(d).some(k=>!['id','name','image','preset','animated','duration'].includes(k)))throw invalid();
+   validSettings(d.preset);
+  }
   ids.add(d.id);needed.add(d.image);return {id:d.id,name:nameOf(d.name),image:d.image,preset:settings(d.preset)};
  });
  const slots={};
  for(const [k,p] of Object.entries(payload.slots)){
   if(!slotNames.has(k)||!ids.has(p?.id))throw invalid();
+  if(strict)validSettings(p,true);
   slots[k]={id:p.id,...settings(p)};
  }
  if(needed.size!==payload.images.length)throw invalid();
@@ -65,13 +75,21 @@ export async function unpack(payload,decode=packImage){
    entry=JSON.parse(comma?text.slice(0,-1):text);
   }
   if(!needed.delete(entry?.id))throw invalid();
-  const asset=await decode(fromData(entry.data),true);
+  const file=fromData(entry.data);
+  const asset=await decode(file,true);
+  if(strict){
+   if(Object.keys(entry).length!==2||(file.type==='image/gif')!==!!asset.animated)throw invalid();
+   const key=entry.id.startsWith('p')?await imageKey(file,true):asset.id;
+   if(key!==entry.id)throw invalid();
+  }
   originals.set(entry.id,asset.id);assets.set(asset.id,asset);
  }
  const animated=new Set();
- for(const d of designs){
+ for(const [i,d] of designs.entries()){
   d.image=originals.get(d.image);
   const asset=assets.get(d.image);
+  const raw=payload.designs[i];
+  if(strict&&(raw.animated!==asset.animated||raw.duration!==asset.duration))throw invalid();
   if(asset.animated){d.animated=true;d.duration=asset.duration;animated.add(d.id);}
  }
  // The decoded file, never the user-supplied JSON flags, establishes eligibility.
@@ -88,6 +106,36 @@ export function mergeBackup(state,{designs,slots}){
   state.designs.push({...item,id});
  }
  for(const [key,p] of Object.entries(slots))state.slots[key]={...p,id:remap.get(p.id)||p.id};
+ state.undo=null;
+}
+// Backups merge without overwriting local names or presets. Match each
+// distinct design at most once, even when an intentional copy is identical.
+export function combineWraps(state,{designs,slots}){
+ const used=new Set(),byId=new Map(state.designs.map(d=>[d.id,d])),remap=new Map();
+ const signature=d=>JSON.stringify([d.image,d.name,settings(d.preset)]);
+ const groups=new Map();
+ for(const d of state.designs){
+  const key=signature(d);
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(d.id);
+ }
+ for(const d of designs){
+  if(byId.has(d.id)&&signature(byId.get(d.id))===signature(d)){
+   used.add(d.id);remap.set(d.id,d.id);
+  }
+ }
+ for(const d of designs){
+  if(remap.has(d.id))continue;
+  const list=groups.get(signature(d));
+  while(list?.length&&used.has(list[list.length-1]))list.pop();
+  let id=list?.pop();
+  if(!id){
+   id=byId.has(d.id)?uid():d.id;
+   state.designs.push({...d,id});byId.set(id,d);
+  }
+  used.add(id);remap.set(d.id,id);
+ }
+ for(const [key,p] of Object.entries(slots))state.slots[key]={...p,id:remap.get(p.id)};
  state.undo=null;
 }
 export class WrapLibrary{
@@ -166,6 +214,22 @@ export class WrapLibrary{
   pieces.push('],"designs":',JSON.stringify(designs),',"slots":',JSON.stringify(slots),'},',
    JSON.stringify({...snapshot,formatVersion:2}).slice(1));
   return new Blob(pieces,{type:'application/json'});
+ }
+ async exportWraps(){
+  return this.portable({application:'KINETIK_WRAPS'});
+ }
+ async importWraps(file,approve=()=>true){
+  await this.check();await this.queue;
+  const revision=this.state.revision;
+  const raw=await readConfigFile(file);
+  if(raw?.application!=='KINETIK_WRAPS'||raw.formatVersion!==2||Object.keys(raw).length!==3||
+   !raw.wrapLab||Object.keys(raw.wrapLab).length!==4)throw invalid();
+  const decoded=await unpack(raw.wrapLab,packImage,true);
+  if(!approve(decoded.designs.length,Object.keys(decoded.slots).length))return false;
+  return this.edit(s=>{
+   if(s.revision!==revision)throw Error('La colección cambió. Vuelve a importar el archivo.');
+   combineWraps(s,decoded);return true;
+  },decoded.assets);
  }
  async restore(payload){
   await this.check();const decoded=await unpack(payload);

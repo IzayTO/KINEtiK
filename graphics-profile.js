@@ -13,10 +13,8 @@ export function setGraphics(view,key){
  view.graphics=profile;
  view.wraps?.setProfile(profile.particles);
  view.environment.galaxy?.setProfile(profile);
- view.environment.cabin?.setProfile(profile);
  view.environment.interior?.setProfile(profile);
  view.environment.yard?.setProfile(profile);
- view.environment.terminal?.setProfile(profile);
 }
 
 // Stable per-emitter subsampling. Every four secondary particles keep two,

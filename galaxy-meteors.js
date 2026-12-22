@@ -90,7 +90,7 @@ export function updateShower(s){
  if(!f)return;
  if(m.nuclear?.restricted||m.time+1e-7>=f.end){s.afterglow=m.nuclear?.restricted?null:f;s.shower=null;return;}
  while(f.next<f.list.length&&m.time+1e-7>=f.list[f.next].at){
-  const p=f.list[f.next++];meteorHit(m,f.owner,p);
+  const p=f.list[f.next++];meteorHit(m,f.owner,p);m.rays?.meteor(p);
   if(m.time>=(f.soundAt||0)){
    f.soundAt=m.time+.135;m.events.push({type:'meteor-impact',actor:f.owner.id,position:{x:p.x,y:p.y,z:p.z}});
   }

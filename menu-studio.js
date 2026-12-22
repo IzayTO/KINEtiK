@@ -1,17 +1,7 @@
-import {buildTerminal} from './terminal-finish.js';
-import {buildYard,isNodo} from './nodo-finish.js';
-import {diskURL} from './galaxy-core.js';
-import {buildGalaxy} from './galaxy-view.js';
-import {buildCabin} from './stratos-view.js';
-import {LAMPS} from './environment.js';
 import * as T from './three.module.min.js';
 import {HelmetPreview} from './visor-preview.js';
 import {visors} from './visor-designs.js';
-import {rackIcons} from './field-hud.js';
-import {charms,CHARMS,COLS,ROWS,WEAPON_KEYS} from './charm-designs.js';
 import {ledAlpha,ledRGB} from './led-opacity.js';
-import {PALETTE} from './level.js';
-import {WorldView} from './render.js';
 
 const byId=id=>document.getElementById(id);
 const modes={
@@ -24,7 +14,7 @@ const modes={
  confirmed:['team','M15 7l14 3 3 5-5 23-5 3-13-4-2-4 5-22ZM16 16l8 2m-9 4 7 2m10-11 7 5-3 22-6 4'],
  domination:['team','M4 36h40M10 34V18l6-4 6 4v16m3 0V8l6-4 6 4v26M7 40h34']
 };
-function ink(canvas,pixels,cols,rows,off){
+export function ink(canvas,pixels,cols,rows,off){
  canvas.width=cols;canvas.height=rows;
  const ctx=canvas.getContext('2d'),image=ctx.createImageData(cols,rows);
  pixels.forEach((code,i)=>{const rgb=ledRGB(code,off),at=4*i;
@@ -46,39 +36,9 @@ function exhibit(scene){
  }
  return stand;
 }
-// Make catalog stills once with the actual level geometry, using the exhibit renderer.
-function arenaImage(renderer,level,id,disk){
- const airport=id==='airport',scene=new T.Scene(),materials={};
- for(const [k,color] of Object.entries({...PALETTE,...level.palette}))materials[k]=new T.MeshLambertMaterial({color,flatShading:true});
- const architecture={scene,level,materials,renderer,shootables:[]};
- WorldView.prototype.buildArchitecture.call(architecture);WorldView.prototype.buildSigns.call(architecture);
- scene.background=new T.Color(airport?0x81909c:0x42454a);scene.fog=new T.Fog(scene.background,48,140);
- scene.add(new T.HemisphereLight(0xe8ebf3,0x716141,1.35));
- const sun=new T.DirectionalLight(0xffdea8,2.2);sun.position.set(-10,17,-7);scene.add(sun);
- let yard;
- if(level.orbital){yard=buildGalaxy(architecture,disk);}else if(level.airliner){yard=buildCabin(architecture,'dawn',true);}else if(isNodo(level)||airport){
-  architecture.architecture=architecture.shootables;
-  architecture.mapBackdrop=scene.children.slice();
-  yard=airport?buildTerminal(architecture):buildYard(architecture,LAMPS);
-  scene.background.setHex(0xa5bbc2);scene.fog.color.copy(scene.background);
-  sun.position.set(-40,75,35);
- }
- const camera=new T.PerspectiveCamera(41,2.45,.1,200);
- if(level.orbital){camera.far=368;camera.fov=50;camera.updateProjectionMatrix();camera.position.set(-131,86,72);camera.lookAt(2,-3,-3);}
- else if(level.airliner){camera.fov=53;camera.updateProjectionMatrix();camera.position.set(-.64,5.39,-26.34);camera.lookAt(.15,5.1,-31.48);}
- else if(level.indoor){camera.position.set(3,2.5,28);camera.lookAt(5,1.9,14);}
- else if(airport){camera.position.set(17,5.45,-18.9);camera.lookAt(-1,4.3,29);}
- else{camera.position.set(10,3.6,29);camera.lookAt(-8,3,-13);}
- renderer.setSize(490,200,false);renderer.render(scene,camera);
- const url=renderer.domElement.toDataURL('image/jpeg',.89);
- if(yard){yard.dispose();scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();});}
- const geometries=new Set(),mats=new Set(Object.values(materials));
- scene.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)mats.add(o.material);});
- for(const g of geometries)g.dispose();for(const m of mats){m.map?.dispose();m.dispose();}return url;
-}
 export class MenuStudio{
- constructor(makeLevel,diagnostic){
-  this.makeLevel=makeLevel;this.diagnostic=diagnostic;this.dirty=true;this.images=new Map();
+ constructor(diagnostic){
+  this.diagnostic=diagnostic;this.dirty=true;this.images=new Map();
   this.canvas=document.createElement('canvas');this.lastDraw=-Infinity;
   this.home=byId('k-display');this.custom=document.querySelector('.k-visor-stage');
   this.cards=[...document.querySelectorAll('[data-pick-mode]')];
@@ -94,25 +54,9 @@ export class MenuStudio{
   };
   this.maps=[...document.querySelectorAll('[data-arena]')];
   for(const b of this.maps)b.onclick=()=>{const s=byId('match-map');s.value=b.dataset.arena;s.dispatchEvent(new Event('change',{bubbles:true}));};
-  this.tiles=new Map();
-  for(const k of ['knife','grenade','molotov','gas','rifle','shotgun','pistol','sniper','antidote','rocket','revolver','crossbow','flamer','singularity']){
-   const b=document.createElement('button');b.dataset.charm=k;b.setAttribute('aria-label','Editar llavero · '+CHARMS[k]);
-   const icon=document.createElement('img');icon.alt='';icon.src=rackIcons[k];
-   const tag=document.createElement('canvas'),name=document.createElement('b');name.textContent=CHARMS[k].split(' ·')[0];
-   b.append(icon,name,tag);byId('charm-rack').append(b);this.tiles.set(k,tag);
-  }
-  this.refreshTiles();charms.subscribe(keys=>{
-   if(!keys){this.refreshTiles();return;}
-   for(const key of keys){
-    if(key>=WEAPON_KEYS.length)continue;
-    const kind=WEAPON_KEYS[key],canvas=this.tiles.get(kind);
-    if(canvas)ink(canvas,charms.get(0,kind),COLS,ROWS,0x12191e);
-   }
-  });
   visors.subscribe(slot=>{if(!slot){this.head?.setDesign(visors.get(0));this.dirty=true;}});
   this.observer=new ResizeObserver(()=>{this.dirty=true;});this.observer.observe(this.home);this.observer.observe(this.custom);
  }
- refreshTiles(){for(const [k,c] of this.tiles)ink(c,charms.get(0,k),COLS,ROWS,0x12191e);}
  ensureHead(){
   if(this.head||this.failed||this.diagnostic)return;
   try{this.head=new HelmetPreview(this.canvas,()=>{this.dirty=true;});
@@ -120,29 +64,20 @@ export class MenuStudio{
    this.head.setDesign(visors.get(0));
   }catch{this.failed=true;}
  }
+
  syncMaps(){
-  this.ensureHead();
   const id=byId('match-map').value;
-  for(const b of this.maps){
-   const key=b.dataset.arena;
-   if(key==='galaxy'&&!this.images.has(key)&&this.head){
-    if(!this.loadingDisk){
-     this.loadingDisk=true;const disk=new Image();
-     disk.onload=()=>{
-      if(!this.head)return;
-      const src=arenaImage(this.head.renderer,this.makeLevel(key),key,disk);
-      this.images.set(key,src);b.querySelector('img').src=src;this.head.width=0;this.dirty=true;
-      if(byId('match-map').value===key)byId('map-hero').src=src;
-     };
-     disk.onerror=()=>{this.loadingDisk=false;};disk.src=diskURL;
-    }
-   }else if(!this.images.has(key)&&this.head){
-    const image=arenaImage(this.head.renderer,this.makeLevel(key),key);
-    this.images.set(key,image);b.querySelector('img').src=image;this.head.width=0;this.dirty=true;
+  for(const b of this.maps)b.setAttribute('aria-pressed',String(b.dataset.arena===id));
+  const selected=this.maps.find(b=>b.dataset.arena===id);
+  byId('map-caption').textContent=selected.textContent;
+  if(this.images.size){byId('map-hero').src=this.images.get(id);return;}
+  this.cardsReady??=import('./arena-cards.js').then(({card})=>{
+   for(const b of this.maps){
+    const key=b.dataset.arena,image=card(key);
+    this.images.set(key,image);b.querySelector('img').src=image;
    }
-   b.setAttribute('aria-pressed',String(key===id));
-   if(key===id){if(this.images.has(key))byId('map-hero').src=this.images.get(key);byId('map-caption').textContent=b.textContent;}
-  }
+   this.syncMaps();
+  }).catch(()=>{this.cardsReady=null;});
  }
  frame(now){
   const home=!byId('welcome').hidden,custom=!byId('pause').hidden&&!byId('tab-personalization').hidden;

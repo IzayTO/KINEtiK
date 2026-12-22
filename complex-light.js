@@ -156,3 +156,5 @@ export function shadeOccupants(view,field,signMaterial){
   m.needsUpdate=true;
  }
 }
+
+export function clearLight(){fields=null;}

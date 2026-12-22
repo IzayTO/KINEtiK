@@ -1,5 +1,5 @@
 import * as THREE from './three.module.min.js';
-import {PALETTE} from './level.js';
+import {PALETTE} from './surface-colors.js';
 import {damp,clamp,horizontalToVertical,circleContact} from './physics.js';
 
 function prismGeometry(v){

@@ -1,15 +1,55 @@
-// Atomic local asset cache. No CDN, backend or account. Bump VERSION when publishing edits.
-const VERSION='v34-refinement',PREFIX='nodo09-'+self.registration.scope+'-',CACHE=PREFIX+VERSION;
-const FILES=['./','index.html','style.css','icon.svg','three.module.min.js','menu-industrial.css','menu-studio.js','flight-fx.js','game.js','wrap-state.js','wrap-map.js','wrap-paint.js','wrap-images.js','wrap-gif.js','wrap-motion.js','wrap-render.js','wrap-library.js','wrap-preview.js','wrap-editor.js','wrap-lab.css','galaxy-architecture.js','galaxy-atlas.js','galaxy-catalog.js','galaxy-chaos.js','galaxy-perseids.js','galaxy-radiant.js','galaxy-supplies.js','galaxy-signals.js','galaxy-core.js','galaxy-effects.js','galaxy-events.js','galaxy-skyfx.js','galaxy-lighting.js','galaxy-finish.js','galaxy-m31.webp','galaxy-mesh.js','galaxy-meteors.js','galaxy-sites.js','galaxy-sky.js','galaxy-transit.js','galaxy-ui.js','galaxy-view.js','galaxy.js','stratos09.js','stratos-ui.js','stratos-kit.js','stratos-hull.js','stratos-atlas.js','stratos-cabin.js','stratos-view.js','gun-game.js','gun-hud.js','gun-game.css','armament.js','armament-ui.js','armament.css','physics.js','input.js','level.js','render.js','combat.js','hud.js','preferences.js','settings-v2.js','refinements.js','weapon-models.js','arsenal-finish.js','combustion.js','compact-arms.js','rack-detail.js','gravity.js','gravity-view.js','special-combat.js','special-models.js','world-v2.js','world-v3.js','navigation.js','match.js','soldier.js','audio.js','supplies.js','aim-support.js','combat-feedback.js','combat-ui.js','loot-visuals.js','blood.js','bot-roster.js','environment.js','nodo-finish.js','nodo-material.js','nodo-geometry.js','nodo-fields.js','nodo-yard.js','ordnance.js','objectives.js','field-models.js','field-view.js','field-hud.js','audio-bank.js','rc.js','rc-view.js','interface.js','interface.css','field-effects.js','airport.js','terminal-aircraft.js','terminal-apron.js','terminal-atlas.js','terminal-fields.js','terminal-finish.js','terminal-hall.js','terminal-horizon.js','terminal-kit.js','terminal-material.js','complex09.js','graphics-profile.js','complex-visibility.js','headlamp.js','complex-finish.js','complex-dressing.js','complex-light.js','rocket-model.js','config-io.js','airfield.css','stars.js','support.js','support-view.js','support-ui.js','accolades.js','nuclear.js','operation-ui.js','nuclear-view.js','operation.css','atomic-cloud.js','arsenal-layout.js','throw-guide.js','prop-geometry.js','talon-model.js','standalone.html','kinetik.webmanifest','visor-designs.js','visor-mesh.js','visor-board.js','visor-preview.js','visor-editor.js','visor.css','squad.css','squad-scene.js','squad-presentation.js','match-verdict.js','interface-audio.js','sniper-optic.js','charm-collection.js','charm-designs.js','charm-mesh.js','charm-preview.js','charm-editor.js','loadout.css','reactive-props.js','reactive-view.js','weapon-feedback.js','muzzle-flare.js','fallen-soldiers.js','thermal-sight.js','movement-feedback.js','led-opacity.js','weather.js','weather-view.js','weather-audio.js','pixel-conversor.html'];
-self.addEventListener('install',e=>{
- const files=FILES.map(file=>new Request(new URL(file,self.registration.scope),{cache:'no-cache'}));
- e.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(files)));
+// Increment the version for the next deployment. Installation only requests
+// the home screen. The previous worker stays in charge of its existing tabs.
+const VERSION='v35-streamline',scope=new URL(self.registration.scope);
+const PREFIX='nodo09-'+scope.href+'-',CACHE=PREFIX+VERSION;
+const CORE=["icon.svg", "index.html", "interface-audio.js", "kinetik.webmanifest", "launch.js", "led-opacity.js", "map-info.js", "map-loader.js", "menu-industrial.css", "menu-studio.js", "physics.js", "preferences.js", "standalone.html", "style.css", "three.module.min.js", "visor-designs.js", "visor-mesh.js", "visor-preview.js"];
+const FILES=["accolades.js", "aim-support.js", "airfield.css", "arena-cards.js", "armament-ui.js", "armament.css", "armament.js", "arsenal-finish.js", "arsenal-layout.js", "atomic-cloud.js", "audio-bank.js", "audio.js", "blood.js", "bot-roster.js", "charm-collection.js", "charm-designs.js", "charm-editor.js", "charm-mesh.js", "charm-preview.js", "combat-feedback.js", "combat-ui.js", "combat.js", "combustion.js", "compact-arms.js", "complex-dressing.js", "complex-finish.js", "complex-light.js", "complex-visibility.js", "complex09.js", "config-io.js", "environment.js", "fallen-soldiers.js", "field-effects.js", "field-hud.js", "field-models.js", "field-view.js", "flight-fx.js", "galaxy-architecture.js", "galaxy-atlas.js", "galaxy-catalog.js", "galaxy-chaos.js", "galaxy-core.js", "galaxy-effects.js", "galaxy-events.js", "galaxy-finish.js", "galaxy-lighting.js", "galaxy-m31.webp", "galaxy-mesh.js", "galaxy-meteors.js", "galaxy-perseids.js", "galaxy-radiant.js", "galaxy-rayfield.js", "galaxy-rays.js", "galaxy-signals.js", "galaxy-sites.js", "galaxy-sky.js", "galaxy-skyfx.js", "galaxy-supplies.js", "galaxy-transit.js", "galaxy-ui.js", "galaxy-view.js", "galaxy.js", "game.js", "graphics-profile.js", "gravity-view.js", "gravity.js", "gun-game.css", "gun-game.js", "gun-hud.js", "headlamp.js", "hud.js", "icon.svg", "index.html", "input.js", "interface-audio.js", "interface.css", "interface.js", "kinetik.webmanifest", "launch.js", "led-opacity.js", "level.js", "loadout.css", "loot-visuals.js", "map-info.js", "map-loader.js", "match-verdict.js", "match.js", "menu-industrial.css", "menu-studio.js", "movement-feedback.js", "muzzle-flare.js", "navigation.js", "nodo-fields.js", "nodo-finish.js", "nodo-geometry.js", "nodo-material.js", "nodo-yard.js", "nuclear-view.js", "nuclear.js", "objectives.js", "operation-ui.js", "operation.css", "ordnance.js", "physics.js", "pixel-conversor.html", "play-engine.js", "preferences.js", "prop-geometry.js", "rack-detail.js", "rc-view.js", "rc.js", "reactive-props.js", "reactive-view.js", "refinements.js", "render.js", "rocket-model.js", "settings-v2.js", "sniper-optic.js", "soldier.js", "special-combat.js", "special-models.js", "squad-presentation.js", "squad-scene.js", "squad.css", "standalone.html", "stars.js", "studio-rack.js", "style.css", "supplies.js", "support-ui.js", "support-view.js", "support.js", "surface-colors.js", "talon-model.js", "thermal-sight.js", "three.module.min.js", "throw-guide.js", "visor-board.js", "visor-designs.js", "visor-editor.js", "visor-mesh.js", "visor-preview.js", "visor.css", "weapon-feedback.js", "weapon-models.js", "weather-audio.js", "weather-view.js", "weather.js", "world-v2.js", "world-v3.js", "wrap-editor.js", "wrap-gif.js", "wrap-images.js", "wrap-lab.css", "wrap-library.js", "wrap-map.js", "wrap-motion.js", "wrap-paint.js", "wrap-preview.js", "wrap-render.js", "wrap-state.js"];
+// Only unchanged files can cross the v34 boundary. Never serve an old script
+// as a fallback for a changed one, even if the connection drops mid-update.
+const reusable=new Set(["accolades.js", "aim-support.js", "airfield.css", "armament.css", "armament.js", "arsenal-finish.js", "arsenal-layout.js", "atomic-cloud.js", "audio-bank.js", "blood.js", "bot-roster.js", "charm-collection.js", "charm-designs.js", "charm-editor.js", "charm-mesh.js", "charm-preview.js", "combat-feedback.js", "combat.js", "combustion.js", "compact-arms.js", "complex-visibility.js", "complex09.js", "fallen-soldiers.js", "field-effects.js", "field-models.js", "field-view.js", "flight-fx.js", "galaxy-architecture.js", "galaxy-atlas.js", "galaxy-catalog.js", "galaxy-chaos.js", "galaxy-core.js", "galaxy-effects.js", "galaxy-events.js", "galaxy-finish.js", "galaxy-lighting.js", "galaxy-m31.webp", "galaxy-perseids.js", "galaxy-radiant.js", "galaxy-signals.js", "galaxy-sites.js", "galaxy-sky.js", "galaxy-skyfx.js", "galaxy-supplies.js", "galaxy-transit.js", "galaxy.js", "gravity-view.js", "gravity.js", "gun-game.css", "gun-game.js", "gun-hud.js", "headlamp.js", "input.js", "interface.css", "loadout.css", "loot-visuals.js", "match-verdict.js", "movement-feedback.js", "muzzle-flare.js", "nodo-geometry.js", "nodo-yard.js", "nuclear-view.js", "operation.css", "ordnance.js", "pixel-conversor.html", "prop-geometry.js", "rack-detail.js", "rc-view.js", "reactive-view.js", "refinements.js", "rocket-model.js", "settings-v2.js", "sniper-optic.js", "soldier.js", "special-combat.js", "special-models.js", "squad-presentation.js", "squad.css", "stars.js", "supplies.js", "support-view.js", "talon-model.js", "thermal-sight.js", "throw-guide.js", "visor-board.js", "visor-editor.js", "visor.css", "weapon-feedback.js", "weapon-models.js", "weather-view.js", "weather.js", "world-v2.js", "wrap-gif.js", "wrap-lab.css", "wrap-map.js", "wrap-motion.js", "wrap-paint.js", "wrap-preview.js", "wrap-render.js", "wrap-state.js"]);
+const paths=new Map(FILES.map(name=>[new URL(name,scope).pathname,name]));
+const pathOf=url=>url.origin===scope.origin&&!url.searchParams.has('qa')&&
+ (url.pathname===scope.pathname?'index.html':paths.get(url.pathname));
+const urlOf=name=>new URL(name,scope).href;
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+ const cache=await caches.open(CACHE);
+ await cache.addAll(CORE.map(n=>new Request(urlOf(n),{cache:'reload'})));
+})()));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+ const cache=await caches.open(CACHE);
+ for(const key of await caches.keys()){
+  if(!key.startsWith(PREFIX)||key===CACHE)continue;
+  if(key===PREFIX+'v34-refinement'){
+   const old=await caches.open(key);
+   for(const req of await old.keys()){
+    const name=pathOf(new URL(req.url));
+    if(!reusable.has(name))continue;
+    try{const hit=await old.match(req);if(hit?.ok)await cache.put(urlOf(name),hit)}catch{}
+   }
+  }
+  await caches.delete(key);
+ }
+ await self.clients.claim();
+})()));
+async function asset(name,firstVisit=false){
+ const cache=await caches.open(CACHE),url=urlOf(name);
+ const hit=await cache.match(url);if(hit)return hit;
+ const response=await fetch(url,{cache:firstVisit?'force-cache':'no-cache'});
+ if(response.ok&&!response.redirected&&(!name.endsWith('.js')||/javascript|ecmascript/i.test(response.headers.get('content-type')||''))){
+  try{await cache.put(url,response.clone())}catch{}
+ }
+ return response;
+}
+self.addEventListener('fetch',event=>{
+ if(event.request.method!=='GET')return;
+ const name=pathOf(new URL(event.request.url));
+ if(name)event.respondWith(asset(name));
 });
-// A new worker activates after existing game tabs close, never in the middle of a match.
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
-self.addEventListener('fetch',e=>{
- const url=new URL(e.request.url),scope=new URL(self.registration.scope);
- if(e.request.method!=='GET'||url.origin!==scope.origin||!url.pathname.startsWith(scope.pathname)||url.searchParams.has('qa'))return;
- e.respondWith((async()=>{const cache=await caches.open(CACHE);if(e.request.mode==='navigate'){const shell=['standalone.html','pixel-conversor.html'].find(name=>url.pathname===new URL(name,scope).pathname)||'index.html';return await cache.match(shell)||fetch(e.request);}
- const local=FILES.find(f=>new URL(f,scope).pathname===url.pathname);if(!local)return fetch(e.request);return await cache.match(local)||fetch(e.request);})());
+self.addEventListener('message',e=>{
+ if(!Array.isArray(e.data?.seen))return;
+ e.waitUntil((async()=>{
+  const names=new Set();
+  for(const src of e.data.seen)try{const name=pathOf(new URL(src));if(name&&!CORE.includes(name))names.add(name)}catch{}
+  for(const name of names)try{await asset(name,true)}catch{}
+ })());
 });

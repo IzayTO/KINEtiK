@@ -3,9 +3,7 @@
    Render and collision descriptions are produced together, once at startup. */
 import {mapProps} from './reactive-props.js';
 import {rectPoly,makeCollider} from './physics.js';
-export const PALETTE={cargoRed:0xa04a36,cargoBlue:0x407394,cargoGold:0xb68934,concrete:0xab9c89,light:0xd6cbb6,dark:0x334254,steel:0x526e88,
-  floor:0x847c71,asphalt:0x454d56,coral:0xc86438,teal:0x358383,yellow:0xf0bc34,
-  white:0xe8e6d4,shadow:0x42565a,glass:0x53767a};
+export {PALETTE} from './surface-colors.js';
 export function createLevel(){
   const solids=[],visuals=[],labels=[],targets=[],zones=[];
   const add=(v,collider)=>{visuals.push(v);if(collider)solids.push(collider);return v;};

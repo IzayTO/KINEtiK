@@ -96,6 +96,7 @@ export function workshop(r){
  const pt=(u,h,v)=>vec(x+k*(c*u-s*v),y+k*h,z+k*(s*u+c*v));
  const local=p=>vec((p.x-r.x)*r.c+(p.z-r.z)*r.s,p.y-r.y,(p.z-r.z)*r.c-(p.x-r.x)*r.s);
  const face=(p,id,color,e=0,lit=1,key=active)=>{
+  if(key!=='signal'&&key!=='glass'&&e>.55&&(id===U.warm||id===U.strip||id===U.guide||id===U.wire))key='lamps';
   if(key==='base'){
    if(id===U.deck)key='floor';
    else if((id===U.warm||id===U.strip)&&e>.6)key='lamps';

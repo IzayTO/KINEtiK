@@ -270,3 +270,5 @@ export function yardMaterial(uniforms){
  mat.customProgramCacheKey=()=>'n09-machinery-r1';
  return mat;
 }
+
+export function clearStencil(){lettering=null;}

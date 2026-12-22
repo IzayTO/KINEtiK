@@ -62,8 +62,12 @@ function markup(){
      <button data-do="save" class="wl-accent">Guardar diseño</button>
      <div class="wl-row"><button data-do="duplicate">Duplicar</button><button data-do="delete" class="wl-danger">Eliminar</button></div>
      <h3>Colección universal</h3>
-     <p>Importa PNG, JPEG, WebP o GIF de hasta 5 s. Los GIF animados son exclusivos del jugador. Las copias comparten la misma imagen. Exporta tu configuración para conservar un respaldo.</p>
+     <p>Importa PNG, JPEG, WebP o GIF de hasta 5 s. Los GIF animados son exclusivos del jugador. Las copias comparten la misma imagen. El respaldo incluye los diseños guardados y sus asignaciones.</p>
      <button data-do="import">＋ Importar imagen</button>
+     <h3>Respaldo · WRAP LAB</h3>
+     <button data-do="backup">Exportar envoltorios</button>
+     <button data-do="recover">Importar envoltorios</button>
+     <input type="file" id="wl-backup" hidden accept=".json,application/json">
     </section>
     <section id="wl-bulk" hidden>
      <h3>Destino</h3>
@@ -99,6 +103,15 @@ export class WrapEditor{
    this.f('ranges').append(row);
   }
   this.f('actor').onchange=this.f('kind').onchange=()=>this.selectTarget();
+  this.f('backup').onchange=e=>{
+   const file=e.target.files[0];e.target.value='';
+   if(file)this.run(async()=>{
+    this.message('Verificando diseños, imágenes y asignaciones…');
+    const ok=await wraps.importWraps(file,(n,count)=>confirm('Se integrarán '+n+' diseños y se restaurarán '+count+' asignaciones. Las asignaciones incluidas sustituirán las de esas armas. Se conservarán los demás diseños y armas. ¿Continuar?'));
+    if(ok){this.refresh();this.message('Colección y asignaciones restauradas.')}
+    else this.message('Importación cancelada.');
+   });
+  };
   this.f('file').onchange=e=>{
    const file=e.target.files[0];e.target.value='';
    if(file)this.run(async()=>{
@@ -313,6 +326,16 @@ export class WrapEditor{
   const d=design(this.selected),id=this.selected,p=this.p;
   switch(cmd){
    case 'close':case 'cancel':return this.close();
+   case 'recover':this.f('backup').click();return;
+   case 'backup':return this.run(async()=>{
+    this.message('Preparando respaldo…');
+    const blob=await wraps.exportWraps();
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.download='KINETIK_WRAPS.json';a.href=url;
+    document.body.append(a);
+    try{a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+    this.message('Respaldo preparado · KINETIK_WRAPS.json');
+   });
    case 'import':this.f('file').click();return;
    case 'compare':this.original=!this.original;return this.invalidate();
    case 'reset-camera':return this.preview?.reset();

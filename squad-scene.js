@@ -11,12 +11,10 @@ import {portraitArms} from './compact-arms.js';
 const PHOTO_LAYER=1;
 const stages={
  galaxy:{x:1.716,z:-53.19,y:1.7,dx:.02,dz:1},
- stratos09:{x:0,z:-5.6,dx:0,dz:1},
  // Sector 04, facing south into the clear half of the circle. The deepest
  // wing stops at z=29.58; the table ends at z=26.85, well behind the team.
  complejo09:{x:(665-620)*.084,z:32,dx:0,dz:-1},
  nodo09:{x:0,z:35.8,dx:0,dz:1},
- airport:{x:17,z:19.5,dx:-.70,dz:-.714}
 };
 const cameraDistance=4.35;
 const HOLD_SECONDS=.5;

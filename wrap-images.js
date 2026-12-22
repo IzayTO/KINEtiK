@@ -27,17 +27,20 @@ async function isRaster(blob){
   b[0]===137&&b[1]===80&&b[2]===78&&b[3]===71||
   String.fromCharCode(...b.slice(0,4),...b.slice(8,12))==='RIFFWEBP';
 }
-async function packed(blob,thumb,width,height,extra={}){
+export async function imageKey(blob,legacy=false){
   const bytes=await blob.arrayBuffer();
   let id;
-  if(globalThis.crypto?.subtle){
+  if(!legacy&&globalThis.crypto?.subtle){
    const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
    id=Array.from(hash,x=>x.toString(16).padStart(2,'0')).join('');
   }else{
    let a=2166136261,b=5381;for(const n of new Uint8Array(bytes)){a=Math.imul(a^n,16777619);b=(Math.imul(b,33)^n)>>>0;}
    id='p'+(a>>>0).toString(16)+'-'+b.toString(16)+'-'+bytes.byteLength;
   }
-  return {id,blob,thumb,width,height,...extra};
+  return id;
+}
+async function packed(blob,thumb,width,height,extra={}){
+  return {id:await imageKey(blob),blob,thumb,width,height,...extra};
 }
 async function packGif(file){
  const {buffer,width,height,sourceWidth,sourceHeight,duration,animated}=await inspectGif(file);
@@ -56,10 +59,16 @@ export async function packImage(file,backup=false){
  const sig=String.fromCharCode(...new Uint8Array(await file.slice(0,6).arrayBuffer()));
  if(sig==='GIF87a'||sig==='GIF89a')return packGif(file);
  if(!await isRaster(file))throw decodeError();
+ if(backup&&file.type==='image/png'){
+  const h=new DataView(await file.slice(0,24).arrayBuffer());
+  if(h.byteLength<24||h.getUint32(0)!==0x89504e47||h.getUint32(4)!==0x0d0a1a0a||
+   h.getUint32(12)!==0x49484452||Math.max(h.getUint32(16),h.getUint32(20))>512)throw decodeError();
+ }
  const im=await sourceImage(file);
  try{
   const w=im.naturalWidth,h=im.naturalHeight;
   if(w*h>64000000||backup&&Math.max(w,h)>512)throw Error('Las dimensiones de la imagen exceden el límite.');
+  if(backup&&file.type==='image/png')return packed(file,await encode(scaled(im,128),'image/webp'),w,h);
   const canvas=scaled(im,512),width=canvas.width,height=canvas.height;
   // Keep one canonical lossless bitmap, so restore never recompresses a JPEG twice.
   const thumb=await encode(scaled(im,128),'image/webp');

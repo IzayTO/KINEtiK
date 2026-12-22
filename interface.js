@@ -1,10 +1,9 @@
 import {clamp} from './physics.js';
-import {RC_CONNECT_SECONDS} from './rc.js';
 const $=id=>document.getElementById(id),team=t=>t==='blue'?'AZUL':'ROJO';
 // The same mode limits exposed by the menu; quick play always selects their upper tier.
-export function quickConfig(base={},rng=Math.random){const pick=xs=>xs[Math.min(xs.length-1,Math.floor(rng()*xs.length))];return{...base,mode:pick(['ffa','tdm','ctf','domination','confirmed']),bots:pick([4,6,8]),difficulty:pick(['easy','normal','hard']),team:pick(['blue','red']),minutes:pick([20,30]),limit:pick([1500,2000]),captureLimit:pick([75,100]),dominationLimit:pick([4000,5000]),environment:base.map==='galaxy'?(base.environment==='caos'?'caos':'space'):pick(['day','night','rain','storm']),quality:'adaptive'};}
+export {quickConfig} from './map-info.js';
 export class GameInterface{
- constructor(view,match,input){Object.assign(this,{view,match,input});this.queue=[];this.current=null;this.noiseClock=0;this.noise=$('rc-noise');this.noiseContext=this.noise.getContext('2d');this.noise.width=160;this.noise.height=96;this.noiseImage=this.noiseContext.createImageData(160,96);this.age=0;this.lastRC='';this.screen=$('hud-backdrop');this.snapshotContext=this.screen.getContext('2d');this.remoteUnderlay=$('rc-underlay');this.remoteContext=this.remoteUnderlay.getContext('2d');$('slot-rc').querySelector('img').src=view.rcView.thumbnail();this.fireLabel=document.createElement('small');this.fireLabel.className='action-caption';document.querySelector('.fire-button').append(this.fireLabel);}
+ constructor(view,match,input){Object.assign(this,{view,match,input});this.queue=[];this.current=null;this.noiseClock=0;this.noise=$('rc-noise');this.noiseContext=this.noise.getContext('2d');this.noise.width=160;this.noise.height=96;this.noiseImage=this.noiseContext.createImageData(160,96);this.age=0;this.lastRC='';this.screen=$('hud-backdrop');this.snapshotContext=this.screen.getContext('2d');this.remoteUnderlay=$('rc-underlay');this.remoteContext=this.remoteUnderlay.getContext('2d');this.fireLabel=document.createElement('small');this.fireLabel.className='action-caption';document.querySelector('.fire-button').append(this.fireLabel);}
  reset(){this.goAge=-1;$('round-start').hidden=true;$('game').style.filter='';this.queue.length=0;this.current=null;this.age=0;$('objective-notice').hidden=true;this.lastRC='';document.body.classList.remove('rc-active','rc-lost');$('rc-monitor').hidden=true;this.input.remoteMode=false;this.remoteUnderlay.hidden=true;$('game').style.clipPath='';$('game').style.visibility='';document.body.classList.remove('rc-connecting');}
  prepareRemote(){this.view.render();const src=this.view.renderer?.domElement;if(src){this.remoteUnderlay.width=src.width;this.remoteUnderlay.height=src.height;this.remoteContext.drawImage(src,0,0);}}
  capture(){// Read the just-rendered frame synchronously: preserveDrawingBuffer is unnecessary.
@@ -26,11 +25,23 @@ export class GameInterface{
   if(e.type==='meteor-call')this.notice('LLUVIA DE METEORITOS',e.ids.map(id=>this.match.level.islands[id-1].name).join(' · '));
   if(e.type==='airstrike-earned')this.notice(this.match.orbit?'METEORITOS DISPONIBLES':'APOYO AÉREO DISPONIBLE',(this.match.orbit?'10':'20')+' bajas · '+e.count+' carga(s) guardada(s)');
   if(e.type==='airstrike-called')this.notice('APOYO AÉREO EN CAMINO','Tres objetivos confirmados');
+  if(e.type==='ray-earned')this.notice('RAYOS CÓSMICOS DISPONIBLES','20 bajas · Elige una isla');
   if(e.type==='rc-earned')this.notice('RC EXPLOSIVO DISPONIBLE','10 bajas · '+e.count+' '+(e.count===1?'carga guardada':'cargas guardadas'));
  }
- frame(dt,editing,playing){const r=this.match.remote,a=this.match.player,rc=r.engaged&&a.alive&&playing,button=$('slot-rc'),shell=button.closest('.hud-shell');button.hidden=!editing&&!a.rcCharges;if(shell)shell.hidden=button.hidden;button.disabled=(!a.rcCharges||r.engaged)&&!editing;button.querySelector('.quantity').textContent='×'+(a.rcCharges===Infinity?'∞':a.rcCharges||0);
+ frame(dt,editing,playing){const r=this.match.remote,a=this.match.player,rc=r.engaged&&a.alive&&playing,button=$('slot-rc'),shell=button.closest('.hud-shell');const rays=this.match.rays,charges=rays?a.rayCharges:a.rcCharges;
+  if(button.dataset.item!==(rays?'rays':'rc')){
+   button.dataset.item=rays?'rays':'rc';
+   const icon=button.querySelector('img');
+   icon.src=rays?this.match.level.services.rayIcon:this.view.rcView.thumbnail();
+   icon.alt=rays?'Rayos cósmicos':'RC explosivo';
+   button.querySelector('b').textContent=rays?'RAYOS':'RC · RACHA';
+   button.setAttribute('aria-label',rays?'Rayos cósmicos · Elegir isla':'Desplegar RC explosivo');
+  }
+  button.hidden=!editing&&!charges;if(shell)shell.hidden=button.hidden;
+  button.disabled=!editing&&(rays?!rays.available():!charges||r.engaged);
+  button.querySelector('.quantity').textContent='×'+(charges===Infinity?'∞':charges||0);
   const state=rc?r.state:'idle';if(state!==this.lastRC){this.lastRC=state;document.body.classList.toggle('rc-active',rc);document.body.classList.toggle('rc-lost',rc&&state==='lost');$('rc-monitor').hidden=!rc;$('rc-monitor').classList.toggle('lost',state==='lost');}
-  if(rc){const age=this.match.time-r.born,left=clamp(20-age,0,20),lost=r.state==='lost',opening=clamp(age/.65,0,1),closing=lost?clamp((r.until-this.match.time)/.48,0,1):1,phase=lost?closing:opening*opening*(3-2*opening),signal=lost?0:clamp((age-.65)/(RC_CONNECT_SECONDS-.65),0,1),angle=(1-phase)*82;
+  if(rc){const {RC_CONNECT_SECONDS}=this.match.level.services;const age=this.match.time-r.born,left=clamp(20-age,0,20),lost=r.state==='lost',opening=clamp(age/.65,0,1),closing=lost?clamp((r.until-this.match.time)/.48,0,1):1,phase=lost?closing:opening*opening*(3-2*opening),signal=lost?0:clamp((age-.65)/(RC_CONNECT_SECONDS-.65),0,1),angle=(1-phase)*82;
    $('rc-time').textContent=left.toFixed(1)+' s';$('rc-battery').style.transform='scaleX('+left/20+')';$('rc-status').textContent=lost?r.reason:signal<1?'ADQUIRIENDO SEÑAL…':'RC / ENLACE ACTIVO';$('rc-signal-lost').hidden=!lost;
    // The lower edge never translates. Only the upper edge unfolds toward the operator.
    $('rc-monitor').style.transform=`perspective(${Math.max(innerWidth,innerHeight)*1.6}px) rotateX(${angle}deg)`;$('rc-monitor').style.opacity=String(clamp(phase*8,0,1));

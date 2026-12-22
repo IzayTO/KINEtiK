@@ -13,7 +13,7 @@ import {MatchCharms} from './charm-mesh.js';
 import {updateOptic} from './sniper-optic.js';
 import {Stars} from './stars.js';
 import {SupportView} from './support-view.js';
-import {RCView} from './rc-view.js';
+
 import * as T from './three.module.min.js';
 import {V2World} from './world-v2.js';
 import {SoldierBatch} from './soldier.js';
@@ -32,14 +32,29 @@ export class V3World extends V2World{
   const skyStart=this.scene.children.length;
   this.buildSky();this.environment=new NightEnvironment(this);
   this.mapBackdrop.push(...this.scene.children.slice(skyStart));
-  this.flight=new FlightFX(this.scene);this.gravityFX=new GravityView(this);this.field=new FieldView(this);this.wraps=new WrapRender(this);this.reactiveView=new ReactiveView(this);this.fallen=new FallenSoldiers(this);this.weaponFX=new WeaponFeedback(this);this.thermal=new ThermalSight(this.models[1]);this.charms=new MatchCharms(this);this.rcView=new RCView(this);this.supportView=new SupportView(this);this.atomicView=new NuclearView(this);this.stars=new Stars(this);this.bloodMarks=new BloodMarks(this.scene);this.tracePool=[];this.traceIndex=0;for(let i=0;i<14;i++){const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(6),3));const line=new T.Line(g,new T.LineBasicMaterial({color:0xfbd28a,transparent:true,opacity:.65,depthWrite:false}));line.frustumCulled=false;line.visible=false;this.scene.add(line);this.tracePool.push({line,life:0});}}
+  this.flight=new FlightFX(this.scene);this.gravityFX=new GravityView(this);this.field=new FieldView(this);this.wraps=new WrapRender(this);this.reactiveView=new ReactiveView(this);this.fallen=new FallenSoldiers(this);this.weaponFX=new WeaponFeedback(this);this.thermal=new ThermalSight(this.models[1]);this.charms=new MatchCharms(this);this.rcView=level.orbital?null:new level.services.RCView(this);this.supportView=new SupportView(this);this.atomicView=new NuclearView(this);this.stars=new Stars(this);this.bloodMarks=new BloodMarks(this.scene);this.tracePool=[];this.traceIndex=0;for(let i=0;i<14;i++){const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(6),3));const line=new T.Line(g,new T.LineBasicMaterial({color:0xfbd28a,transparent:true,opacity:.65,depthWrite:false}));line.frustumCulled=false;line.visible=false;this.scene.add(line);this.tracePool.push({line,life:0});}}
  dispose(){this.wraps.dispose();this.environment.dispose();this.weatherView?.dispose();this.fallen.clear();this.reactiveView.dispose();this.charms.dispose();this.soldiers?.dispose();this.soldiers=null;const geometries=new Set(),materials=new Set(),textures=new Set();for(const scene of [this.scene,this.gunScene])scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)geometries.add(o.geometry);for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){materials.add(m);for(const v of Object.values(m))if(v?.isTexture)textures.add(v);}});for(const t of textures)t.dispose();for(const g of geometries)g.dispose();for(const m of materials)m.dispose();this.scene.clear();this.gunScene.clear();this.renderer?.renderLists.dispose();}
+ render(){
+  const event=this.match?.rays;
+  const shake=event&&this.match.player.alive?event.vibration()*Math.min(1,this.params.cameraMotion??1):0;
+  if(!shake||!this.renderer)return super.render();
+  // Only offset the projection during submission. Mouse, touch, view rotation,
+  // simulation and the shot direction are unchanged.
+  const e=this.camera.projectionMatrix.elements,x=e[8],y=e[9],t=this.match.time;
+  e[8]+=shake*.0022*(Math.sin(t*68)+.45*Math.sin(113*t));
+  e[9]+=shake*.0038*(Math.sin(t*82)+.41*Math.cos(t*121));
+  try{return super.render()}finally{e[8]=x;e[9]=y}
+ }
  buildTargets(){this.mapBackdrop=this.scene.children.slice();this.architecture=this.shootables.slice();this.targets=[];this.targetBatches=[];this.targetPlates=[];}
  updateTargets(){}
  resetTargets(){}
- attachMatch(match){this.thermal.ready=false;this.match=match;this.flight.reset();this.gravityFX.reset();this.fallen.clear();this.weaponFX.reset();this.reactiveView.update(match,this.camera);this.field.attach(match);this.environment.setMode(match.config.environment);
+ beginMatch(match){this.thermal.ready=false;this.match=match;this.flight.reset();this.gravityFX.reset();this.fallen.clear();this.weaponFX.reset();this.reactiveView.update(match,this.camera);this.field.attach(match);
+ }
+ attachMatch(match,surface){
+  if(!surface)this.beginMatch(match);
+  this.environment.setMode(match.config.environment,surface);
   if((match.weather||match.level.indoor)&&!this.weatherView)this.weatherView=new WeatherView(this);
-  this.weatherView?.attach(match.level.airliner?null:match.weather);this.bloodMarks.attach(match.blood);this.soldiers?.dispose();this.soldiers=new SoldierBatch(this.scene,[...(match.config.mode==='lab'?match.dummyPool:match.bots),match.player]);this.thermal.attach(this.soldiers,match);if(!this.crateMesh)this.buildCrates();if(!this.lootVisuals)this.lootVisuals=new LootVisuals(this.scene,match.supplies.drops);this.atomicView.attach();
+  this.weatherView?.attach(match.weather);this.bloodMarks.attach(match.blood);this.soldiers?.dispose();this.soldiers=new SoldierBatch(this.scene,[...(match.config.mode==='lab'?match.dummyPool:match.bots),match.player]);this.thermal.attach(this.soldiers,match);if(!this.crateMesh)this.buildCrates();if(!this.lootVisuals)this.lootVisuals=new LootVisuals(this.scene,match.supplies.drops);this.atomicView.attach();
   this.syncCrates(true);
   this.environment.interior?.shade();
   setGraphics(this,this.preferences?.graphicsProfile);
@@ -47,7 +62,7 @@ export class V3World extends V2World{
   this.thermal.prepare(this);
  }
  buildSky(){
-  if(this.level.airliner||this.level.orbital){
+  if(this.level.orbital){
    // Preserve the environment interface without constructing an outdoor dome.
    const g=new T.BufferGeometry();g.setAttribute('color',new T.Float32BufferAttribute([],3));
    this.sky=new T.Mesh(g,new T.MeshBasicMaterial());this.sky.visible=false;this.scene.add(this.sky);return;
@@ -94,7 +109,7 @@ export class V3World extends V2World{
    buffer.addUpdateRange(first*16,(last-first)*16);buffer.needsUpdate=true;
   }
  }
- update(dt,p,input,alpha,arsenal){this.visualAlpha=alpha;this.wraps.begin();if(this.match&&!this.match.player.alive)input={...input,aim:false};super.update(dt,p,this.match?.player.held&&this.match.player.held!=='rocket'||this.match?.player.throwAction&&this.match.player.throwAction.kind!=='rocket'?{...input,aim:false}:input,alpha,arsenal);this.camera.updateMatrixWorld(true);this.atomicView.update(dt,alpha);this.rcView.update(dt,alpha);updateOptic(this,input,arsenal);if(this.match&&!this.match.nuclear.impacted&&(this.match.player.gravityDeath||deathPose(this.camera,this.match.player,this.match.time)))this.gunScene.visible=false;this.supportView.update(alpha);this.stars.update();if(this.preferences){const m=this.models[1];m.squareSight.visible=this.preferences.sightShape!=='circle';m.circleSight.visible=this.preferences.sightShape==='circle';}this.lootVisuals?.update(this.camera,this.match.time);this.sky?.position.copy(this.camera.position);if(this.match){this.environment.update(dt,this.match.remote.engaged?this.match.remote.body:p);this.bloodMarks.update(this.match.time);this.soldiers?.update(dt,alpha,this.match.time+(this.match.staging?this.match.warmupElapsed:0),this.match.remote.engaged && this.match.player.alive,this.wraps);this.syncCrates(false);}for(const t of this.tracePool){t.life-=dt;t.line.visible=t.life>0;}this.charms.actors.begin();this.field.update(dt,p,input,alpha,this.charms);this.wraps.end();if(this.match?.remote.engaged){this.field.preview.visible=false;this.field.hand.visible=false;}this.weaponFX.update(dt,input);if(this.match){this.field.effects.update(this.match.time);this.flight.update(this,dt);this.gravityFX.update();}this.thermal.update(this,input);if(this.match){this.fallen.update(this.match.time);this.reactiveView.update(this.match,this.camera);}this.charms.update(this,dt);this.weatherView?.update();}
+ update(dt,p,input,alpha,arsenal){this.visualAlpha=alpha;this.wraps.begin();if(this.match&&!this.match.player.alive)input={...input,aim:false};super.update(dt,p,this.match?.player.held&&this.match.player.held!=='rocket'||this.match?.player.throwAction&&this.match.player.throwAction.kind!=='rocket'?{...input,aim:false}:input,alpha,arsenal);this.camera.updateMatrixWorld(true);this.atomicView.update(dt,alpha);this.rcView?.update(dt,alpha);updateOptic(this,input,arsenal);if(this.match&&!this.match.nuclear.impacted&&(this.match.player.gravityDeath||deathPose(this.camera,this.match.player,this.match.time)))this.gunScene.visible=false;this.supportView.update(alpha);this.stars.update();if(this.preferences){const m=this.models[1];m.squareSight.visible=this.preferences.sightShape!=='circle';m.circleSight.visible=this.preferences.sightShape==='circle';}this.lootVisuals?.update(this.camera,this.match.time);this.sky?.position.copy(this.camera.position);if(this.match){this.environment.update(dt,this.match.remote.engaged?this.match.remote.body:p);this.bloodMarks.update(this.match.time);this.soldiers?.update(dt,alpha,this.match.time+(this.match.staging?this.match.warmupElapsed:0),this.match.remote.engaged && this.match.player.alive,this.wraps);this.syncCrates(false);}for(const t of this.tracePool){t.life-=dt;t.line.visible=t.life>0;}this.charms.actors.begin();this.field.update(dt,p,input,alpha,this.charms);this.wraps.end();if(this.match?.remote.engaged){this.field.preview.visible=false;this.field.hand.visible=false;}this.weaponFX.update(dt,input);if(this.match){this.field.effects.update(this.match.time);this.flight.update(this,dt);this.gravityFX.update();}this.thermal.update(this,input);if(this.match){this.fallen.update(this.match.time);this.reactiveView.update(this.match,this.camera);}this.charms.update(this,dt);this.weatherView?.update();}
  fire(event,origin=null,direction=null){if(!this.match)return[];this.camera.getWorldDirection(this.dir);this.shotTime=this.time;this.lastShotKind=event.weapon;this.recoil=Math.min(2,this.recoil+(event.weapon==='singularity'?1.32:event.weapon==='revolver'?1.96:event.weapon==='crossbow'?.31:event.weapon==='flamer'?.065:event.weapon==='sniper'?2:event.weapon==='pistol'?.57:event.weapon==='shotgun'?1.8:.8)*this.params.recoil);return this.match.weaponEvent(this.match.player,event,origin||this.camera.position,direction||this.dir);}
  melee(){return this.match?.weaponEvent(this.match.player,{type:'melee',weapon:'knife'})||[];}
  showTrace(e){this.weaponFX.trace(e);const t=this.tracePool[this.traceIndex++%this.tracePool.length],a=t.line.geometry.attributes.position;t.life=.055;t.line.visible=true;a.setXYZ(0,e.from.x,e.from.y,e.from.z);a.setXYZ(1,e.to.x,e.to.y,e.to.z);a.needsUpdate=true;const impact=this.impacts[this.impactIndex++%this.impacts.length];impact.life=.15;impact.mesh.visible=true;impact.mesh.position.set(e.to.x,e.to.y,e.to.z);impact.mesh.material.color.set(0xf6c98b);}

@@ -1,4 +1,18 @@
-import {strikeText,toggleIsland,markIslands} from './galaxy-ui.js';
+function strikeText(ui){
+ const sky=ui.match.level.orbital;
+ if(ui.rayMode){
+  ui.console.querySelector('header small').textContent='ENLACE PRIVADO / GALAXY';
+  ui.console.querySelector('header b').textContent='Rayos cósmicos';
+  ui.console.querySelector('footer p').textContent='Elige una isla. Solo tú verás la selección. El impacto comenzará cinco segundos después de confirmar.';
+  ui.panel.setAttribute('aria-label','Rayos cósmicos');
+  ui.canvas.setAttribute('aria-label','Selecciona una isla');return;
+ }
+ ui.console.querySelector('header small').textContent=sky?'ENLACE ORBITAL / GALAXY':'ENLACE TÁCTICO / APOYO AÉREO';
+ ui.console.querySelector('header b').textContent=sky?'Lluvia de meteoritos':'Designa tres objetivos';
+ ui.console.querySelector('footer p').textContent=sky?'Toca una o dos islas. Toca de nuevo para quitar una. Tu personaje permanece expuesto.':'Enemigos en tiempo real · aliados ocultos. Toca tres puntos. Tu personaje permanece expuesto.';
+ ui.panel.setAttribute('aria-label',sky?'Ataque de meteoritos':'Designador de ataque aéreo');
+ ui.canvas.setAttribute('aria-label',sky?'Selecciona una o dos islas':'Toca tres ubicaciones en el mapa');
+}
 import * as T from './three.module.min.js';
 import {clamp} from './physics.js';
 const $=id=>document.getElementById(id);
@@ -10,13 +24,13 @@ export class SupportUI{
   this.noise=document.createElement('canvas');this.noise.id='strike-noise';this.noise.setAttribute('aria-hidden','true');this.noise.width=160;this.noise.height=96;this.noiseContext=this.noise.getContext('2d');this.noiseImage=this.noiseContext.createImageData(160,96);
   this.signalLabel=document.createElement('div');this.signalLabel.className='strike-link';this.signalLabel.setAttribute('role','status');this.console.append(this.noise,this.signalLabel);
   window.addEventListener('resize',()=>{if(this.opened)this.fit();});
-  this.canvas.addEventListener('pointerdown',e=>{if(this.state!=='ready')return;e.preventDefault();const r=this.canvas.getBoundingClientRect(),extent=this.minimap.extent,p=this.match.support.point(((e.clientX-r.left)/r.width-.5)*extent,((e.clientY-r.top)/r.height-.5)*extent);if(!p){$('strike-count').textContent='ELIGE UN PUNTO DENTRO DEL RECINTO';return;}if(this.match.level.orbital)return toggleIsland(this,p);if(this.targets.length<3)this.targets.push(p);else this.targets[2]=p;this.draw();});
-  $('strike-undo').onclick=()=>{if(this.state!=='ready')return;this.targets.pop();this.draw();};$('strike-cancel').onclick=()=>this.close();$('strike-confirm').onclick=()=>{if(this.state!=='ready')return;if(this.match.support.deploy(this.targets))this.close(true,'ATAQUE TRANSMITIDO');else $('strike-count').textContent='APOYO NO DISPONIBLE EN ESTE MOMENTO';};
-  $('pause-map').addEventListener('pointerdown',e=>{if(!this.match.running||this.match.ended||this.match.staging||!this.match.player.alive)return;const svg=$('pause-map').querySelector('svg');if(!svg)return;const point=svg.createSVGPoint();point.x=e.clientX;point.y=e.clientY;const matrix=svg.getScreenCTM();if(!matrix)return;const p=point.matrixTransform(matrix.inverse()),world=this.match.support.point(p.x,p.y);if(!world)return;e.preventDefault();const ping=this.match.support.playerPing(world,performance.now()/1000);if(ping)this.onMapPing?.();});
+  this.canvas.addEventListener('pointerdown',e=>{if(this.state!=='ready')return;e.preventDefault();const r=this.canvas.getBoundingClientRect(),extent=this.minimap.extent,p=this.match.support.point(((e.clientX-r.left)/r.width-.5)*extent,((e.clientY-r.top)/r.height-.5)*extent);if(!p){$('strike-count').textContent='ELIGE UN PUNTO DENTRO DEL RECINTO';return;}if(this.match.level.orbital)return this.match.level.services.toggleIsland(this,p);if(this.targets.length<3)this.targets.push(p);else this.targets[2]=p;this.draw();});
+  $('strike-undo').onclick=()=>{if(this.state!=='ready')return;this.targets.pop();this.draw();};$('strike-cancel').onclick=()=>this.close();$('strike-confirm').onclick=()=>{if(this.state!=='ready')return;if(this.rayMode?this.match.rays.launch(this.targets):this.match.support.deploy(this.targets))this.close(true,'ATAQUE TRANSMITIDO');else $('strike-count').textContent='APOYO NO DISPONIBLE EN ESTE MOMENTO';};
+  $('pause-map').addEventListener('pointerdown',e=>{if(!this.match?.running||this.match.ended||this.match.staging||!this.match.player.alive)return;const svg=$('pause-map').querySelector('svg');if(!svg)return;const point=svg.createSVGPoint();point.x=e.clientX;point.y=e.clientY;const matrix=svg.getScreenCTM();if(!matrix)return;const p=point.matrixTransform(matrix.inverse()),world=this.match.support.point(p.x,p.y);if(!world)return;e.preventDefault();const ping=this.match.support.playerPing(world,performance.now()/1000);if(ping)this.onMapPing?.();});
  }
  // The main canvas keeps its last presented frame while this panel is open.
  get coversWorld(){return this.opened&&!!this.match.level.orbital;}
- open(){if(this.opened||!this.match.support.available())return false;strikeText(this);this.opened=true;this.redrawIn=0;this.noiseClock=0;
+ open(rayMode=false){if(this.opened||!this.match||!(rayMode?this.match.rays?.available():this.match.support.available()))return false;this.rayMode=rayMode;strikeText(this);this.opened=true;this.redrawIn=0;this.noiseClock=0;
   this.panel.classList.toggle('orbital-console',this.coversWorld);
   this.state='opening';this.age=0;this.phase=0;this.targets=[];this.input.clear();this.input.active=false;this.match.player.body.vx=this.match.player.body.vz=0;document.body.classList.add('support-targeting');this.panel.hidden=false;this.signalLabel.textContent='ADQUIRIENDO SEÑAL…';this.fit();
   if(!this.coversWorld){this.cacheMap();this.draw();}
@@ -28,7 +42,7 @@ export class SupportUI{
   // Request while still in the click/key gesture; controls stay locked until folding ends.
   if(!this.input.touchMode&&this.isPlaying()&&this.match.player.alive&&document.pointerLockElement!==this.input.canvas){try{const p=this.input.canvas.requestPointerLock();p?.catch?.(()=>{});}catch{}}
  }
- finishClose(restore){this.opened=false;this.state='closed';this.phase=0;this.panel.hidden=true;this.noise.hidden=true;this.signalLabel.hidden=true;document.body.classList.remove('support-targeting');this.panel.classList.remove('orbital-console');this.input.clear();this.input.active=!!(restore&&this.isPlaying()&&this.match.player.alive&&!this.match.ended);}
+ finishClose(restore){this.targets.length=0;this.rayMode=false;this.opened=false;this.state='closed';this.phase=0;this.panel.hidden=true;this.noise.hidden=true;this.signalLabel.hidden=true;document.body.classList.remove('support-targeting');this.panel.classList.remove('orbital-console');this.input.clear();this.input.active=!!(restore&&this.isPlaying()&&this.match.player.alive&&!this.match.ended);}
  paintNoise(){const data=this.noiseImage.data;for(let i=0;i<data.length;i+=4){const k=22+Math.random()*95;data[i]=data[i+1]=data[i+2]=k;data[i+3]=255;}this.noiseContext.putImageData(this.noiseImage,0,0);}
  monitorFrame(dt){
   this.age+=dt;let signal=0;
@@ -51,7 +65,7 @@ export class SupportUI{
   // The support monitor intentionally reveals live enemies, never allies or dead actors.
   // Interpolate with the same simulation fraction as the 3D world, on every rendered frame.
   for(const a of m.actors){if(!a.alive||!m.enemy(m.player,a))continue;const p=a.body,x=p.previous.x+(p.x-p.previous.x)*alpha,z=p.previous.z+(p.z-p.previous.z)*alpha;c.save();c.translate(x,z);c.rotate(-a.yaw);c.beginPath();c.moveTo(0,-1.45);c.lineTo(1.03,1.1);c.lineTo(0,.55);c.lineTo(-1.03,1.1);c.closePath();c.fillStyle='#ff857b';c.strokeStyle='#351722';c.lineWidth=.24;c.fill();c.stroke();c.restore();}
-  if(m.level.orbital){markIslands(this,c);c.restore();return;}
+  if(m.level.orbital){m.level.services.markIslands(this,c);c.restore();return;}
   for(let i=0;i<this.targets.length;i++){const p=this.targets[i];c.strokeStyle='#f1b491';c.fillStyle='#ef926c18';c.lineWidth=.35;c.beginPath();c.arc(p.x,p.z,20,0,Math.PI*2);c.fill();c.stroke();c.fillStyle='#f6ede7';c.font='bold 4px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(String(i+1),p.x,p.z);c.beginPath();c.moveTo(p.x-3,p.z);c.lineTo(p.x-1,p.z);c.moveTo(p.x+1,p.z);c.lineTo(p.x+3,p.z);c.stroke();}c.restore();if(refreshControls){$('strike-count').textContent=this.targets.length+' / 3 OBJETIVOS MARCADOS';$('strike-confirm').disabled=this.state!=='ready'||this.targets.length!==3;$('strike-undo').disabled=this.state!=='ready'||!this.targets.length;}}
  frame(dt,editing,playing){const m=this.match,a=m.player,button=$('slot-airstrike'),shell=button.closest('.hud-shell');if(button.dataset.art!==(m.level.id||'nodo09')){
    const svg=button.querySelector('svg');this.original??=svg.innerHTML;

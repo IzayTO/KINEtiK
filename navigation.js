@@ -24,23 +24,34 @@ export function obstruction(solids,a,b){
  }return closest;
 }
 export class Navigation{
- constructor(world,spacing=1.5){
+ constructor(world,spacing=1.5,defer=false){
+  if(!defer)for(const _ of this.build(world,spacing)){}
+ }
+ *build(world,spacing=1.5){
   this.world=world;this.spacing=spacing;this.nodes=[];this.cells=new Map();this.searches=0;this.links=0;
   const bounds=world.level?.bounds||{minX:-46.5,maxX:46.5,minZ:-46.5,maxZ:46.5};
-  for(let ix=Math.ceil(bounds.minX/spacing);ix<=Math.floor(bounds.maxX/spacing);ix++)for(let iz=Math.ceil(bounds.minZ/spacing);iz<=Math.floor(bounds.maxZ/spacing);iz++){
+  for(let ix=Math.ceil(bounds.minX/spacing);ix<=Math.floor(bounds.maxX/spacing);ix++){
+   if(ix%5===0)yield;
+   for(let iz=Math.ceil(bounds.minZ/spacing);iz<=Math.floor(bounds.maxZ/spacing);iz++){
    const x=ix*spacing,z=iz*spacing,ys=[];
    for(const c of world.query(x,z,.01)){if(world.level?.navFloor&&!world.level.navFloor(c,x,z))continue;const contact=circleContact(c,x,z,.001);if(!contact?.inside)continue;const y=surfaceY(c,x,z);if((!world.level?.orbital&&(y<-.01||y>6.41))||ys.some(v=>Math.abs(v-y)<.08))continue;
     if(world.clear(x,y+.31,z,BODY.crouch-.31,.31))ys.push(y);
    }
    const list=[];for(const y of ys){const node={id:this.nodes.length,x,y,z,ix,iz,low:!world.clear(x,y+.31,z,BODY.stand-.31,.31),edges:[]};this.nodes.push(node);list.push(node);}if(list.length)this.cells.set(ix+','+iz,list);
   }
-  for(const n of this.nodes)for(const [dx,dz]of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]])for(const b of this.cells.get((n.ix+dx)+','+(n.iz+dz))||[]){
+  }
+  yield;
+  for(const n of this.nodes){
+   if(n.id%128===0)yield;
+   for(const [dx,dz]of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]])for(const b of this.cells.get((n.ix+dx)+','+(n.iz+dz))||[]){
    if(Math.abs(n.y-b.y)>1.25)continue;const low=this.walkable(n,b);if(low>=0)n.edges.push({to:b.id,cost:distance(n,b)*(low?1.3:1),kind:low?'crouch':'walk'});
   }
+  }
+  yield;
   // Authored, directional transfer: upper east terrace to the lower landing.
   for(const link of world.level?.navLinks??[{a:{x:23,y:3.2,z:3},b:{x:18,y:2.4,z:3},kind:'jump'}])this.addLink(link.a,link.b,link.kind);
   if(world.level?.orbital)this.railway(world.level);
-  if(world.level?.airliner||world.level?.orbital){
+  if(world.level?.orbital){
    // Keep only nodes reachable from the entrance in both directions.
    // A narrow gap beside the pressure shell must not become a patrol island.
    const start=this.nearest(world.level.spawn),back=this.nodes.map(()=>[]);

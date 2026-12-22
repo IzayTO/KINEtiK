@@ -116,6 +116,33 @@ export class AudioFX{
   const e=this.jet;if(!e)return;if(!flight){e.gain.gain.setTargetAtTime(0,t,.12);return;}const dx=flight.x-this.listener.x,dy=flight.y-this.listener.y,dz=flight.z-this.listener.z,d=Math.hypot(dx,dy,dz),radial=(flight.vx*dx+flight.vz*dz)/Math.max(1,d),doppler=Math.max(.8,Math.min(1.25,343/(343+radial*2))),volume=(this.preferences.volumeEffects??.8)*(this.params.sound?1:0);
   e.gain.gain.setTargetAtTime(.85*volume/(1+d*d/4800),t,.10);e.source.playbackRate.setTargetAtTime(doppler,t,.08);e.tone.frequency.setTargetAtTime(82*doppler,t,.08);e.filter.frequency.setTargetAtTime(1100*doppler,t,.10);if(e.pan.pan)e.pan.pan.setTargetAtTime(Math.max(-.9,Math.min(.9,(dx*Math.cos(this.listener.yaw)-dz*Math.sin(this.listener.yaw))/Math.max(1,d))),t,.09);
  }
+ // A single shared low-frequency bed follows actual nearby impacts.
+ orbitalBass(power){
+  if(!this.ctx||!this.master)return;
+  const ctx=this.ctx,t=ctx.currentTime;
+  if(!this.params.sound||!this.worldConnected)power=0;
+  if(!power&&!this.bass)return;
+  if(!this.bass){
+   const tone=ctx.createOscillator(),noise=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),out=ctx.createGain();
+   tone.type='triangle';tone.frequency.value=73;filter.type='lowpass';filter.frequency.value=152;
+   noise.buffer=this.noise;noise.loop=true;noise.connect(filter);tone.connect(filter);filter.connect(out);out.connect(this.master);
+   out.gain.value=0;tone.start();noise.start();this.bass={tone,noise,out,filter};
+  }
+  const bus=this.bass;
+  if(!power){
+   if(bus.silent==null){bus.silent=t;bus.out.gain.setTargetAtTime(0,t,.022)}
+   if(t-bus.silent>1)this.dropBass();
+   return;
+  }
+  bus.silent=null;
+  bus.tone.frequency.setTargetAtTime(64+11*power+3*Math.sin(t*17),t,.022);
+  bus.out.gain.setTargetAtTime(power*.29*(this.preferences.volumeEffects??.8),t,.016);
+ }
+ dropBass(){
+  if(!this.bass)return;
+  const {tone,noise,out,filter}=this.bass;this.bass=null;
+  tone.stop();noise.stop();tone.disconnect();noise.disconnect();filter.disconnect();out.disconnect();
+ }
  atomic(operation){if(!this.ctx||!this.master)return;const ctx=this.ctx,t=ctx.currentTime,active=operation?.active&&operation.age<ATOMIC_FLIGHT_START;
   if(active&&!this.atomicAlarm){const tone=ctx.createOscillator(),undertone=ctx.createOscillator(),filter=ctx.createBiquadFilter(),gain=ctx.createGain(),mix=ctx.createGain();tone.type='triangle';undertone.type='sine';filter.type='lowpass';filter.frequency.value=1600;mix.gain.value=.35;gain.gain.value=0;tone.connect(filter);undertone.connect(mix);mix.connect(filter);filter.connect(gain);gain.connect(this.master);tone.start();undertone.start();this.atomicAlarm={tone,undertone,filter,gain,mix};}
   const a=this.atomicAlarm;if(!a)return;const age=operation?.age||0,fade=active?atomicFade(age):0,volume=(this.preferences.volumeEffects??.8)*(this.params.sound?1:0),sweep=.5-.5*Math.cos(atomicAlarmPhase(age)*Math.PI),hz=(650+sweep*430)*(age>ALARM_SECONDS?.20+.80*fade:1);
@@ -159,6 +186,7 @@ export class AudioFX{
   if(!fields?.count)voices.length=0;
  }
  stopOrbit(){
+  this.dropBass();
   for(const v of this.voices)if(v.kind?.startsWith('caos-')||v.kind==='meteor-call'){
    v.source.stop();v.tone?.stop();
   }

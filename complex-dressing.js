@@ -518,3 +518,5 @@ export function complexDressing(level){
  cachedBatches=finish();
  return cachedBatches;
 }
+
+export function clearDressing(){cachedBatches=null;}

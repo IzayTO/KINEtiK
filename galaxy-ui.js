@@ -80,18 +80,11 @@ export function magnetHUD(m){
   if(flag.textContent!==text){flag.style.whiteSpace='pre-line';flag.textContent=text;}
  }
 }
-export function strikeText(ui){
- const sky=ui.match.level.orbital;
- ui.console.querySelector('header small').textContent=sky?'ENLACE ORBITAL / GALAXY':'ENLACE TÁCTICO / APOYO AÉREO';
- ui.console.querySelector('header b').textContent=sky?'Lluvia de meteoritos':'Designa tres objetivos';
- ui.console.querySelector('footer p').textContent=sky?'Toca una o dos islas. Toca de nuevo para quitar una. Tu personaje permanece expuesto.':'Enemigos en tiempo real · aliados ocultos. Toca tres puntos. Tu personaje permanece expuesto.';
- ui.panel.setAttribute('aria-label',sky?'Ataque de meteoritos':'Designador de ataque aéreo');
- ui.canvas.setAttribute('aria-label',sky?'Selecciona una o dos islas':'Toca tres ubicaciones en el mapa');
-}
 export function toggleIsland(ui,p){
  const r=ui.match.level.islandAt(p.x,p.z);if(!r)return;
  const i=ui.targets.findIndex(t=>t.island===r.id);
  if(i>=0)ui.targets.splice(i,1);
+ else if(ui.rayMode)ui.targets.splice(0,1,{island:r.id});
  else if(ui.targets.length<2)ui.targets.push({island:r.id});
  ui.draw();
 }
@@ -101,7 +94,7 @@ export function markIslands(ui,c){
   outline(c,r);c.strokeStyle='#ffbe67';c.lineWidth=1.22;c.fillStyle='#ff7b433d';c.fill();c.stroke();
  }
  const n=ui.targets.length;
- $('strike-count').textContent=n+' / 2 ISLAS MARCADAS';
- $('strike-confirm').disabled=ui.state!=='ready'||n<1||n>2;
+ $('strike-count').textContent=ui.rayMode?(n?'ISLA 0'+ui.targets[0].island+' · OBJETIVO PRIVADO':'ELIGE UNA ISLA'):n+' / 2 ISLAS MARCADAS';
+ $('strike-confirm').disabled=ui.state!=='ready'||n<1||n>(ui.rayMode?1:2);
  $('strike-undo').disabled=ui.state!=='ready'||!n;
 }

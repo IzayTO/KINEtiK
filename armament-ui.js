@@ -90,7 +90,7 @@ export class ArmamentPanel{
  close(back=false){
   if(!this.draft)return;
   this.draft=null;this.trackPointer();this.root.hidden=true;
-  if(back)this.returnTo?.focus?.({preventScroll:true});
+  if(back){this.returnTo?.focus?.({preventScroll:true});this.onBack?.();}
   this.returnTo=null;
  }
  get deathButtonVisible(){

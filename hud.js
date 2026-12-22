@@ -8,7 +8,7 @@ export const HUD_ITEMS=[
  ['.fire-button','Disparo',76,76,.79,.77,1],['.aim-button','Apuntar',47,47,.76,.48,1],
  ['.thermal-button','Óptica térmica',48,44,.31,.46,1],['.lamp-button','Linterna',48,44,.225,.32,1],['.inspect-button','Inspeccionar',54,44,.215,.46,1],['.reload-button','Recarga',43,43,.91,.40,1],['.ping-button','Marcador',40,40,.65,.43,1],
  ['.assist-button','Asistencia',40,40,.65,.60,1],['.auto-fire-button','Autodisparo',48,48,.22,.62,1],['.mode-button','Modo de disparo',42,42,.65,.78,1],
- ['weapon-slots','Armas de fuego',200,58,.49,.93,1],['slot-knife','Cuchillo',47,44,.40,.79,1],['slot-grenade','Granada',47,44,.46,.79,1],['slot-molotov','Molotov',47,44,.52,.79,1],['slot-gas','Gas N-09',47,44,.58,.79,1],['slot-antidote','Antídoto',44,105,.34,.86,1],['slot-rc','RC explosivo',48,66,.26,.86,1],['slot-rocket','Lanzacohetes',55,66,.20,.86,1],['slot-airstrike','Apoyo aéreo',55,66,.14,.86,1],['objective-panel','Objetivos',180,110,.79,.38,0],['minimap','Minimapa',108,108,.095,.25,0],
+ ['weapon-slots','Armas de fuego',200,58,.49,.93,1],['slot-knife','Cuchillo',47,44,.40,.79,1],['slot-grenade','Granada',47,44,.46,.79,1],['slot-molotov','Molotov',47,44,.52,.79,1],['slot-gas','Gas N-09',47,44,.58,.79,1],['slot-antidote','Antídoto',44,105,.34,.86,1],['slot-rc','RC / Rayos cósmicos',48,66,.26,.86,1],['slot-rocket','Lanzacohetes',55,66,.20,.86,1],['slot-airstrike','Apoyo aéreo',55,66,.14,.86,1],['objective-panel','Objetivos',180,110,.79,.38,0],['minimap','Minimapa',108,108,.095,.25,0],
  ['.weapon-info','Munición',190,65,.85,.19,0],
  ['consumable-slots','Consumibles',118,44,.45,.61,1],['kill-feed','Bajas',250,78,.32,.27,0],
  ['health-bar','Vida',156,30,.28,.88,0],['shield-bar','Escudo',156,30,.28,.80,0],['score-bar','Puntuación',208,34,.50,.07,0],['match-status','Partida',208,28,.50,.15,0],
@@ -92,27 +92,27 @@ export function centerMinimap(context,yaw,rotate,shape){
   if(shape==='circle')context.scale(Math.SQRT1_2,Math.SQRT1_2);
   if(rotate)context.rotate(yaw);
 }
-import {orbitalChart,railRadar} from './galaxy-ui.js';
-import {cabinChart,cabinTrack,floorOf} from './stratos-ui.js';
 export class Minimap{
   constructor(canvas,level){this.canvas=canvas;this.ctx=canvas.getContext('2d');canvas.width=240;canvas.height=240;this.base=document.createElement('canvas');this.base.width=256;this.base.height=256;this.setLevel(level);this.last=-Infinity;this.ms=0;this.radar=document.createElement('canvas');this.radar.width=this.radar.height=240;this.radar.className='radar-overlay';canvas.parentNode?.append(this.radar);this.radarCtx=this.radar.getContext('2d');this.radarPositions=new Map();
   }
-  setLevel(level){this.level=level;this.charts=null;this.radarPositions?.clear();this.extent=Math.max(level.width,level.depth)+8;
-    if(level.orbital){this.base=orbitalChart(level,this.base,this.extent);this.last=-Infinity;return;}
-    if(level.airliner){
-     this.charts=[0,1].map(d=>cabinChart(level,d,document.createElement('canvas')));
-     this.base=this.charts[0];this.last=-Infinity;return;
-    }
+  releaseLevel(){
+    const layers=new Set([this.base]);
+    for(const c of layers)c.width=c.height=1;
+    this.level=null;this.radarPositions?.clear();this.last=-Infinity;
+    this.ctx.clearRect(0,0,240,240);this.radarCtx.clearRect(0,0,240,240);
+  }
+  setLevel(level){this.level=level;this.radarPositions?.clear();this.extent=Math.max(level.width,level.depth)+8;
+    if(level.orbital){this.base=level.services.orbitalChart(level,this.base,this.extent);this.last=-Infinity;return;}
     if(this.base.width!==256)this.base.width=this.base.height=256;
     const c=this.base.getContext('2d');c.setTransform(1,0,0,1,0,0);c.fillStyle='#172232';c.fillRect(0,0,256,256);c.translate(128,128);c.scale(256/this.extent,256/this.extent);
     for(const v of level.visuals){if((level.indoor&&v.id.startsWith('trim'))||v.id==='ground'||v.h>8||v.id.includes('roof')||v.id.includes('route'))continue;c.fillStyle=level.palette?.[v.mat]?'#'+level.palette[v.mat].toString(16):v.mat==='asphalt'?'#293544':v.mat==='coral'?'#c17859':v.mat==='steel'?'#566578':'#8a939f';c.strokeStyle='#c8d4e344';c.lineWidth=.15;c.beginPath();if(v.type==='box'){c.save();c.translate(v.x,v.z);c.rotate(v.angle);c.rect(-v.w/2,-v.d/2,v.w,v.d);c.fill();c.stroke();c.restore();}else if(v.poly){v.poly.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.closePath();c.fill();c.stroke();}}
     c.font='bold 4px sans-serif';c.textAlign='center';c.fillStyle='#e0e7f0';for(const z of level.zones)c.fillText(z.name.slice(0,2),z.x,z.z);this.last=-Infinity;}
-  update(now,p,yaw,ping,rotate=false,force=false){if(!force&&now-this.last<.1)return;const t=performance.now();this.last=now;const c=this.ctx;c.clearRect(0,0,240,240);c.save();centerMinimap(c,yaw,rotate,this.shape);if(this.charts){this.base=this.charts[floorOf(this.level,p)];cabinTrack(c,p,this.extent);}c.drawImage(this.base,-120,-120,240,240);c.scale(240/this.extent,240/this.extent);if(ping){c.fillStyle='#ffc675';c.beginPath();c.arc(ping.x,ping.z,1.6,0,Math.PI*2);c.fill();}c.translate(p.x,p.z);c.rotate(-yaw);if(this.charts)c.scale(.42,.42);c.fillStyle='#e0e8f3';c.beginPath();c.moveTo(0,-2.8);c.lineTo(2,2);c.lineTo(0,1);c.lineTo(-2,2);c.closePath();c.fill();c.restore();this.ms=performance.now()-t;}
-  updateRadar(match,p,yaw,rotate,dt){const c=this.radarCtx;c.clearRect(0,0,240,240);if(!match.running)return;c.save();centerMinimap(c,yaw,rotate,this.shape);if(this.charts)cabinTrack(c,p,this.extent);c.scale(240/this.extent,240/this.extent);
-   if(match.orbit?.chaos)railRadar(c,match);
-   for(const ping of match.support?.pings||[]){if(this.charts&&floorOf(this.level,ping)!==floorOf(this.level,p))continue;c.save();c.translate(ping.x,ping.z);if(this.charts)c.scale(.45,.45);c.strokeStyle=ping.danger?'#ff736a':'#ffe0a7';c.fillStyle=c.strokeStyle;c.lineWidth=.5;c.globalAlpha=Math.min(1,(ping.end-match.time)/.6);c.beginPath();c.moveTo(0,-1.8);c.lineTo(1.8,0);c.lineTo(0,1.8);c.lineTo(-1.8,0);c.closePath();c.stroke();c.restore();}for(const a of match.actors){const shot=a.radarShot;if(!shot||(this.charts&&floorOf(this.level,shot)!==floorOf(this.level,p))||!match.enemy(match.player,a))continue;const age=match.time-shot.at;let opacity=radarOpacity(age);if(age<.10)opacity=(shot.from||0)+(1-(shot.from||0))*Math.max(0,age/.10);if(opacity<=0)continue;
+  update(now,p,yaw,ping,rotate=false,force=false){if(!force&&now-this.last<.1)return;const t=performance.now();this.last=now;const c=this.ctx;c.clearRect(0,0,240,240);c.save();centerMinimap(c,yaw,rotate,this.shape);c.drawImage(this.base,-120,-120,240,240);c.scale(240/this.extent,240/this.extent);if(ping){c.fillStyle='#ffc675';c.beginPath();c.arc(ping.x,ping.z,1.6,0,Math.PI*2);c.fill();}c.translate(p.x,p.z);c.rotate(-yaw);c.fillStyle='#e0e8f3';c.beginPath();c.moveTo(0,-2.8);c.lineTo(2,2);c.lineTo(0,1);c.lineTo(-2,2);c.closePath();c.fill();c.restore();this.ms=performance.now()-t;}
+  updateRadar(match,p,yaw,rotate,dt){const c=this.radarCtx;c.clearRect(0,0,240,240);if(!match.running)return;c.save();centerMinimap(c,yaw,rotate,this.shape);c.scale(240/this.extent,240/this.extent);
+   if(match.orbit?.chaos)match.level.services.railRadar(c,match);
+   for(const ping of match.support?.pings||[]){c.save();c.translate(ping.x,ping.z);c.strokeStyle=ping.danger?'#ff736a':'#ffe0a7';c.fillStyle=c.strokeStyle;c.lineWidth=.5;c.globalAlpha=Math.min(1,(ping.end-match.time)/.6);c.beginPath();c.moveTo(0,-1.8);c.lineTo(1.8,0);c.lineTo(0,1.8);c.lineTo(-1.8,0);c.closePath();c.stroke();c.restore();}for(const a of match.actors){const shot=a.radarShot;if(!shot||!match.enemy(match.player,a))continue;const age=match.time-shot.at;let opacity=radarOpacity(age);if(age<.10)opacity=(shot.from||0)+(1-(shot.from||0))*Math.max(0,age/.10);if(opacity<=0)continue;
     let pos=this.radarPositions.get(a.id);if(!pos){pos={x:shot.x,z:shot.z};this.radarPositions.set(a.id,pos);}const q=1-Math.exp(-24*dt);pos.x+=(shot.x-pos.x)*q;pos.z+=(shot.z-pos.z)*q;
-    c.save();c.translate(pos.x,pos.z);if(this.charts)c.scale(.42,.42);c.rotate(-shot.yaw);c.globalAlpha=opacity;c.fillStyle='#ff716b';c.strokeStyle='#351f25';c.lineWidth=.45;c.beginPath();c.moveTo(0,-2.3);c.lineTo(1.7,1.8);c.lineTo(0,1);c.lineTo(-1.7,1.8);c.closePath();c.fill();c.stroke();c.restore();
+    c.save();c.translate(pos.x,pos.z);c.rotate(-shot.yaw);c.globalAlpha=opacity;c.fillStyle='#ff716b';c.strokeStyle='#351f25';c.lineWidth=.45;c.beginPath();c.moveTo(0,-2.3);c.lineTo(1.7,1.8);c.lineTo(0,1);c.lineTo(-1.7,1.8);c.closePath();c.fill();c.stroke();c.restore();
    }c.restore();
   }
 

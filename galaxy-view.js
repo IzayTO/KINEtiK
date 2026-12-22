@@ -7,16 +7,26 @@ import {surfaceAtlas} from './galaxy-atlas.js';
 import {workshop,lithosphere} from './galaxy-mesh.js';
 import {buildCampus,terminals,aprons} from './galaxy-architecture.js';
 import {RailLights} from './galaxy-signals.js';
+import {rayField} from './galaxy-rayfield.js';
 import {fieldFX} from './galaxy-effects.js';
 
-export function buildGalaxy(v,image=null){
+// The loader drains the same builder incrementally. Keep the synchronous
+// entry point available for existing callers.
+export function buildGalaxy(...args){
+ const work=prepareSurface(...args);
+ for(;;){const next=work.next();if(next.done)return next.value;}
+}
+export function* prepareSurface(v,image=null){
  const root=new T.Group(),level=v.level,solid=[],detail=[];
  root.name='GALAXY';v.scene.add(root);v.mapBackdrop?.push(root);
- const sky=new Cosmos(root),core=andromeda(root,image),maps=surfaceAtlas(level);
+ const sky=new Cosmos(root),core=andromeda(root,image||v.level.diskImage);
+ yield 'Materiales de las estaciones';
+ const maps=surfaceAtlas(level);
  const texture=(map,opts={})=>{
   const m=new T.MeshBasicMaterial({map,vertexColors:true,side:T.DoubleSide,...opts});
   m.userData.atomicBaked=true;m.forceSinglePass=true;return m;
  };
+ yield 'Iluminación de las islas';
  maps.lighting=bakeLight(level);
  const lit={lightMap:maps.lighting,lightMapIntensity:Math.PI*1.53};
  const body=texture(maps.atlas),mats={base:body,trim:body,detail:body,stone:texture(maps.stone,lit),
@@ -26,6 +36,7 @@ export function buildGalaxy(v,image=null){
  mats.stone.color.setHex(0x878b92);
  const signals=new RailLights();
  for(const r of level.islands){
+  yield 'Isla '+r.id+' / '+r.name;
   const b=workshop(r);lithosphere(r,b);buildCampus(r,b);terminals(r,level,b);aprons(r,b);
   root.add(b.group);
   for(const [k,data] of Object.entries(b.buckets)){
@@ -46,9 +57,15 @@ export function buildGalaxy(v,image=null){
   else if(l.isDirectionalLight){l.color.set(0xbad9ff);l.intensity=1.57;}
  }
  root.updateMatrixWorld(true);
+ yield 'Eventos orbitales y transporte';
  const dynamic=image?null:new T.Group();
  if(dynamic)v.scene.add(dynamic);
  const effects=dynamic&&fieldFX(dynamic);
+ const rays=dynamic&&rayField(dynamic);
+ if(rays)for(const r of level.islands){
+  yield 'Superficies de impacto · '+r.name;
+  rays.add(r,v.match.world);
+ }
  const skyFX=dynamic&&skyEvents(dynamic,mats.lamps),contacts=dynamic&&supplyShadows(dynamic);
  let profile={particles:1,detail:0},disposed=false;
  function setProfile(p){
@@ -61,12 +78,21 @@ export function buildGalaxy(v,image=null){
    const range=(profile.detail||65)*(trim?.68:1)+r.w*.46;
    mesh.visible=(!trim||profile.particles>.5)&&((p.x-r.x)**2+(p.z-r.z)**2<range*range);
   }
-  signals.update(m.orbit?.chaos,m.time);
+  const age=m.rays?.age??-1,emergency=age>=0&&age<10;
+  signals.update(emergency?null:m.orbit?.chaos,m.time);
+  mats.signal.color.setScalar(1);mats.lamps.color.setScalar(1);
   effects?.update(m,v.camera,profile.particles);
   skyFX?.update(m,v.camera,profile.particles);
+  if(emergency){
+   // The emissive batches replace normal colours completely. Dark intervals
+   // never reveal the regular lighting, even during a geomagnetic storm.
+   const value=age<5&&age%1.25<.625?4.3:0;
+   mats.lamps.color.setRGB(value,0,0);mats.signal.color.setRGB(value,0,0);
+  }
+  rays?.update(m,v.camera,profile.particles);
   contacts?.(m);
  }
- function reset(){signals.reset();effects?.reset();skyFX?.reset();contacts?.(null);}
+ function reset(){rays?.reset();mats.signal.color.setScalar(1);signals.reset();effects?.reset();skyFX?.reset();contacts?.(null);}
  function dispose(){
   if(disposed)return;disposed=true;reset();
   const materials=new Set(Object.values(mats)),textures=new Set(Object.values(maps)),geos=new Set();

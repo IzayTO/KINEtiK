@@ -20,7 +20,14 @@ export class OperationUI{
   }
   this.medal.hidden=!editing&&(!show||!this.current);this.combo.hidden=!editing&&(!show||this.comboCount<3||t-this.comboAt>=6);
   const button=$('slot-atomic');button.hidden=!editing&&(!n.unlocked||n.state!=='idle');const shell=button.closest('.hud-shell');if(shell)shell.hidden=button.hidden;button.disabled=!editing&&!n.available;
-  const alert=$('atomic-alert');alert.hidden=!editing&&(!playing||n.state!=='alarm');alert.querySelector('b').textContent=editing?'20':String(Math.max(0,Math.ceil(20-n.age)));
+  const alert=$('atomic-alert'),rays=m.rays?.alarm;
+  alert.hidden=!editing&&(!playing||(!rays&&n.state!=='alarm'));
+  if(!alert.hidden){
+   const text=rays?'RAYOS CÓSMICOS EN CAMINO':'PROTOCOLO ATÓMICO';
+   const label=alert.querySelector('span');if(label.textContent!==text)label.textContent=text;
+   const count=editing?'20':String(Math.max(0,Math.ceil(rays?5-m.rays.age:20-n.age)));
+   if(alert.querySelector('b').textContent!==count)alert.querySelector('b').textContent=count;
+  }
   const limited=playing&&n.restricted,down=playing&&n.impacted;document.body.classList.toggle('atomic-limited',limited&&!down);document.body.classList.toggle('atomic-down',down);
   const overlay=$('atomic-overlay'),death=$('atomic-death');overlay.hidden=!down;death.hidden=!down||n.pulses<5;
   if(down){const age=n.impactAge,flash=.8*(1-ease((age-.5)/.5)),initial=n.roster.find(r=>r.actor===m.player)?.health??100,progress=clamp((age-1.5)/4.5,0,1),since=age-(1+n.pulses),pulse=n.pulses?Math.exp(-Math.max(0,since)*5)*.18:0,red=initial<10?progress*.94:clamp(n.pulses*.145+pulse,0,.94);overlay.style.setProperty('--atomic-flash',String(flash));overlay.style.setProperty('--atomic-red',String(red));this.blur+=(progress*5-this.blur)*(1-Math.exp(-dt*5));$('game').style.filter=`blur(${this.blur.toFixed(2)}px)`;

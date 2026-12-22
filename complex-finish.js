@@ -3,12 +3,13 @@
 // data is repeatable, mipmapped and shared with the static equipment.
 import * as T from './three.module.min.js';
 import {randomStream} from './navigation.js';
-import {bakeComplexLight,fieldTexture,shadeOccupants} from './complex-light.js';
+import {clearLight,bakeComplexLight,fieldTexture,shadeOccupants} from './complex-light.js';
 import {roomVisibility,packetGeometry} from './complex-visibility.js';
-import {complexDressing} from './complex-dressing.js';
+import {clearDressing,complexDressing} from './complex-dressing.js';
 
 const SIZE=512;
 let grainData,architecture;
+export function releaseSurface(){grainData=architecture=null;clearLight();clearDressing();}
 const palette={
  cement:0x353936,sage:0x3e433c,slate:0x373d40,clay:0x46403a,plaster:0x404241,
  deck:0x444441,soffit:0x292b2c
@@ -258,14 +259,25 @@ function surfaceMaterial(textures,shell,control){
  return material;
 }
 
-export function buildInterior(view){
+// The loader drains the same builder incrementally. Keep the synchronous
+// entry point available for existing callers.
+export function buildInterior(...args){
+ const work=prepareSurface(...args);
+ for(;;){const next=work.next();if(next.done)return next.value;}
+}
+export function* prepareSurface(view){
  const level=view.level,{foot,high}=bakeComplexLight(level);
+ yield 'Texturas interiores';
  const textures={cxFoot:fieldTexture(foot),cxHigh:fieldTexture(high),cxGrain:patina()};
  const stains={value:1},detail={value:0};
+ yield 'Muros y superficies';
  const shell=new T.Mesh(buildShell(level),surfaceMaterial(textures,true,stains));
  shell.name='Complejo 09 · obra civil';
  const props=surfaceMaterial(textures,false,detail);
- for(const geo of complexDressing(level)){
+ yield 'Mobiliario e instalaciones';
+ const dressing=complexDressing(level);
+ yield 'Visibilidad por sectores';
+ for(const geo of dressing){
   const batch=new T.Mesh(packetGeometry(geo),props);
   batch.name='Complejo 09 · instalaciones';shell.add(batch);
  }

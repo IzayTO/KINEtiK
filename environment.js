@@ -1,9 +1,3 @@
-import {buildGalaxy} from './galaxy-view.js';
-import {buildCabin} from './stratos-view.js';
-import {cabinDark,cabinMode} from './stratos09.js';
-import {buildTerminal} from './terminal-finish.js';
-import {isNodo,buildYard} from './nodo-finish.js';
-import {buildInterior} from './complex-finish.js';
 import {atomicAlarm} from './nuclear.js';
 import * as T from './three.module.min.js';
 import {clamp} from './physics.js';
@@ -74,7 +68,7 @@ export class NightEnvironment{
   this.daySky=view.sky.geometry.attributes.color.array.slice();this.dayFog=view.scene.fog.color.clone();this.nightFog=new T.Color(0x171e2a);this.dayBodies=[...view.sky.children];
   this.savedLights=[...view.scene.children,...view.gunScene.children].filter(o=>o.isLight).map(light=>({light,color:light.color.clone(),ground:light.groundColor?.clone(),intensity:light.intensity}));
   this.lamps=view.level.lamps||LAMPS;
-  if(!view.level.orbital&&!view.level.airliner&&view.level.id!=='complejo09'){this.buildFixtures();this.buildNightSky();}
+  if(!view.level.orbital&&view.level.id!=='complejo09'){this.buildFixtures();this.buildNightSky();}
  }
  buildFixtures(){const scene=this.view.scene,geo=new T.BoxGeometry(1,1,1),shell=new T.MeshLambertMaterial({color:0x304341});this.emitMaterial=new T.MeshBasicMaterial({color:0x69736b});
   const housing=new T.InstancedMesh(geo,shell,this.lamps.length),emitters=new T.InstancedMesh(geo,this.emitMaterial,this.lamps.length),temp=new T.Object3D();
@@ -116,30 +110,23 @@ export class NightEnvironment{
   for(const p of this.surfacePairs||[])p.mesh.material=active?p.storm:p.normal;
  }
  dispose(){
-  this.galaxy?.dispose();this.cabin?.dispose();this.interior?.dispose();
+  this.galaxy?.dispose();this.interior?.dispose();
   this.yard?.dispose();
-  this.terminal?.dispose();
   if(!this.surfacePairs)return;
   this.setStormSurfaces(false);
   for(const material of new Set(this.surfacePairs.map(p=>p.storm)))material.dispose();
  }
- setMode(mode){
+ setMode(mode,surface){
+  const kit=this.view.level.services;
   if(this.view.level.orbital){
    this.mode=mode==='caos'?'caos':'space';this.night=false;this.dayFog.setHex(0x060916);
-   this.galaxy??=buildGalaxy(this.view);this.galaxy.reset();return;
-  }
-  if(this.view.level.airliner){
-   const target=cabinMode(mode);
-   if(this.cabin?.mode===target)return;
-   this.cabin?.dispose();this.mode=target;this.night=cabinDark(target);
-   this.cabin=buildCabin(this.view,target);
-   return;
+   this.galaxy??=surface||kit.buildGalaxy(this.view);this.galaxy.reset();return;
   }
   if(this.view.level.id==='complejo09'){
    if(this.interior)return;
    this.mode='interior';
    const v=this.view;
-   this.interior=buildInterior(v);
+   this.interior=surface||kit.buildInterior(v);
    this.nightMesh=this.interior.shell;
    v.sky.visible=false;v.scene.fog.color.setHex(0x101418);
    v.renderer?.setClearColor(v.scene.fog.color);
@@ -153,15 +140,12 @@ export class NightEnvironment{
    return;
   }
   const night=['night','rain','storm'].includes(mode),storm=mode==='storm';if(mode===this.mode)return;this.mode=mode;this.night=night;const v=this.view;
-  if(isNodo(v.level)){
-   this.yard??=buildYard(v,this.lamps);
+  if(kit?.isNodo?.(v.level)){
+   this.yard??=surface||kit.buildYard(v,this.lamps);
    this.yard.setMode(mode);
-  }else if(v.level.id==='airport'){
-   this.terminal??=buildTerminal(v);
-   this.terminal.setMode(mode);
   }else this.setStormSurfaces(storm);
-  if(!this.yard&&!this.terminal&&night&&!storm&&!this.nightMesh){const geo=bakeNightGeometry(v.architecture,v.level.solids,this.lamps);this.nightMesh=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true}));this.nightMesh.material.userData.atomicBaked=true;this.nightMesh.material.onBeforeCompile=shader=>{Object.assign(shader.uniforms,this.alarmUniforms);shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 nightAmbient;attribute vec3 nightLamp;uniform float uAlarmMix;uniform float uAlarmPulse;uniform float uAfterImpact;').replace('#include <color_vertex>','#include <color_vertex>\nvColor.rgb=mix(nightAmbient+nightLamp,nightAmbient*mix(.004,1.0,uAfterImpact)+vec3(nightLamp.r*2.65,nightLamp.g*.002,nightLamp.b*.0005)*uAlarmPulse,uAlarmMix);');};this.nightMesh.material.customProgramCacheKey=()=>'night-alarm-v2';v.scene.add(this.nightMesh);}
-  if(!this.yard&&!this.terminal){
+  if(!this.yard&&night&&!storm&&!this.nightMesh){const geo=bakeNightGeometry(v.architecture,v.level.solids,this.lamps);this.nightMesh=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true}));this.nightMesh.material.userData.atomicBaked=true;this.nightMesh.material.onBeforeCompile=shader=>{Object.assign(shader.uniforms,this.alarmUniforms);shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 nightAmbient;attribute vec3 nightLamp;uniform float uAlarmMix;uniform float uAlarmPulse;uniform float uAfterImpact;').replace('#include <color_vertex>','#include <color_vertex>\nvColor.rgb=mix(nightAmbient+nightLamp,nightAmbient*mix(.004,1.0,uAfterImpact)+vec3(nightLamp.r*2.65,nightLamp.g*.002,nightLamp.b*.0005)*uAlarmPulse,uAlarmMix);');};this.nightMesh.material.customProgramCacheKey=()=>'night-alarm-v2';v.scene.add(this.nightMesh);}
+  if(!this.yard){
    for(const mesh of v.architecture)mesh.visible=!night||storm;
    if(this.nightMesh)this.nightMesh.visible=night&&!storm;
   }
@@ -174,10 +158,8 @@ export class NightEnvironment{
  }
  update(dt,player){
   if(this.galaxy){this.galaxy.update(player);return;}
-  if(this.cabin){this.cabin.update(player);return;}
   if(this.mode==="interior")return;
   const v=this.view,m=v.match,t=m?.time||0,cycle=.5-.5*Math.cos(t*Math.PI*2/(this.night?112:148));
-  this.terminal?.update(dt,m?.weather?.flash);
   if(this.mode==='storm'){
    const flash=m?.weather?.flash||0;this.emitMaterial.color.setHex(0x20252a);
    for(const {light} of this.savedLights){
