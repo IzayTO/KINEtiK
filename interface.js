@@ -25,6 +25,7 @@ export class GameInterface{
   if(e.type==='meteor-call')this.notice('LLUVIA DE METEORITOS',e.ids.map(id=>this.match.level.islands[id-1].name).join(' · '));
   if(e.type==='airstrike-earned')this.notice(this.match.orbit?'METEORITOS DISPONIBLES':'APOYO AÉREO DISPONIBLE',(this.match.orbit?'10':'20')+' bajas · '+e.count+' carga(s) guardada(s)');
   if(e.type==='airstrike-called')this.notice('APOYO AÉREO EN CAMINO','Tres objetivos confirmados');
+  if(e.type==='hepta-earned')this.notice('HEPTA-09 DISPONIBLE','10 bajas · Selecciona dos habitaciones');
   if(e.type==='ray-earned')this.notice('RAYOS CÓSMICOS DISPONIBLES','20 bajas · Elige una isla');
   if(e.type==='rc-earned')this.notice('RC EXPLOSIVO DISPONIBLE','10 bajas · '+e.count+' '+(e.count===1?'carga guardada':'cargas guardadas'));
  }

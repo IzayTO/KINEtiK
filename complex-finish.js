@@ -2,6 +2,7 @@
 // erosion, blue = gravity streaks, alpha = branching fractures. All pattern
 // data is repeatable, mipmapped and shared with the static equipment.
 import * as T from './three.module.min.js';
+import {heptaView} from './hepta-fx.js';
 import {randomStream} from './navigation.js';
 import {clearLight,bakeComplexLight,fieldTexture,shadeOccupants} from './complex-light.js';
 import {roomVisibility,packetGeometry} from './complex-visibility.js';
@@ -266,6 +267,8 @@ export function buildInterior(...args){
  for(;;){const next=work.next();if(next.done)return next.value;}
 }
 export function* prepareSurface(view){
+ const hepta=view.match?.hepta;
+ if(hepta)yield* hepta.plan.prepare();
  const level=view.level,{foot,high}=bakeComplexLight(level);
  yield 'Texturas interiores';
  const textures={cxFoot:fieldTexture(foot),cxHigh:fieldTexture(high),cxGrain:patina()};
@@ -303,7 +306,7 @@ export function* prepareSurface(view){
   cull(camera,detail.value);
  };
  return {
-  shell,
+  shell,hepta:hepta?heptaView(view):null,
   setProfile(profile){stains.value=profile.stains;detail.value=profile.detail;},
   shade:()=>shadeOccupants(view,textures.cxFoot,signMaterial),
   dispose(){view.scene.onBeforeRender=oldBefore;for(const tex of Object.values(textures))tex.dispose();}

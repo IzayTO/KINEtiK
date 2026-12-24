@@ -78,7 +78,7 @@ export class CosmicRays{
    let time=(this.#exposure.get(a)||0)+dt;
    while(time+epsilon>=1&&a.alive){
     time=Math.max(0,time-1);
-    m.damage(a,90,owner,'rays',{self:lab,position:{x:p.x,y:r.y+46,z:p.z}});
+    m.damage(a,120,owner,'rays',{self:lab,position:{x:p.x,y:r.y+46,z:p.z}});
    }
    if(a.alive)this.#exposure.set(a,time);else this.#exposure.delete(a);
   }

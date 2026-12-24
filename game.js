@@ -208,7 +208,7 @@ function tick(now){
         else if(action==='thermal'&&arsenal.selected===1&&!match.player.held){view.thermal.enabled=(Number(view.thermal.enabled)+1)%3;const b=document.querySelector('.thermal-button');b.setAttribute('aria-pressed',String(!!view.thermal.enabled));b.querySelector('small').textContent=['TÉRMICA','ÁMBAR','TEMPERATURA'][view.thermal.enabled];}
         else if(action==='inspect'){view.weaponFX.inspect();}
         else if(action==='atomic'){if(!match.nuclear.activate())toast(match.rays?(match.rays.active?'Espera a que terminen los rayos':'Requiere 41 bajas y usar rayos, meteoritos y R-12'):'Requiere 41 bajas y usar RC, apoyo aéreo y R-12');sample.fire=sample.fireStart=false;}
-        else if(action==='airstrike'){if(!supportUI.open())toast(match.orbit?(match.support.shower?'Lluvia de meteoritos en curso':'Consigue 10 bajas para desbloquear meteoritos'):match.support.flight?'Apoyo aéreo ya en curso':'Consigue 20 bajas para desbloquear apoyo aéreo');sample.fire=sample.fireStart=sample.aim=false;sample.x=sample.z=0;sample.fireRelease=null;if(supportUI.opened)break;}
+        else if(action==='airstrike'){if(!supportUI.open())toast(match.hepta?(match.hepta.active?'HEPTA-09 en curso':match.player.heptaCharges?'Enlace HEPTA-09 no disponible':'Consigue 10 bajas para desbloquear HEPTA-09'):match.orbit?(match.support.shower?'Lluvia de meteoritos en curso':'Consigue 10 bajas para desbloquear meteoritos'):match.support.flight?'Apoyo aéreo ya en curso':'Consigue 20 bajas para desbloquear apoyo aéreo');sample.fire=sample.fireStart=sample.aim=false;sample.x=sample.z=0;sample.fireRelease=null;if(supportUI.opened)break;}
         else if(action==='rc'&&match.rays){
          if(!supportUI.open(true))toast(match.rays.active?'Rayos cósmicos en curso':match.player.rayCharges?'Espera a que el enlace esté disponible':'Consigue 20 bajas para desbloquear Rayos Cósmicos');
          sample.fire=sample.fireStart=sample.aim=false;sample.x=sample.z=0;sample.fireRelease=null;if(supportUI.opened)break;
@@ -302,7 +302,9 @@ function tick(now){
   }else if(!started&&!editor?.editing){
     view.update(dt,player,{yaw:0,pitch:0.01,x:0},1);
   }
-  combatUI.frame(dt,editor.editing);fieldHUD.frame(dt,editor.editing);gameUI.frame(dt,editor.editing,playing);supportUI.frame(dt,editor.editing,playing);operationUI.frame(dt,editor.editing,playing);audio.atomic(playing?(match.rays?.alarm?match.rays:match.nuclear):null);audio.orbitalBass(playing?match.rays:null);minimap.updateRadar(match,player,input.yaw,preferences.mapRotate,dt);
+  combatUI.frame(dt,editor.editing);fieldHUD.frame(dt,editor.editing);gameUI.frame(dt,editor.editing,playing);supportUI.frame(dt,editor.editing,playing);operationUI.frame(dt,editor.editing,playing);audio.atomic(playing?(match.rays?.alarm?match.rays:match.nuclear):null);audio.orbitalBass(playing?match.rays:null);
+  if(match.hepta)match.level.services.heptaAudio(audio,playing?match.hepta:null);
+  minimap.updateRadar(match,player,input.yaw,preferences.mapRotate,dt);
   if(!input.touchMode&&(!match.player.alive||armamentPanel.locked))armamentPanel.trackPointer();
   // Preserve the last browser-composited image in place. No readback, new
   // WebGL context or retained drawing buffer. The simulation, audio and UI
@@ -367,7 +369,7 @@ function releaseRound(){
  if(document.pointerLockElement)document.exitPointerLock();
  if(match){
   presentation?.close();supportUI?.reset();match.running=false;
-  match.leaveGunGame();match.support.reset();match.remote.reset();match.orbit?.reset();
+  match.leaveGunGame();match.hepta?.reset();match.support.reset();match.remote.reset();match.orbit?.reset();
   gunHUD.reset();fieldHUD?.reset();combatUI?.reset();operationUI?.reset();gameUI?.reset();gameUI?.releaseCapture();motion?.reset();
   for(const c of [gameUI?.screen,gameUI?.remoteUnderlay])if(c)c.width=c.height=1;
  }
@@ -532,7 +534,7 @@ function processMatchEvents(){
    }continue;
   }
   if(e.type.startsWith('caos-')){audio.sound(e.type,e.position);continue;}
-  if(e.type==='ray-earned')audio.sound('airstrike-earned');
+  if(e.type==='ray-earned'||e.type==='hepta-earned')audio.sound('airstrike-earned');
   if(e.type==='meteor-impact'){audio.sound('airstrike-impact',e.position);continue;}
   if(e.type==='radiation-alert'){audio.sound('ping-danger');continue;}
   if(e.type==='mag-on'||e.type==='mag-off'){audio.sound(e.type==='mag-on'?'shield-hit':'rc-start',e.actor?e.position:null);continue;}

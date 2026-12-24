@@ -7,7 +7,10 @@ const plans={
   const [{createLevel},{refineLevel}]=await Promise.all([import('./level.js'),import('./refinements.js')]);
   return {create:()=>refineLevel(createLevel())};
  },surface:()=>import('./nodo-finish.js')},
- complejo09:{layout:async()=>({create:(await import('./complex09.js')).createComplex}),surface:()=>import('./complex-finish.js')},
+ complejo09:{layout:async()=>{
+  const [{createComplex},hepta]=await Promise.all([import('./complex09.js'),import('./hepta09.js')]);
+  return {create:createComplex,...hepta};
+ },surface:()=>import('./complex-finish.js')},
  galaxy:{layout:async()=>{
   const [{createGalaxy},...systems]=await Promise.all([import('./galaxy.js'),import('./galaxy-transit.js'),
    import('./galaxy-supplies.js'),import('./galaxy-meteors.js'),import('./galaxy-ui.js'),import('./galaxy-rays.js')]);

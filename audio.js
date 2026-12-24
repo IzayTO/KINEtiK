@@ -48,7 +48,7 @@ export class AudioFX{
  sound(kind,position=null,secondary=false,lowAmmo=0,scale=1){
   if(kind==='shot')kind='rifle';
   // Reuse the existing impact buffer but retain a separate voice for pause / cleanup.
-  const cue=kind==='ray-impact'?'airstrike-impact':kind;
+  const cue=kind==='ray-impact'||kind==='hepta-impact'?'airstrike-impact':kind;
   const preset=PRESETS[cue];if(!preset||!this.params.sound||!this.worldConnected||this.ctx.state!=='running')return;const [category,baseDuration,freq,amp,priority]=preset,duration=BANK_SECONDS[cue]||baseDuration,volume=this.preferences['volume'+category[0].toUpperCase()+category.slice(1)]??.8;if(volume<=0)return;
   let gain=amp*volume*scale,pan=0;if(position){const dx=position.x-this.listener.x,dz=position.z-this.listener.z,d=Math.hypot(dx,dz),max=['explosion','rocket-explosion','airstrike-impact'].includes(kind)?95:category==='weapons'?65:28;if(d>max)return;gain*=1/(1+d*d/80)*Math.max(0,1-d/max);pan=Math.max(-.92,Math.min(.92,(dx*Math.cos(this.listener.yaw)-dz*Math.sin(this.listener.yaw))/Math.max(2,d)));if(gain<.008)return;}
   if(this.voices.length>=this.maxVoices){const victim=this.voices.reduce((a,b)=>a.priority<b.priority?a:b);if(victim.priority>priority)return;try{victim.source.stop();victim.tone?.stop();}catch{}this.voices.splice(this.voices.indexOf(victim),1);}
@@ -217,6 +217,8 @@ export class AudioFX{
   }
  }
  suspend(){
+  this.heptaBus?.stop();
+  for(const v of this.voices)if(v.kind==='hepta-impact')v.source.stop();
   this.stopOrbit();this.magnetic(null);this.gravity(null);
   for(const v of this.voices)if(v.kind==='singularity'||v.kind?.startsWith('sng-'))v.source.stop();
   this.breathe(0,0);stopWeather(this);
