@@ -52,7 +52,10 @@ export function armInk(u,frames,params,asset){
  const t=mapping(frames[params.cover],params,asset.aspect);
  u.kwPaper.value=asset.texture;
  u.kwRowX.value.set(t.a,t.b,t.c,params.cover==='classic'?1:-1);
- u.kwRowY.value.set(t.d,t.e,t.f,params.shine);
+ // The GIF decoder writes top-down RGBA. Invert the mapping once at
+ // binding time instead of flipping every texture upload on the CPU.
+ if(asset.movie&&asset.texture.isDataTexture)u.kwRowY.value.set(-t.d,-t.e,1-t.f,params.shine);
+ else u.kwRowY.value.set(t.d,t.e,t.f,params.shine);
 }
 export function canvasSkin(canvas,aspect){
  const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;

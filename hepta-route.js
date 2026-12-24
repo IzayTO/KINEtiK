@@ -2,7 +2,7 @@
 // using the actual oriented partitions, including the curved meeting room.
 import {circleContact,clamp} from './physics.js';
 
-export const flightY=2.56;
+export const flightY=2.56, transitSpeed=8;
 const clearance=.96, sideRadius=.43;
 const dist=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z);
 function box(c){
@@ -163,7 +163,7 @@ function track(walls,path,from,to,spacing){
  return route;
 }
 // A fixed distance delay per pair keeps every rank centre at exactly
-// 16 m/s along the track. Only the lateral displacement changes at doors.
+// the same speed along the track. Only the lateral displacement changes at doors.
 export function sample(route,i,d,out){
  const rank=(i+1)>>1,side=i===0?0:i%2?1:-1;
  const points=route.points,s=d-rank*route.spacing;

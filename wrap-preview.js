@@ -26,20 +26,40 @@ export function gesture(canvas,move){
  return ()=>pointers.clear();
 }
 // Map the very same chart as the 3D shader to a draggable 2D crop.
-export function drawCrop(canvas,frame,p,asset){
+export function drawCrop(canvas,frame,p,asset,motionOnly=false){
  if(!asset||!frame){canvas.width=canvas.height=1;return;}
  const w=frame.width,h=frame.height,W=Math.round(480*Math.min(1,w/h)),H=Math.round(480*Math.min(1,h/w));
  if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H;}
- const ctx=canvas.getContext('2d'),im=asset.texture.image;
- const {a,b,c,d,e,f}=mapping(frame,p,asset.aspect),iw=im.width,ih=im.height;
- const x=frame.cx-w/2,y=frame.cy+h/2;
- const m=new DOMMatrix([a*w*iw/W,-d*w*ih/W,-b*h*iw/H,e*h*ih/H,(a*x+b*y+c)*iw,(1-d*x-e*y-f)*ih]);
+ const ctx=canvas.getContext('2d'),{movie,texture}=asset;
+ let im=texture.image;
+ const iw=im.width,ih=im.height;
+ // Only the visible crop needs a CanvasImageSource. The game and the
+ // preview shader sample the same top-down RGBA data directly.
+ if(movie&&texture.isDataTexture){
+  if(!movie.crop||movie.crop.width!==iw||movie.crop.height!==ih){
+   movie.crop??=document.createElement('canvas');movie.crop.width=iw;movie.crop.height=ih;
+   movie.ctx=movie.crop.getContext('2d');
+   if(!movie.ctx)return;
+   movie.image=movie.ctx.createImageData(iw,ih);movie.version=-1;motionOnly=false;
+  }
+  if(!movie.ctx)return;
+  if(movie.version!==texture.version||movie.textureId!==texture.id){
+   movie.image.data.set(im.data);movie.ctx.putImageData(movie.image,0,0);movie.version=texture.version;movie.textureId=texture.id;
+  }
+  im=movie.crop;
+ }
+ let transform=motionOnly&&movie?.transform;
+ if(!transform){
+  const {a,b,c,d,e,f}=mapping(frame,p,asset.aspect),x=frame.cx-w/2,y=frame.cy+h/2;
+  transform=new DOMMatrix([a*w*iw/W,-d*w*ih/W,-b*h*iw/H,e*h*ih/H,(a*x+b*y+c)*iw,(1-d*x-e*y-f)*ih]).inverse();
+  if(movie)movie.transform=transform;
+ }
  ctx.clearRect(0,0,W,H);ctx.save();
  if(p.fit==='repeat'){
   const pattern=ctx.createPattern(im,'repeat');
-  pattern.setTransform(m.inverse());ctx.fillStyle=pattern;ctx.fillRect(0,0,W,H);
+  pattern.setTransform(transform);ctx.fillStyle=pattern;ctx.fillRect(0,0,W,H);
  }else{
-  ctx.setTransform(m.inverse());ctx.drawImage(im,0,0);
+  ctx.setTransform(transform);ctx.drawImage(im,0,0);
  }
  ctx.restore();
 }
@@ -114,10 +134,14 @@ export class WrapPreview{
   });
   this.bounds.getCenter(this.center);this.bounds.getSize(this.size);this.reset();
  }
- draw(params,asset){
+ draw(params,asset,motionOnly=false){
   const w=this.canvas.clientWidth,h=this.canvas.clientHeight;
   if(!w||!h||!this.model)return;
+  if(motionOnly&&this.bound===asset?.texture.id&&this.w===w&&this.h===h){
+   this.renderer.render(this.scene,this.camera);return;
+  }
   for(const ink of this.inks)armInk(ink,this.frames,params,asset);
+  this.bound=asset?.texture.id;
   if(this.w!==w||this.h!==h){
    this.w=w;this.h=h;this.renderer.setSize(w,h,false);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();
   }

@@ -14,7 +14,7 @@ function tile(skin){
    const v=y+.22*Math.sin(2*x-3*y)+.11*Math.cos(5*x+4*y);
    const ridge=1-Math.abs(Math.cos(4*u+3*v+Math.sin(5*v-u)));
    const lace=1-Math.abs(Math.cos(11*v-6*u+.53*Math.sin(8*u)));
-   const hot=.27*ridge+1.25*ridge**5+.69*lace**6;
+   const hot=.21*ridge+1.65*ridge**5+.95*lace**6;
    pixels[k]=Math.min(255,64+95*hot+65*Math.sin(2*u+v)**2);
    pixels[k+1]=Math.min(255,45+170*hot);pixels[k+2]=255;pixels[k+3]=255;
    continue;
@@ -69,21 +69,23 @@ function bodies(root){
  const map=tile(true),mat=new T.MeshBasicMaterial({map,vertexColors:true,toneMapped:false,fog:false});
  const mesh=new T.Mesh(g,mat);mesh.frustumCulled=false;root.add(mesh);
  return {
-  set(i,p,r,t,eye,hot){
+  set(i,p,r,t,eye,hot,limit){
    const dx=eye.x-p.x,dy=eye.y-p.y,dz=eye.z-p.z,inv=1/(Math.hypot(dx,dy,dz)||1);
-   const a=.067*Math.sin(t*14+i),b=.059*Math.cos(t*18+i*3),c=.041*Math.sin(t*24+i*4),d=.028*Math.sin(t*29-i);
+   const surge=1+.34*hot,phase=t*(14+i*.53)+i*3;
+   const a=.112*Math.sin(phase+.72*Math.sin(t*6+i))*surge,b=.093*Math.cos(t*19+i*3)*surge;
+   const c=.074*Math.sin(t*25+i*4+Math.cos(phase)),d=.048*Math.sin(t*33-i);
    for(let j=0;j<n;j++){
     const k=j*4,v=j*3,h=i*n*3+v,x=unit[v],y=unit[v+1],z=unit[v+2];
     const pulse=modes[k]*a+modes[k+1]*b+modes[k+2]*c+modes[k+3]*d;
-    const size=r*Math.min(1.055,1+pulse);
+    const size=Math.min(limit,r*clamp(1+pulse,.75,1.24));
     xyz[h]=p.x+size*x;xyz[h+1]=p.y+size*y;xyz[h+2]=p.z+size*z;
-    const facing=clamp((dx*x+dy*y+dz*z)*inv+.22*pulse,0,1),f=facing*facing;
-    const white=f*f*f*(4.9+hot*2.1);
+    const facing=clamp((dx*x+dy*y+dz*z)*inv+.37*pulse,0,1),f=facing*facing;
+    const white=f*f*f*(5.3+hot*3.2)+Math.max(0,pulse-.075)*2.4;
     rgb[h]=.42*(1-f)+white;rgb[h+1]=.072+f*1.2+white;rgb[h+2]=.91+f*.9;
    }
   },
   commit(t){
-   map.offset.set(t*.29,-t*.47);
+   map.offset.set(t*.41+.033*Math.sin(11*t),-t*.62+.024*Math.cos(17*t));
    g.attributes.position.needsUpdate=g.attributes.color.needsUpdate=true;
   }
  };
@@ -134,6 +136,18 @@ function ribbons(root){
   }
  };
 }
+// Limit outward pulses at partitions without changing the route, contact
+// radius or hit tests. The flight plan already has the oriented walls.
+function shellLimit(walls,p,r){
+ let limit=Math.min(r*1.24,p.y);
+ for(const c of walls){
+  if(c.minX>p.x+limit||c.maxX<p.x-limit||c.minZ>p.z+limit||c.maxZ<p.z-limit)continue;
+  const x=p.x-c.x,z=p.z-c.z;
+  const u=Math.abs(x*c.ux+z*c.uz)-c.w,v=Math.abs(z*c.ux-x*c.uz)-c.h;
+  limit=Math.min(limit,Math.max(u,v,0));
+ }
+ return limit;
+}
 export function heptaView(view){
  const root=new T.Group();root.name='HEPTA-09';root.visible=false;view.scene.add(root);
  const cores=bodies(root),fx=ribbons(root),spark=new T.Vector3(),bolt=new T.Vector3(),last=new T.Vector3();
@@ -141,16 +155,20 @@ export function heptaView(view){
  let serial=-1,stamp=-1,head=0;
  function arc(a,b,seed,power,q){
   const len=a.distanceTo(b),steps=Math.min(Math.ceil(8+q*7),3+Math.ceil(len*2));
-  const rough=Math.min(.48,len*.11),width=.095+.086*noise(seed+71);
+  const rough=Math.min(.74,len*.16),width=.14+.112*noise(seed+71);
+  const strike=noise(seed+13)>.76,peak=strike?1.52:1;
+  let forks=0;
   last.copy(a);
   for(let k=1;k<=steps;k++){
    const t=k/steps,amp=rough*4*t*(1-t),key=seed+77*k;
    bolt.lerpVectors(a,b,t);
    bolt.x+=(noise(key)-.5)*amp;bolt.y+=(noise(key+1)-.5)*amp*1.75;bolt.z+=(noise(key+2)-.5)*amp;
-   fx.link(last,bolt,width*(.78+noise(key+3)*.55),power,.27+noise(key+4)*.55);
-   if(k!==steps&&noise(key+6)<.19*q){
+   fx.link(last,bolt,width*(.68+noise(key+3)*.73),power*peak*(.8+.45*noise(key+5)),.15+noise(key+4)*.73);
+   if(k!==steps&&forks<4&&noise(key+6)<.34*q){
+    forks++;
     spark.set(bolt.x+(noise(key+8)-.5)*amp*2,bolt.y+amp*(noise(key+9)-.5)*1.8,bolt.z+amp*(noise(key+10)-.5)*2);
-    fx.link(bolt,spark,width*.54,.63*power,.7);
+    fx.link(bolt,spark,width*.64,.82*power,.72);
+    if(strike&&forks===1)fx.glow(bolt,width*1.65,seed,3,power,.28);
    }
    last.copy(bolt);
   }
@@ -170,13 +188,14 @@ export function heptaView(view){
    p.lerpVectors(s.previous,s,alpha);
    if(fresh)for(const point of past)point.copy(p);
    if(store)past[head].copy(p);
-   const heat=s.flash+.42*h.kick;
-   const pulse=1+.051*Math.sin(t*22+i*7.3)+.028*Math.cos(t*36+i)+.04*heat;
-   const r=Math.min(s.radius*pulse,s.pad*.94)*s.scale,visibility=clamp((fx.eye.distanceTo(p)-r)*1.85,0,1);
-   cores.set(i,p,r,t,fx.eye,heat);
-   const light=(.8+.17*heat)*visibility;
-   fx.glow(p,r*3.17,t*(i%2?1.9:-2.5)+i,0,light,.68);
-   fx.glow(p,r*5.1,i-t*1.22,0,light*.38,.21);
+   const heat=s.flash+.48*h.kick;
+   const beat=Math.sin(t*(19+i*.78)+i*7.3+.8*Math.sin(t*5.7+i));
+   const pulse=1+.087*beat+.045*Math.cos(t*34+i)+.058*heat;
+   const r=s.radius*pulse*s.scale,visibility=clamp((fx.eye.distanceTo(p)-r)*1.85,0,1);
+   cores.set(i,p,r,t,fx.eye,heat,shellLimit(h.plan.walls,p,r));
+   const light=(.91+.27*heat+.095*beat)*visibility;
+   fx.glow(p,r*(3.2+.16*beat),t*(i%2?2.7:-3.4)+i,0,light,.59+.19*beat);
+   fx.glow(p,r*5.1,i-t*1.78,0,light*.41,.21);
    fx.glow(p,(i?1.18:1.6)*(.42+.58*s.scale)*pulse,t+i,1,(.86-.2*p.y)*s.scale,.59);
    if(h.phase!=='rise'&&h.phase!=='fade'){
     let prev=p;
@@ -195,8 +214,9 @@ export function heptaView(view){
   }
   // Change both connectivity and electrical paths. In transit each rank
   // favours the rank ahead, so the discharge follows the turn in the corridor.
-  const epoch=Math.floor(t*7),tick=Math.floor(t*(20+q*11)),walls=h.plan.walls;
+  const walls=h.plan.walls;
   for(let i=1;i<=6;i++){
+   const epoch=Math.floor(t*(7+i*.48)+i*.61),tick=Math.floor(t*(18+q*10+i*.65)+i*.37);
    const a=pos[i],key=i*859+epoch*87;
    let best=Infinity,jump=-1;
    for(let j=0;j<i;j++){
@@ -205,9 +225,9 @@ export function heptaView(view){
     const score=a.distanceToSquared(b)*(.35+noise(key+j*193));
     if(score<best&&openLine(walls,a.x,a.z,b.x,b.z,.14)){best=score;jump=j}
    }
-   if(jump>=0)arc(a,pos[jump],tick*181+i*31,(.59+.37*noise(key+tick))*h.intensity,q);
+   if(jump>=0)arc(a,pos[jump],tick*181+i*31,(.72+.43*noise(key+tick)+.29*h.orbs[i].flash)*h.intensity,q);
    if(i%2===0&&noise(key+41)<.84*q&&jump!==i-1){
-    const b=pos[i-1];if(openLine(walls,a.x,a.z,b.x,b.z,.15))arc(a,b,tick*97+i*151,.63*h.intensity,q);
+    const b=pos[i-1];if(openLine(walls,a.x,a.z,b.x,b.z,.15))arc(a,b,tick*97+i*151,.82*h.intensity,q);
    }
   }
   cores.commit(t);fx.commit();

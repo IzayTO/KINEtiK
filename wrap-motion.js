@@ -1,11 +1,10 @@
-import {gifSession,gifSize} from './wrap-gif.js';
-import {canvasSkin} from './wrap-paint.js';
-import {LinearFilter} from './three.module.min.js';
+import {gifSession} from './wrap-gif.js';
+import {DataTexture,Texture,LinearFilter,RepeatWrapping,SRGBColorSpace} from './three.module.min.js';
 
-// Module worker on Safari. The same bounded decoder also runs without workers
-// in restricted environments, including a local offline install.
+// One active decoder, one request in flight. A module worker keeps LZW off
+// the game thread. If it cannot start, use the same decoder locally.
 function channel(receive){
- let worker,process,last,closed=false;
+ let worker,process,last,source,closed=false;
  const deliver=data=>{if(!closed&&data)receive(data);};
  const local=req=>{
   process??=gifSession();
@@ -16,17 +15,19 @@ function channel(receive){
   worker.onmessage=e=>deliver(e.data);
   worker.onerror=e=>{
    e.preventDefault();worker?.terminate();worker=null;
-   if(!closed&&last?.file)local({...last,buffer:null});
-   else if(last)deliver({token:last.token,error:'No se pudo reproducir el GIF.'});
+   if(!closed&&last)local({...last,file:source,rgba:null});
   };
  }catch{worker=null;}
  return {
   send(req){
+   if(req.file)source=req.file;
    last=req;
-   if(worker)worker.postMessage(req,req.buffer?[req.buffer]:[]);
-   else local(req);
+   if(!worker){local(req);return}
+   if(req.rgba)worker.postMessage(req,[req.rgba.buffer]);
+   else worker.postMessage(req);
   },
-  close(){closed=true;worker?.terminate();last=worker=process=null;}
+  get local(){return !worker},
+  close(){closed=true;worker?.terminate();last=source=worker=process=null;}
  };
 }
 export function inspectGif(file){
@@ -37,54 +38,129 @@ export function inspectGif(file){
   try{ch.send({file,limit:512,inspect:true,token:0});}catch(e){ch.close();reject(e);}
  });
 }
-export function animatedSkin(row,poster,limit){
- // Derive both surfaces from the logical screen. Rounding via the 512px
- // poster can otherwise leave one extra row on reduced graphics profiles.
- const width=row.sourceWidth||row.width,height=row.sourceHeight||row.height;
- const [w,h]=gifSize(width,height,limit);
- const c=document.createElement('canvas');c.width=w;c.height=h;
- const ctx=c.getContext('2d');if(!ctx)throw Error('No hay memoria para reproducir el GIF.');
- ctx.drawImage(poster,0,0,w,h);
- const asset=canvasSkin(c,width/height);
- asset.movie={ctx,file:row.blob,limit};asset.texture.generateMipmaps=false;
- asset.texture.minFilter=LinearFilter;
- return asset;
+function configure(tex){
+ tex.colorSpace=SRGBColorSpace;tex.name='WRAP LAB · GIF';
+ tex.wrapS=tex.wrapT=RepeatWrapping;
+ tex.minFilter=tex.magFilter=LinearFilter;tex.generateMipmaps=false;
+ tex.needsUpdate=true;
+ return tex;
 }
-const STEP=1000/15;
+export function animatedSkin(row,poster,limit){
+ const width=row.sourceWidth||row.width,height=row.sourceHeight||row.height;
+ // Keep only the gallery poster until the first decoded frame is due.
+ const texture=configure(new Texture(poster));
+ return {texture,aspect:width/height,movie:{file:row.blob,limit},
+  dispose(){
+   this.texture.dispose();
+   const c=this.movie.crop;
+   if(c){c.width=c.height=1;this.movie.crop=this.movie.ctx=this.movie.image=null}
+  }};
+}
+function present(asset,frame){
+ const {width,height,rgba}=frame,tex=asset.texture;
+ if(!tex.isDataTexture||tex.image.width!==width||tex.image.height!==height){
+  // WebGL immutable storage must be replaced when the dimensions change.
+  asset.texture=configure(new DataTexture(rgba,width,height));
+  tex.dispose();return null;
+ }
+ const back=tex.image.data;
+ tex.image.data=rgba;tex.needsUpdate=true;
+ return back;
+}
+
+const sides=[256,384,512],rates=[15,20,30];
+// Measure actual display callbacks, including the cost of the previous GPU
+// upload. Fall quickly under load, require sustained headroom to go back up.
+class MotionBudget{
+ constructor(){this.level=1;this.recover=3;this.reset()}
+ reset(){
+  this.frames=this.elapsed=this.slow=this.good=this.bad=0;
+  this.decodes=this.expensive=0;
+ }
+ sample(dt){
+  if(dt<=0||dt>250){this.reset();return}
+  this.frames++;this.elapsed+=dt;
+  if(dt>24)this.slow++;
+  if(this.elapsed<995)return;
+  const mean=this.elapsed/this.frames,slow=this.slow/this.frames;
+  const heavy=this.decodes>=4&&this.expensive>this.decodes*.25;
+  const strained=mean>19.6||slow>.14||heavy;
+  this.bad=strained?this.bad+1:0;
+  this.good=mean<17.8&&slow<.045&&!heavy?this.good+1:0;
+  if(this.level>0&&(mean>24||slow>.28||this.bad>=2)){
+   this.level--;this.recover=Math.min(16,this.recover+4);
+   this.good=this.bad=0;
+  }else if(this.level<2&&this.good>=this.recover){
+   this.level++;this.good=this.bad=0;
+  }
+  this.frames=this.elapsed=this.slow=this.decodes=this.expensive=0;
+ }
+ get interval(){return 1000/rates[this.level]}
+ limit(movie){return Math.min(sides[this.level],movie.limit)}
+}
 export class GifPlayback{
  constructor(onFrame,onError){
   this.onFrame=onFrame;this.onError=onError;this.generation=0;
+  this.budget=new MotionBudget();
  }
  stop(){
-  this.generation++;this.ch?.close();this.ch=null;this.pending=false;
-  this.asset=this.buffer=null;
+  this.generation++;this.ch?.close();this.ch=null;
+  this.asset=this.ready=null;this.budget.reset();
+ }
+ send(ms,rgba,file,seek=false){
+  // Exact centisecond boundaries can land a few ulps early at 30 Hz.
+  if(Math.abs(ms-Math.round(ms))<1e-6)ms=Math.round(ms);
+  const limit=this.budget.limit(this.asset.movie);
+  const req={token:this.generation,ms,rgba,limit,file,seek};
+  try{this.ch.send(req)}catch(e){this.receive({token:req.token,error:e.message})}
+ }
+ receive(data){
+  if(data.token!==this.generation||!this.asset)return;
+  if(data.error){
+   this.asset.movie.failed=true;this.stop();this.onError?.(Error(data.error));return;
+  }
+  if(data.cost!==undefined){
+   this.budget.decodes++;
+   if(data.cost>(this.ch.local?4:this.budget.interval*.68))this.budget.expensive++;
+  }
+  this.ready=data;
  }
  tick(asset,now){
-  if(!asset?.movie){if(this.asset)this.stop();return;}
-  const changed=this.asset!==asset;
-  if(changed){
-   this.asset=asset;this.generation++;this.due=this.origin=now;
-   this.pending=false;this.buffer=null;
+  if(!asset?.movie||asset.movie.failed){if(this.asset)this.stop();return false}
+  if(this.asset!==asset){
+   this.asset=asset;this.generation++;this.ready=null;this.origin=null;this.seeking=false;
+   this.previous=now;this.budget.reset();
    this.ch??=channel(data=>this.receive(data));
+   this.send(0,null,asset.movie.file);return false;
   }
-  if(this.pending||now+.01<this.due||asset.movie.failed)return;
-  this.pending=true;this.due=now+STEP;
-  const req={token:this.generation,ms:now-this.origin,buffer:this.buffer};
-  this.buffer=null;
-  if(changed){req.file=asset.movie.file;req.limit=asset.movie.limit;}
-  try{this.ch.send(req);}catch(e){this.receive({token:req.token,error:e.message});}
- }
- receive({token,buffer,unchanged,error}){
-  if(token!==this.generation||!this.asset)return;
-  this.pending=false;
-  const {texture,movie}=this.asset,canvas=texture.image;
-  try{
-   if(error)throw Error(error);
-   if(buffer&&!unchanged){
-    movie.ctx.putImageData(new ImageData(new Uint8ClampedArray(buffer),canvas.width,canvas.height),0,0);
-    texture.needsUpdate=true;this.onFrame?.();
-   }
-   this.buffer=buffer;
-  }catch(e){movie.failed=true;this.onError?.(e);}
+  const dt=now-this.previous;this.previous=now;
+  this.budget.sample(dt);
+  const frame=this.ready;
+  if(!frame)return false;
+  this.origin??=now;
+  const elapsed=now-this.origin;
+  if(elapsed+.05<frame.ms)return false;
+  this.ready=null;
+  // Use absolute GIF time. No drift from RAF quantisation, no backlog
+  // after the tactical panel, and no repeated uploads of held frames.
+  const cap=this.budget.interval;
+  if(!this.seeking&&elapsed-frame.ms>cap*1.5&&elapsed>=frame.until){
+   // A late preview may have been decoded but never displayed. Force
+   // the seek even if the new loop happens to land on that same frame.
+   this.seeking=true;this.send(elapsed,frame.rgba,null,true);return false;
+  }
+  this.seeking=false;
+  let back=frame.rgba;
+  if(!frame.unchanged){
+   back=present(asset,frame);
+   this.onFrame?.();
+  }
+  // Decode at most one frame ahead. Only a retired buffer goes back to
+  // the worker. The current texture remains valid even on context restore.
+  // A very short loop may alias with a sampling interval. If nothing
+  // changed, wait for the next source boundary instead of the same phase.
+  const next=Math.max(frame.until,frame.unchanged?0:frame.ms+cap,elapsed);
+  this.send(next,back);
+  return !frame.unchanged;
  }
 }

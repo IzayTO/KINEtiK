@@ -146,7 +146,8 @@ export class WrapEditor{
    if(!this.asset||this.busy)return;
    moveCrop(this.crop,this.frames[this.p.cover],this.p,this.asset,dx,dy,r);this.adjust();
   });
-  this.playback=new GifPlayback(()=>{this.cropDirty=true;this.invalidate();},e=>this.message(e.message,true));
+  this.playback=new GifPlayback(null,e=>this.message(e.message,true));
+  this.display=now=>this.drawFrame(now);
   document.addEventListener('visibilitychange',()=>{
    if(document.hidden)this.stopMotion();else if(this.opened)this.invalidate();
   });
@@ -178,14 +179,7 @@ export class WrapEditor{
   for(const url of this.urls.values())URL.revokeObjectURL(url);
   this.urls.clear();this.selected=null;this.frames=null;this.dialog.close();
  }
- stopMotion(){
-  clearTimeout(this.motionTimer);this.motionTimer=0;this.playback.stop();
- }
- updateMotion(){
-  if(this.motionTimer||!this.asset?.movie||this.asset.movie.failed||this.original||!this.opened||document.hidden)return;
-  this.playback.tick(this.asset,performance.now());
-  this.motionTimer=setTimeout(()=>{this.motionTimer=0;this.updateMotion();},67);
- }
+ stopMotion(){this.playback.stop();}
  clearImage(){
   this.stopMotion();
   this.asset?.dispose();this.asset=null;this.assetId=null;
@@ -307,20 +301,28 @@ export class WrapEditor{
   this.f('layout').hidden=!this.asset;this.cropDirty=true;this.invalidate();
  }
  invalidate(){
-  if(!this.opened||this.frame)return;
-  this.frame=requestAnimationFrame(()=>{
-   this.frame=0;if(!this.ready||!this.frames)return;
-   const asset=this.original?null:this.asset;
+  this.dirty=true;
+  if(this.opened&&!this.frame)this.frame=requestAnimationFrame(this.display);
+ }
+ drawFrame(now){
+  this.frame=0;
+  if(!this.opened||document.hidden||!this.ready||!this.frames)return;
+  const asset=this.original?null:this.asset,dirty=this.dirty;
+  this.dirty=false;
+  if(dirty){
    this.btn('compare').setAttribute('aria-pressed',this.original);
    this.btn('compare').textContent=this.original?'Ver diseño':'Ver original';
    this.f('state').textContent=asset?this.p.cover==='classic'?'CLÁSICO':'INTEGRAL':'ORIGINAL';
-   if(asset?.movie)this.updateMotion();
-   else if(this.motionTimer||this.playback.asset)this.stopMotion();
-   this.preview?.draw(this.p,asset);
-   if(this.cropDirty&&this.asset&&!this.f('adjust').hidden){
-    drawCrop(this.crop,this.frames[this.p.cover],this.p,this.asset);this.cropDirty=false;
+  }
+  const changed=this.playback.tick(asset,now);
+  if(changed||dirty){
+   this.preview?.draw(this.p,asset,!dirty);
+   if((changed||this.cropDirty)&&this.asset&&!this.f('adjust').hidden){
+    drawCrop(this.crop,this.frames[this.p.cover],this.p,this.asset,!dirty&&!this.cropDirty);
+    this.cropDirty=false;
    }
-  });
+  }
+  if(asset?.movie&&!asset.movie.failed&&!this.frame)this.frame=requestAnimationFrame(this.display);
  }
  action(cmd){
   const d=design(this.selected),id=this.selected,p=this.p;

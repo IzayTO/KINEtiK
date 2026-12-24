@@ -117,7 +117,7 @@ export class WrapRender{
  }
  setProfile(q){if(this.profile===q)return;this.profile=q;this.sync();}
  sync(){
-  this.playback.stop();this.activeHand=null;
+  this.playback.stop();this.activeRack=this.activeHand=null;
   const {slots,designs}=wraps.state;
   const animated=new Set(designs.filter(d=>d.animated).map(d=>d.id));
   const byId=new Map(designs.map(d=>[d.id,d.image])),refs=new Set(),personal=new Set(),equipped=new Set();
@@ -167,16 +167,21 @@ export class WrapRender{
  hand(kind){
   const rack=this.rack.get(kind),slot=this.assignments[0][kind==='dummy'?'grenade':kind];
   if(!slot||!rack)return;
-  if(rack.active===slot)return this.textures.get(slot.image)?.ready;
+  this.activeRack=rack;
   let task=this.textures.get(slot.image);
   if(!task){
    task={id:slot.image,limit:this.limit};this.textures.set(slot.image,task);
    this.loadHand(task).catch(err=>{task.failed=true;console.warn('WRAP LAB',err);});
   }
   if(task.ready){
-   for(const u of rack.inks)armInk(u,rack.frames,slot.params,task.ready);
-   rack.active=slot;return task.ready;
+   this.bindHand(rack,slot,task.ready);
+   return task.ready;
   }
+ }
+ bindHand(rack,slot,asset){
+  if(rack.active===slot&&rack.textureId===asset.texture.id)return;
+  for(const u of rack.inks)armInk(u,rack.frames,slot.params,asset);
+  rack.active=slot;rack.textureId=asset.texture.id;
  }
  submit(actor,kind,matrix,flash=0){
   const id=actor.designId??actor.id;
@@ -195,7 +200,7 @@ export class WrapRender{
   for(const {mesh} of this.groups.values()){
    mesh.visible=mesh.count>0;if(mesh.visible)mesh.instanceMatrix.needsUpdate=true;
   }
-  const view=this.view;this.activeHand=null;
+  const view=this.view;this.activeRack=this.activeHand=null;
   if(view.field.hand.visible){
    for(const [kind,entry] of this.rack)if(vertical.has(kind)||kind==='rocket'){
     if(entry.root.visible)this.activeHand=this.hand(kind);
@@ -205,11 +210,13 @@ export class WrapRender{
  animate(now){
   const v=this.view;
   const visible=v.match?.player?.alive&&!v.match.remote?.engaged&&v.gunScene.visible&&(!v.scoped||v.cantedScope);
-  this.playback.tick(visible?this.activeHand:null,now);
+  if(this.playback.tick(visible?this.activeHand:null,now)){
+   this.bindHand(this.activeRack,this.activeRack.active,this.activeHand);
+  }
  }
  drop({mesh}){mesh.removeFromParent();mesh.dispose();mesh.geometry.dispose();}
  dispose(){
-  this.playback.stop();this.activeHand=null;this.unsubscribe();this.disposed=true;
+  this.playback.stop();this.activeRack=this.activeHand=null;this.unsubscribe();this.disposed=true;
   for(const g of this.groups.values())this.drop(g);
   this.groups.clear();this.layers.dispose();this.material.dispose();
   for(const t of this.textures.values())t.ready?.dispose();

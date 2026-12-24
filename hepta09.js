@@ -1,10 +1,10 @@
 import {clamp,circleContact} from './physics.js';
 import {obstruction,randomStream} from './navigation.js';
-import {HeptaPlan,sample,openLine,flightY} from './hepta-route.js';
+import {HeptaPlan,sample,openLine,flightY,transitSpeed} from './hepta-route.js';
 export {heptaAudio} from './hepta-sound.js';
 export {heptaPanel} from './hepta-panel.js';
 
-const tau=2*Math.PI, speed=16, stepDamage=.1;
+const tau=2*Math.PI, gatherSpeed=16;
 const ease=t=>t*t*(3-2*t);
 const copy=(to,from)=>{to.x=from.x;to.y=from.y;to.z=from.z};
 function inside(room,x,z,pad){
@@ -14,15 +14,16 @@ function inside(room,x,z,pad){
 }
 function orb(i){
  return {i,x:0,y:0,z:0,vx:0,vy:0,vz:0,scale:0,turn:0,flash:0,
-  previous:{x:0,y:0,z:0},source:{},radius:i?.355:.565,reach:i?5.5:7,pad:i?.43:.68};
+  previous:{x:0,y:0,z:0},source:{},radius:i?.426:.678,reach:i?5.5:7,pad:i?.43:.68};
 }
 export class Hepta09{
  constructor(match){
   this.m=match;this.plan=new HeptaPlan(match.level);
-  this.orbs=Array.from({length:7},(_,i)=>orb(i));this.chest={};this.serial=0;
+  this.orbs=Array.from({length:7},(_,i)=>orb(i));this.chest={};this.serial=0;this.contacts=new Map();
   this.reset();
  }
  reset(){
+  this.contacts.clear();this.sampleId=0;
   this.active=false;this.phase='idle';this.owner=this.route=null;this.age=0;
   this.aiming=false;this.intensity=this.kick=this.proximity=0;
   this.nextArc=0;this.discharge=0;this.nearest=null;
@@ -40,8 +41,8 @@ export class Hepta09{
   if(!route)return false;
   this.reset();this.owner=a;this.route=route;this.active=true;
   this.start=this.m.time;this.serial++;this.rng=randomStream(311+this.serial*797+a.id*199);
-  this.phase='rise';this.damageAt=stepDamage;this.nextArc=.025;
-  this.travel=route.length/speed;
+  this.phase='rise';this.nextArc=.025;
+  this.travel=route.length/transitSpeed;
   a.heptaCharges--;a.spawnUntil=Math.min(a.spawnUntil,this.start);
   for(const s of this.orbs){
    const p=route.from.points[s.i];s.x=p.x;s.z=p.z;s.y=.018;s.scale=.025;
@@ -64,36 +65,59 @@ export class Hepta09{
   }
   return !!second&&this.launch([start.index,second.index],b);
  }
- // Steer for a short interval, then ricochet or aim just ahead of a visible enemy.
+ // Split across the room, including on arrival when the three pairs
+ // all start behind the core. Rotate pursuit duty so a single enemy
+ // cannot pull the entire formation into the same corner.
  steer(s,room,burst=false,bounce=false){
-  const rnd=this.rng;
-  let angle=rnd()*tau;
-  if(burst)angle=s.i?Math.atan2(s.z-room.z,s.x-room.x)+(rnd()-.5)*.48:angle;
-  else if(bounce)angle=Math.atan2(room.z-s.z,room.x-s.x)+(rnd()-.5)*1.22;
-  else if(rnd()<.67){
-   let rank=Infinity;
+  const rnd=this.rng,zone=room.zone;
+  const rank=(s.i+Math.floor(this.age*1.6))%7;
+  let aim=burst?this.fan+s.i*tau/7+(rnd()-.5)*.22:rnd()*tau;
+  let chase=false;
+  if(!burst&&!bounce&&rank<2){
+   let best=Infinity;
    for(const a of this.m.actors){
     if(!a.alive||!this.m.enemy(this.owner,a)||this.m.time<a.spawnUntil)continue;
-    const p=a.body;
-    if(!inside(room,p.x,p.z,0))continue;
-    const dx=p.x-s.x,dz=p.z-s.z,d=(dx*dx+dz*dz)*(.6+.8*rnd());
-    if(d>rank||d<.9||!openLine(room.walls,s.x,s.z,p.x,p.z,0))continue;
-    rank=d;const lead=Math.min(.45,Math.sqrt(d)/17);
-    angle=Math.atan2(dz+p.vz*lead,dx+p.vx*lead)+(rnd()-.5)*.42;
+    const p=a.body,dx=p.x-s.x,dz=p.z-s.z,d=dx*dx+dz*dz;
+    if(d>=best||d<1||!inside(room,p.x,p.z,0)||!openLine(room.walls,s.x,s.z,p.x,p.z,0))continue;
+    best=d;const lead=Math.min(.4,Math.sqrt(d)/17);
+    aim=Math.atan2(dz+p.vz*lead,dx+p.vx*lead)+(rnd()-.5)*.34;
+    chase=true;
    }
   }
   const pace=burst?16:12+4*rnd();
-  s.turn=.18+rnd()*.36;
+  s.turn=burst?.39:.24+rnd()*.31;
   s.vy=clamp((1.84+.85*rnd()-s.y)/s.turn,-2.3,2.3);
   const v=Math.sqrt(pace*pace-s.vy*s.vy);
-  s.vx=Math.cos(angle)*v;s.vz=Math.sin(angle)*v;
+  // Score free headings only on turns. Look ahead a fraction of a second
+  // and favour unoccupied space, especially along the longest room axis.
+  const stride=Math.min(v*s.turn,Math.min(zone.w,zone.d)*.34);
+  const trials=burst||chase?1:8;
+  let score=-Infinity;
+  for(let k=0;k<trials;k++){
+   const ang=aim+k*tau/trials,ux=Math.cos(ang),uz=Math.sin(ang);
+   const x=s.x+ux*stride,z=s.z+uz*stride;
+   if(trials>1&&(!inside(room,x,z,s.pad)||!openLine(room.walls,s.x,s.z,x,z,s.pad)))continue;
+   let near=64,spread=0;
+   for(const other of this.orbs)if(other!==s){
+    const dx=x-other.x-other.vx*.14,dz=z-other.z-other.vz*.14;
+    const d=dx*dx+dz*dz;near=Math.min(near,d);spread+=Math.min(d,100);
+   }
+   const value=near+.026*spread+rnd()*5;
+   if(value>score){score=value;s.vx=ux*v;s.vz=uz*v}
+  }
+  if(score===-Infinity){
+   const ang=Math.atan2(room.z-s.z,room.x-s.x)+(rnd()-.5)*.52;
+   s.vx=Math.cos(ang)*v;s.vz=Math.sin(ang)*v;
+  }
  }
  burst(room,phase){
+  this.fan=phase==='first'?Math.atan2(room.points[1].z-room.z,room.points[1].x-room.x)-tau/7:this.rng()*tau;
   this.phase=phase;this.kick=1;this.nextArc=this.age;
   for(const s of this.orbs){this.steer(s,room,true);s.flash=1}
  }
  attack(room,dt){
   for(const s of this.orbs){
+   const vx=s.vx,vy=s.vy,vz=s.vz;
    s.turn-=dt;
    if(s.turn<=0)this.steer(s,room);
    for(let attempt=0;attempt<4;attempt++){
@@ -107,7 +131,7 @@ export class Hepta09{
     }
     if(free){s.x=x;s.y=y;s.z=z;break}
     s.flash=.8;
-    if(attempt===2){s.vx=-s.vx;s.vz=-s.vz;s.vy=Math.abs(s.vy)}
+    if(attempt===2){s.vx=-vx;s.vz=-vz;s.vy=-vy;s.turn=.12}
     else this.steer(s,room,false,true);
    }
   }
@@ -124,7 +148,7 @@ export class Hepta09{
    s.length=direct?Math.hypot(s.x-p.x,s.z-p.z):s.via+Math.hypot(p.x-room.x,p.z-room.z);
    longest=Math.max(longest,s.length);
   }
-  return .09+Math.max(.31,longest/speed);
+  return .09+Math.max(.31,longest/gatherSpeed);
  }
  converge(room,goals,t,duration){
   const k=clamp((t-.09)/(duration-.09),0,1);
@@ -162,7 +186,7 @@ export class Hepta09{
   if(a<7+this.groupTime){this.converge(r.from,r.launch,a-7,this.groupTime);return}
   if(a<this.arrive){
    this.phase='travel';
-   for(const s of this.orbs)sample(r,s.i,(a-7-this.groupTime)*speed,s);
+   for(const s of this.orbs)sample(r,s.i,(a-7-this.groupTime)*transitSpeed,s);
    return;
   }
   if(this.phase==='travel'||this.phase==='group'){
@@ -184,17 +208,38 @@ export class Hepta09{
   }
   this.intensity=this.orbs[0].scale;
  }
- damage(amount){
-  const m=this.m,lab=m.config.mode==='lab',q=this.chest;
+ // The seven timers belong to one actor and one life. Only uninterrupted
+ // exposure counts. The fixed simulation step is independent of rendering.
+ damage(dt){
+  const m=this.m,lab=m.config.mode==='lab',q=this.chest,solids=m.world.colliders;
+  const sample=++this.sampleId;
   for(const a of m.actors){
    if(!a.alive||m.time<a.spawnUntil||(!m.enemy(this.owner,a)&&!(lab&&a===this.owner)))continue;
    const b=a.body;q.x=b.x;q.y=b.y+b.height*.64;q.z=b.z;
+   let row=this.contacts.get(a);
+   if(!row){
+    row={seconds:new Float64Array(7),near:[],stamp:0,life:a.deaths};
+    this.contacts.set(a,row);
+   }
+   const seconds=row.seconds;
+   if(row.stamp!==sample-1||row.life!==a.deaths)seconds.fill(0);
+   row.stamp=sample;row.life=a.deaths;
    for(const s of this.orbs){
-    const r=s.reach*s.scale;
-    if((q.x-s.x)**2+(q.y-s.y)**2+(q.z-s.z)**2>r*r)continue;
-    if(obstruction(m.world.colliders,s,q)<.999999)continue;
-    m.damage(a,amount,this.owner,'hepta',{self:lab,position:s});
-    break; // One damage transaction even when all seven fields overlap.
+    const i=s.i,r=s.reach*s.scale;
+    if(r<=0||(q.x-s.x)**2+(q.y-s.y)**2+(q.z-s.z)**2>r*r){seconds[i]=0;continue}
+    // Reuse a conservative local list. The extra metre covers movement
+    // between refreshes. Test the actual 3D segment every simulation step.
+    if(row.source!==solids||row.count!==solids.length||Math.abs(q.x-row.x)>1||Math.abs(q.z-row.z)>1){
+     row.x=q.x;row.z=q.z;row.source=solids;row.count=solids.length;row.near.length=0;
+     for(const c of solids)if(c.maxX>=q.x-8&&c.minX<=q.x+8&&c.maxZ>=q.z-8&&c.minZ<=q.z+8)row.near.push(c);
+    }
+    if(obstruction(row.near,s,q)<.999999){seconds[i]=0;continue}
+    seconds[i]+=dt;
+    while(seconds[i]>=1-1e-8&&a.alive){
+     seconds[i]=Math.max(0,seconds[i]-1);
+     m.damage(a,80,this.owner,'hepta',{self:lab,position:s});
+    }
+    if(!a.alive){seconds.fill(0);break}
    }
   }
  }
@@ -211,10 +256,7 @@ export class Hepta09{
    this.discharge++;this.nextArc=this.age+.09+this.rng()*.22;
    this.kick=Math.max(this.kick,.16+.36*this.rng());
   }
-  // Use the fixed match clock, independently of render rate and quality.
-  while(this.age+1e-8>=this.damageAt){
-   this.damageAt+=stepDamage;this.damage(80*stepDamage);
-  }
+  this.damage(dt);
   const p=this.m.remote.engaged?this.m.remote.body:this.m.player.body;
   let d2=Infinity;
   for(const s of this.orbs){

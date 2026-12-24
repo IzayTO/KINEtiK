@@ -1,3 +1,4 @@
+import {transitSpeed} from './hepta-route.js';
 // Runs inside the existing tactical monitor. All drawing uses its world transform.
 const $=id=>document.getElementById(id);
 const orange='#ffce48',blue='#87eeff',pale='#c8baff';
@@ -8,7 +9,7 @@ function controls(ui,tip=''){
  $('strike-confirm').disabled=!ready||!route||!h.available();
  $('strike-undo').disabled=!ready||!pick.length;
  $('strike-count').textContent=tip||(!pick.length?'01 / ELIGE EL ORIGEN':pick.length===1?'02 / ELIGE EL DESTINO':
-  route?Math.round(route.length)+' m · '+(route.length/16).toFixed(1)+' s EN TRÁNSITO':'SIN RUTA · CAMBIA EL DESTINO');
+  route?Math.round(route.length)+' m · '+(route.length/transitSpeed).toFixed(1)+' s EN TRÁNSITO':'SIN RUTA · CAMBIA EL DESTINO');
  ui.console.querySelector('footer p').textContent=!pick.length?
   'Toca dos habitaciones distintas. La flecha mostrará el recorrido. Tu personaje permanece expuesto.':
   'Origen · '+rooms[pick[0]].name+(pick.length>1?'  →  Destino · '+rooms[pick[1]].name:'  →  Selecciona otra habitación.');
