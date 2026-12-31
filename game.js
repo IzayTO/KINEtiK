@@ -198,7 +198,7 @@ function tick(now){
       if(match.player.alive&&!match.player.ride)player.step(h,match.remote.engaged?{yaw:match.player.yaw}:sample,!match.remote.engaged&&!match.nuclear.restricted&&match.orbit?.sky?.boosting(match.time+h));steps++;
       for(const action of (match.player.alive&&!match.remote.engaged?sample.actions:[])){
         if(match.gunGame&&(action.startsWith('slot')||action.startsWith('equip-')||
-           action==='atomic'||action==='rc'||action==='airstrike'||
+           action==='atomic'||action==='rc'||action==='drone'||action==='airstrike'||
            (match.player.held&&(action==='reload'||action==='mode'))))continue;
         if(match.config.mode==='lab'&&(action==='dummy-prev'||action==='dummy-next')){
          match.dummyDesign=1+(match.dummyDesign-1+(action==='dummy-next'?1:19))%20;
@@ -209,6 +209,16 @@ function tick(now){
         else if(action==='inspect'){view.weaponFX.inspect();}
         else if(action==='atomic'){if(!match.nuclear.activate())toast(match.rays?(match.rays.active?'Espera a que terminen los rayos':'Requiere 41 bajas y usar rayos, meteoritos y R-12'):'Requiere 41 bajas y usar RC, apoyo aéreo y R-12');sample.fire=sample.fireStart=false;}
         else if(action==='airstrike'){if(!supportUI.open())toast(match.hepta?(match.hepta.active?'HEPTA-09 en curso':match.player.heptaCharges?'Enlace HEPTA-09 no disponible':'Consigue 10 bajas para desbloquear HEPTA-09'):match.orbit?(match.support.shower?'Lluvia de meteoritos en curso':'Consigue 10 bajas para desbloquear meteoritos'):match.support.flight?'Apoyo aéreo ya en curso':'Consigue 20 bajas para desbloquear apoyo aéreo');sample.fire=sample.fireStart=sample.aim=false;sample.x=sample.z=0;sample.fireRelease=null;if(supportUI.opened)break;}
+        else if(action==='drone'&&match.drone){
+         const drone=match.drone;
+         if(drone.deploy(input.yaw,input.pitch)){
+          input.clear();input.remoteMode=true;input.throwableMode=false;input.pitch=sample.pitch=drone.pitch;
+          sample.x=sample.z=sample.lift=0;sample.fire=sample.fireStart=sample.aim=sample.jump=sample.slide=false;
+          sample.fireRelease=null;break;
+         }
+         toast(!match.player.droneCharges?'Consigue 20 bajas para desbloquear el D-09':
+          drone.available?'Busca espacio libre para despegar':'Enlace del dron no disponible');
+        }
         else if(action==='rc'&&match.rays){
          if(!supportUI.open(true))toast(match.rays.active?'Rayos cósmicos en curso':match.player.rayCharges?'Espera a que el enlace esté disponible':'Consigue 20 bajas para desbloquear Rayos Cósmicos');
          sample.fire=sample.fireStart=sample.aim=false;sample.x=sample.z=0;sample.fireRelease=null;if(supportUI.opened)break;
@@ -231,7 +241,7 @@ function tick(now){
         else if(action==='assist'){preferences.assist=!preferences.assist;savePreferences(preferences);refreshV2();interfaceAudio.play('tap');}
         else if(action==='ping')events.push({type:'ping'});
       }
-      const remote=match.remote.engaged;if(remote)match.remote.control(sample);
+      const controller=match.remote,remote=controller.engaged;if(remote)controller.control(sample);
       if(match.player.alive&&!match.nuclear.restricted){
         const manual=!remote&&(sample.fire||sample.fireStart);if(manual)match.supplies.cancel(match.player);
         if(!remote)combatUI.step(h,sample);
@@ -257,7 +267,7 @@ function tick(now){
           else events.push(e);
         });
       }
-      match.step(h);if(remote&&!match.remote.engaged){input.clear();input.yaw=match.remote.savedYaw;input.pitch=match.remote.savedPitch;input.remoteMode=false;}
+      match.step(h);if(remote&&!controller.engaged){input.clear();input.yaw=controller.savedYaw;input.pitch=controller.savedPitch;input.remoteMode=false;}
       if(match.player.alive&&!remote){if(player.jumpEvent){view.onJump();audio.sound('jump');}if(player.landEvent){view.onLand(player.landImpact);if(player.landImpact>4){audio.sound('land');match.hear(match.player,15,'land');}}
       if(!wasSlide&&player.sliding)audio.sound('slide');if(wasSpeed>6&&player.speed<wasSpeed-2&&player.grounded)audio.sound('brake');
       if(player.grounded&&!player.sliding&&player.speed>1.5){footDistance+=player.speed*h;if(footDistance>2.6){footDistance=0;audio.sound(player.speed>9?'sprint':'step');if(player.speed>9)match.hear(match.player,13,'sprint');}}}
@@ -266,7 +276,9 @@ function tick(now){
     metrics.physicsMS=performance.now()-physicsStart;metrics.physicsSteps=steps;
     audio.setListener(match.remote.engaged?match.remote.body:player,input.yaw);audio.gravity(match.gravity);updateWeather(audio,match.weather);
     // GALAXY has no RC body or command. Do not read either before the first view update.
-    if(!match.level.orbital)audio.motor(match.remote.ready,match.remote.body.speed,match.remote.command.sprint);
+    if(match.drone?.active)audio.motor(true,match.drone.body.speed,match.drone.command.sprint,true);
+    else if(!match.level.orbital)audio.motor(match.car.ready,match.car.body.speed,match.car.command.sprint);
+    else if(audio.engine)audio.motor(false);
     audio.aircraft(match.support.flight);audio.magnetic(match.running&&match.player.ride);const sampled=match.staging?{yaw:input.yaw,pitch:input.pitch,x:0,z:0,aim:false,fire:false}:input.sample(false);match.nuclear.filterInput(sampled);
     motion.step(dt,player,params,match.player.alive&&!match.staging&&!match.remote.engaged&&!match.nuclear.restricted&&!match.ended);
     view.breathBob=motion.bob;audio.breathe(motion.breath,motion.phase);
@@ -369,7 +381,7 @@ function releaseRound(){
  if(document.pointerLockElement)document.exitPointerLock();
  if(match){
   presentation?.close();supportUI?.reset();match.running=false;
-  match.leaveGunGame();match.hepta?.reset();match.support.reset();match.remote.reset();match.orbit?.reset();
+  match.leaveGunGame();match.hepta?.reset();match.support.reset();match.drone?.reset();match.car.reset();match.orbit?.reset();
   gunHUD.reset();fieldHUD?.reset();combatUI?.reset();operationUI?.reset();gameUI?.reset();gameUI?.releaseCapture();motion?.reset();
   for(const c of [gameUI?.screen,gameUI?.remoteUnderlay])if(c)c.width=c.height=1;
  }
@@ -534,6 +546,10 @@ function processMatchEvents(){
    }continue;
   }
   if(e.type.startsWith('caos-')){audio.sound(e.type,e.position);continue;}
+  if(e.type==='drone-start'){audio.sound('rc-start');continue;}
+  if(e.type==='drone-shot'){audio.sound('rocket-shot');continue;}
+  if(e.type==='drone-end'){audio.motor(false);audio.sound('rc-lost');if(match.player.alive)toast(e.reason);continue;}
+  if(e.type==='drone-earned')audio.sound('airstrike-earned');
   if(e.type==='ray-earned'||e.type==='hepta-earned')audio.sound('airstrike-earned');
   if(e.type==='meteor-impact'){audio.sound('airstrike-impact',e.position);continue;}
   if(e.type==='radiation-alert'){audio.sound('ping-danger');continue;}
@@ -648,7 +664,7 @@ try{
   input.preferences=preferences;input.onAssist=(yaw,pitch,dyaw,dpitch)=>!view||match.nuclear.restricted||view.scoped?[dyaw,dpitch]:assistDelta(yaw,pitch,dyaw,dpitch,view.confirmAssist(assistCache),preferences);
   const sampleHUD=[];
   function showSampleHUD(){
-   for(const id of ['slot-rocket','slot-airstrike','slot-rc']){
+   for(const id of ['slot-rocket','slot-airstrike','slot-rc','slot-drone']){
     const el=$(id),shell=el.closest('.hud-shell');
     for(const node of [el,shell])if(node?.hidden){sampleHUD.push(node);node.hidden=false}
    }

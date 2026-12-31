@@ -8,7 +8,7 @@ export const HUD_ITEMS=[
  ['.fire-button','Disparo',76,76,.79,.77,1],['.aim-button','Apuntar',47,47,.76,.48,1],
  ['.thermal-button','Óptica térmica',48,44,.31,.46,1],['.lamp-button','Linterna',48,44,.225,.32,1],['.inspect-button','Inspeccionar',54,44,.215,.46,1],['.reload-button','Recarga',43,43,.91,.40,1],['.ping-button','Marcador',40,40,.65,.43,1],
  ['.assist-button','Asistencia',40,40,.65,.60,1],['.auto-fire-button','Autodisparo',48,48,.22,.62,1],['.mode-button','Modo de disparo',42,42,.65,.78,1],
- ['weapon-slots','Armas de fuego',200,58,.49,.93,1],['slot-knife','Cuchillo',47,44,.40,.79,1],['slot-grenade','Granada',47,44,.46,.79,1],['slot-molotov','Molotov',47,44,.52,.79,1],['slot-gas','Gas N-09',47,44,.58,.79,1],['slot-antidote','Antídoto',44,105,.34,.86,1],['slot-rc','RC / Rayos cósmicos',48,66,.26,.86,1],['slot-rocket','Lanzacohetes',55,66,.20,.86,1],['slot-airstrike','Apoyo aéreo',55,66,.14,.86,1],['objective-panel','Objetivos',180,110,.79,.38,0],['minimap','Minimapa',108,108,.095,.25,0],
+ ['weapon-slots','Armas de fuego',200,58,.49,.93,1],['slot-knife','Cuchillo',47,44,.40,.79,1],['slot-grenade','Granada',47,44,.46,.79,1],['slot-molotov','Molotov',47,44,.52,.79,1],['slot-gas','Gas N-09',47,44,.58,.79,1],['slot-antidote','Antídoto',44,105,.34,.86,1],['slot-rc','RC / Rayos cósmicos',48,66,.26,.86,1],['slot-rocket','Lanzacohetes',55,66,.20,.86,1],['slot-drone','Dron D-09',52,66,.23,.32,1],['slot-airstrike','Apoyo aéreo',55,66,.14,.86,1],['objective-panel','Objetivos',180,110,.79,.38,0],['minimap','Minimapa',108,108,.095,.25,0],
  ['.weapon-info','Munición',190,65,.85,.19,0],
  ['consumable-slots','Consumibles',118,44,.45,.61,1],['kill-feed','Bajas',250,78,.32,.27,0],
  ['health-bar','Vida',156,30,.28,.88,0],['shield-bar','Escudo',156,30,.28,.80,0],['score-bar','Puntuación',208,34,.50,.07,0],['match-status','Partida',208,28,.50,.15,0],
@@ -63,7 +63,33 @@ export class HUDEditor{
   }
   safeRect(){const box=this.probe.getBoundingClientRect();return{x:box.left,y:box.top,w:Math.max(1,box.width),h:Math.max(1,box.height)};}
   get mode(){return orientation(innerWidth,innerHeight);}
-  defaultValue(item){let x=item.x,y=item.y;if(this.mode==='portrait'){if(item.control){x=(item.id==='joystick'||item.id==='.sprint-button')?.19:item.x;y=item.id==='joystick'?.83:item.id==='.sprint-button'?.64:Math.max(.55,item.y);}const portrait={'.auto-fire-button':[.20,.55],'.ping-button':[.54,.61],'.assist-button':[.54,.70],'.mode-button':[.54,.79],'.aim-button':[.72,.61],'.reload-button':[.91,.50],'.jump-button':[.91,.65],'.slide-button':[.91,.89]};if(item.id==='consumable-slots'){x=.50;y=.74;}if(item.id.startsWith('slot-')){const col=['slot-knife','slot-grenade','slot-molotov','slot-gas'].indexOf(item.id);x=col>=0?.31+col*.13:item.id==='slot-rc'?.08:.15;y=col>=0?.86:.91;}if(item.id==='combat-medal'){x=.81;y=.36;}if(item.id==='combat-chain'){x=.81;y=.48;}if(item.id==='atomic-alert'){x=.5;y=.24;}if(item.id==='objective-panel'){x=.75;y=.28;}if(item.id==='kill-feed'){x=.45;y=.39;}if(item.id==='health-bar'){x=.25;y=.43;}if(item.id==='shield-bar'){x=.75;y=.43;}if(item.id==='score-bar'){x=.5;y=.29;}if(item.id==='match-status'){x=.5;y=.34;}if(portrait[item.id])[x,y]=portrait[item.id];if(item.id==='minimap'){x=.17;y=.17;}if(item.id==='.telemetry'){x=.5;y=.52;}if(item.id==='weapon-slots'){x=.50;y=.95;}if(item.id==='.weapon-info'){x=.76;y=.14;}}else if(!this.touch){if(item.id==='.telemetry'){x=.12;y=.9;}if(item.id==='.weapon-info'){x=.89;y=.9;}}
+  droneSlot(item){
+    // Fit next to the other streaks without moving a single saved control.
+    const r=this.safeRect(),layout=this.items.filter(o=>o.id!==item.id&&o.control).map(o=>{
+      const p=this.value(o);return {id:o.id,x:p.x*r.w,y:p.y*r.h,w:p.scale*o.w,h:p.scale*o.h};
+    });
+    const air=layout.find(o=>o.id==='slot-airstrike')||{x:item.x*r.w,y:item.y*r.h,w:item.w,h:item.h};
+    // The lab picker is a fixed overlay, not one of the draggable slots.
+    // Reserve its footprint and the crosshair, including when the slot is first earned.
+    const labWidth=174;
+    layout.push({x:innerWidth*.24+labWidth/2-(r.x||0),y:innerHeight*.24+18-(r.y||0),w:labWidth,h:36},
+      {x:innerWidth*.5-(r.x||0),y:innerHeight*.5-(r.y||0),w:70,h:58});
+    let best,score=Infinity;
+    for(let j=-3;j<=3;j++)for(let i=-4;i<=4;i++){
+      const x=clamp(air.x+i*(item.w+9),item.w/2,r.w-item.w/2);
+      const y=clamp(air.y+j*(item.h+7),item.h/2,r.h-item.h/2);
+      let cost=i*i+1.4*j*j+(i<0?.25:0);
+      for(const a of layout){
+        const ox=(item.w+a.w)/2+3-Math.abs(x-a.x),oy=(item.h+a.h)/2+3-Math.abs(y-a.y);
+        if(ox>0&&oy>0)cost+=100+ox*oy;
+      }
+      if(cost<score){best={x:x/r.w,y:y/r.h,scale:1,opacity:1};score=cost}
+    }
+    return best;
+  }
+  defaultValue(item){let x=item.x,y=item.y;
+    if(item.id==='slot-drone')return this.droneSlot(item);
+    if(this.mode==='portrait'){if(item.control){x=(item.id==='joystick'||item.id==='.sprint-button')?.19:item.x;y=item.id==='joystick'?.83:item.id==='.sprint-button'?.64:Math.max(.55,item.y);}const portrait={'.auto-fire-button':[.20,.55],'.ping-button':[.54,.61],'.assist-button':[.54,.70],'.mode-button':[.54,.79],'.aim-button':[.72,.61],'.reload-button':[.91,.50],'.jump-button':[.91,.65],'.slide-button':[.91,.89]};if(item.id==='consumable-slots'){x=.50;y=.74;}if(item.id.startsWith('slot-')){const col=['slot-knife','slot-grenade','slot-molotov','slot-gas'].indexOf(item.id);x=col>=0?.31+col*.13:item.id==='slot-rc'?.08:.15;y=col>=0?.86:.91;}if(item.id==='combat-medal'){x=.81;y=.36;}if(item.id==='combat-chain'){x=.81;y=.48;}if(item.id==='atomic-alert'){x=.5;y=.24;}if(item.id==='objective-panel'){x=.75;y=.28;}if(item.id==='kill-feed'){x=.45;y=.39;}if(item.id==='health-bar'){x=.25;y=.43;}if(item.id==='shield-bar'){x=.75;y=.43;}if(item.id==='score-bar'){x=.5;y=.29;}if(item.id==='match-status'){x=.5;y=.34;}if(portrait[item.id])[x,y]=portrait[item.id];if(item.id==='minimap'){x=.17;y=.17;}if(item.id==='.telemetry'){x=.5;y=.52;}if(item.id==='weapon-slots'){x=.50;y=.95;}if(item.id==='.weapon-info'){x=.76;y=.14;}}else if(!this.touch){if(item.id==='.telemetry'){x=.12;y=.9;}if(item.id==='.weapon-info'){x=.89;y=.9;}}
     const anchor=this.store.current[this.mode]['weapon-slots']||(ARSENAL_IDS.includes(item.id)&&item.id!=='weapon-slots'?this.defaultValue(this.items.find(i=>i.id==='weapon-slots')):null);if(anchor&&item.id.startsWith('slot-')){const col=['slot-knife','slot-grenade','slot-molotov','slot-gas'].indexOf(item.id),r=this.safeRect(),scale=anchor.scale||1;x=anchor.x+(col>=0?(col-1.5)*51:item.id==='slot-rc'?-183:-128)*scale/r.w;y=anchor.y-(col>=0?57:23)*scale/r.h;}if(item.id==='slot-atomic'){const r=this.safeRect(),air=this.items.find(v=>v.id==='slot-airstrike'),a=air?this.value(air):{x:.14,y:.65,scale:1};x=a.x;y=a.y+(a.y>.5?-1:1)*(33*a.scale+item.h/2+12)/r.h;}if(item.id==='slot-airstrike'){const r=this.safeRect(),rc=this.items.find(v=>v.id==='slot-rc'),a=rc?this.value(rc):{x:.26,y:.86,scale:1};x=a.x;y=a.y+(a.y>.5?-1:1)*(33*a.scale+item.h/2+12)/r.h;}if(item.id==='slot-rocket'){const r=this.safeRect(),rc=this.items.find(v=>v.id==='slot-rc'),a=rc?this.value(rc):{x:.25,y:.85,scale:1};x=a.x-(48*a.scale/2+item.w/2+8)/r.w;y=a.y;if(x<item.w/2/r.w){x=a.x;y=a.y+(a.y<.5?1:-1)*(66*a.scale/2+item.h/2+8)/r.h;}}if(item.id==='slot-rc'){const anti=this.items.find(v=>v.id==='slot-antidote');if(anti){const a=this.value(anti),r=this.safeRect(),gap=(44*a.scale+item.w)/2+8;x=a.x-gap/r.w;y=a.y;if(x<item.w/2/r.w){x=a.x;y=a.y+(a.y<.5?1:-1)*(105*a.scale/2+item.h/2+8)/r.h;}}}return{x,y,scale:1,opacity:1};}
   value(item){return clampLayout(this.store.current[this.mode][item.id]||this.defaultValue(item),{...item,grouped:this.isArsenal(item)},this.safeRect());}
   isArsenal(item){return this.store.current.arsenalUnified!==false&&ARSENAL_IDS.includes(item?.id);}

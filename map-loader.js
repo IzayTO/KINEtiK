@@ -67,9 +67,10 @@ export async function execute(id,jobs,report=indicate){
 }
 export async function loadLayout(id){
  id=mapKey(id);
- if(id==='galaxy')return plans.galaxy.layout();
- const [layout,{RemoteCar,RC_CONNECT_SECONDS}]=await Promise.all([plans[id].layout(),import('./rc.js')]);
- return {...layout,RemoteCar,RC_CONNECT_SECONDS};
+ const [layout,car,air]=await Promise.all([plans[id].layout(),
+  id==='galaxy'?null:import('./rc.js'),
+  id==='nodo09'||id==='galaxy'?import('./drone.js'):null]);
+ return {...layout,...car,...air};
 }
 export function prepareMap(id,actions){
  const p=plans[mapKey(id)];
@@ -77,7 +78,8 @@ export function prepareMap(id,actions){
  return execute(id,[
   ['Motor y controles',actions.systems],
   ['Plano y sistemas del mapa',async()=>{layout=await loadLayout(id)}],
-  ['Materiales y efectos',async()=>{finish=id==='galaxy'?await p.surface():Object.assign({},...await Promise.all([p.surface(),import('./rc-view.js')]))}],
+  ['Materiales y efectos',async()=>{finish=Object.assign({},...await Promise.all([p.surface(),
+   id==='galaxy'?null:import('./rc-view.js'),layout.StrikeDrone?import('./drone-view.js'):null]))}],
   ...(p.image?[['Imagen de Andrómeda',async()=>{art=await p.image()}]]:[]),
   ['Arquitectura y terreno',()=>{const l=layout.create();l.services={...layout,...finish};if(art)l.diskImage=art;actions.install(l)}],
   ['Colisiones y navegación',actions.nav],

@@ -24,6 +24,7 @@ export class SpecialCombat{
  // Resolve the authoritative hit once, before allocating a cosmetic arrow.
  launch(owner,o,d,results=[]){
   const m=this.match,hit=m.lineTarget(owner,o,d,WEAPONS[6].range);
+  if(hit.drone)m.drone.hit(damageFor('crossbow','torso',hit.distance));
   if(hit.prop)m.reactive.ignite(hit.prop,owner);
   if(hit.actor){
    const target=hit.actor;
@@ -35,8 +36,8 @@ export class SpecialCombat{
   if(!b.active)this.flying++;
   b.near=owner.human?m.world.query(o.x,o.z,6):null;
   b.active=true;b.owner=owner;b.travel=0;b.age=0;b.duration=Math.max(.008,Math.min(hit.actor ? .16 : .36,hit.distance/speed));
-  b.embed=!hit.actor&&!hit.prop&&hit.distance<WEAPONS[6].range;
-  b.impact=!!hit.actor||!!hit.prop||b.embed;
+  b.embed=!hit.actor&&!hit.drone&&!hit.prop&&hit.distance<WEAPONS[6].range;
+  b.impact=!!hit.actor||!!hit.prop||hit.drone||b.embed;
   Object.assign(b.p,o);Object.assign(b.prev,o);Object.assign(b.start,o);
   Object.assign(b.end,hit.point);Object.assign(b.dir,d);
   // Compensating launch angle: same gravity, exact endpoints. Flatten the
@@ -73,6 +74,11 @@ export class SpecialCombat{
   at(jet.end,o,d,range);
   const limit=obstruction(near,o,jet.end)*range;
   jet.length=limit;
+  if(m.drone?.active&&m.enemy(a,m.player)){
+   const q=m.drone.body,x=q.x-o.x,y=q.y-o.y,z=q.z-o.z,u=x*d.x+y*d.y+z*d.z;
+   if(u>0&&u<=limit&&x*x+y*y+z*z-u*u<(.5+u*.128)**2&&obstruction(near,o,q)>.99999)
+    m.drone.hit(flame.dps*flame.interval);
+  }
   const prop=m.reactive.hit(o,jet.end,limit,range);if(prop)m.reactive.ignite(prop,a);
   // Independently clip the eight outside generators of the jet against cover.
   const r=Math.hypot(d.x,d.z)||1,rx=-d.z/r,rz=d.x/r;

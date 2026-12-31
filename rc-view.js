@@ -9,7 +9,7 @@ export function carModel(){const root=new T.Group(),wheels=[],mat=new Map();cons
 export class RCView{
  constructor(view){this.view=view;this.model=carModel();view.scene.add(this.model);this.model.visible=false;this.botModel=null;this.angle=0;this.position=new T.Vector3();this.cameraPosition=new T.Vector3();this.wasActive=false;this.timer=0;}
  thumbnail(){return modelThumbnail(this.model);}
- update(dt,alpha){const v=this.view,r=v.match?.remote;if(!r)return;this.model.visible=r.active;
+ update(dt,alpha){const v=this.view,r=v.match?.car;if(!r)return;this.model.visible=r.active;
   const botCar=v.match.botRemote;
   if(botCar.active){
    if(!this.botModel){

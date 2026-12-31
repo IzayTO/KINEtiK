@@ -17,7 +17,7 @@ export class Accolades{
   else if(!source.body.grounded)this.medal('air','EN EL AIRE','Baja sin tocar suelo','wing',2);
   if(options.distance>=35&&['rifle','shotgun','pistol','sniper','revolver','crossbow'].includes(weapon))this.medal('distance','LARGA DISTANCIA',Math.round(options.distance)+' metros','cross',3);
   if(source.health<=20)this.medal('survivor','AL LÍMITE','Con la vida justa','shield',6);
-  if(['grenade','rocket','rc','airstrike'].includes(weapon))this.medal('blast','DEMOLICIÓN','Baja explosiva','burst',3);
+  if(['grenade','rocket','rc','airstrike','drone'].includes(weapon))this.medal('blast','DEMOLICIÓN','Baja explosiva','burst',3);
  }
  objective(e){if(e.actor!==0)return;const def={capture:['ABANDERADO','Bandera asegurada','flag'],'zone-captured':['TERRITORIO','Zona bajo control','flag'],'zone-defended':['MURALLA','Posición defendida','shield'],'kill-confirmed':['SIN CABOS SUELTOS','Baja confirmada','star'],'kill-denied':['RESCATE','Estrella recuperada','star']};if(def[e.type])this.medal(e.type,...def[e.type],3);}
 }

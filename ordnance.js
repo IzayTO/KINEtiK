@@ -54,6 +54,7 @@ export class Ordnance{
   if(this.match.gunGame&&(action.gunToken!==a.arsenal.gunToken||action.kind!==a.held))return;
   const p=this.projectiles.find(p=>!p.active);if(!p)return;const state=launchState(a,action.yaw,action.pitch);if(action.kind==='rocket'){const cp=Math.cos(action.pitch);state.vx=-Math.sin(action.yaw)*cp*52;state.vy=Math.sin(action.pitch)*52;state.vz=-Math.cos(action.yaw)*cp*52;}Object.assign(p,state,{previous:{x:state.x,y:state.y,z:state.z},active:true,gunToken:action.gunToken,design:action.design,id:++this.serial,kind:action.kind,owner:a,born:this.match.time,spin:a.id*.7});if(action.kind==='rocket')this.match.nuclear?.recordUse('rocket',a);a.arsenal.lastUsed=action.kind;a.equipment[action.kind]--;this.match.gunGame?.released(a,action.kind);action.released=true;this.match.events.push({type:action.kind==='rocket'?'rocket-shot':'throw',actor:a.id,kind:action.kind,position:pos(a)});this.match.hear(a,12,'throw');}
  createArea(p){if(p.kind==='dummy'){this.match.placeDummy(p,p.design);return;}const z=this.areas.find(z=>!z.active);if(!z)return;const f=floorAt(this.match.world,p),kind=p.kind;Object.assign(z,{active:true,id:++this.serial,kind,owner:p.owner,gunToken:p.gunToken,x:p.x,y:kind==='grenade'?p.y:(f?.y??p.y),z:p.z,floor:f?.c,start:this.match.time,seed:p.id*2.399,nextDamage:0,nextSound:0});
+ if(kind==='grenade')this.match.drone?.blast(p.owner,p,7,220);
  if(kind==='rocket'){z.impact={x:p.x,y:p.y,z:p.z};this.rocketBlast(p);}
  this.match.events.push({type:kind==='rocket'?'rocket-explosion':kind==='grenade'?'explosion':kind==='molotov'?'glass':'gas',actor:p.owner.id,position:{x:z.x,y:z.y,z:z.z}});
  this.match.sounds.push({id:p.owner.id,team:p.owner.team,x:z.x,y:z.y,z:z.z,radius:kind==='grenade'?32:kind==='molotov'?16:8,kind,expires:this.match.time+.7,stamp:this.match.time});if(this.match.sounds.length>40)this.match.sounds.shift();
@@ -66,7 +67,7 @@ export class Ordnance{
   for(const a of this.match.actors)if(a!==owner)yield a;
   yield owner;
  }
- rocketBlast(p){const m=this.match,o={x:p.x,y:p.y,z:p.z};for(const a of this.blastTargets(p.owner)){if(!this.affects(p.owner,a))continue;const q=pos(a),d=Math.hypot(q.x-o.x,q.z-o.z,Math.max(0,Math.abs(a.body.y-o.y)-.3));if(d>20||obstruction(m.world.colliders,o,q)<.999)continue;m.damage(a,d<=16+1e-9?1000:175*(20-d)/4,p.owner,'rocket',{self:true,gunToken:p.gunToken,nonlethal:d>16+1e-9,position:o});}}
+ rocketBlast(p){const m=this.match;m.drone?.blast(p.owner,p,16,450);const o={x:p.x,y:p.y,z:p.z};for(const a of this.blastTargets(p.owner)){if(!this.affects(p.owner,a))continue;const q=pos(a),d=Math.hypot(q.x-o.x,q.z-o.z,Math.max(0,Math.abs(a.body.y-o.y)-.3));if(d>20||obstruction(m.world.colliders,o,q)<.999)continue;m.damage(a,d<=16+1e-9?1000:175*(20-d)/4,p.owner,'rocket',{self:true,gunToken:p.gunToken,nonlethal:d>16+1e-9,position:o});}}
  affects(source,a){return a.alive&&(source===a||this.match.enemy(source,a));}
  inside(z,a){if(!this.affects(z.owner,a))return false;const p=a.body,angle=Math.atan2(p.z-z.z,p.x-z.x),r=z.kind==='molotov'?fireRadius(z,this.match.time,angle):2.5;
  if(distance(p,z)>r||Math.abs(p.y-z.y)>(z.kind==='gas'?2.5:1.2))return false;
@@ -78,7 +79,7 @@ export class Ordnance{
   const action=a.throwAction;if(action){if(!a.alive){a.throwAction=null;a.held=null;}else{if(!action.released&&time>=action.release)this.release(a,action);if(time>=action.end){a.throwAction=null;if(!m.gunGame&&(!a.equipment[action.kind]||!a.human)){a.held=null;a.arsenal.select(a.arsenal.firstGun);}}}}
  }
  for(const p of this.projectiles){if(!p.active)continue;p.previous.x=p.x;p.previous.y=p.y;p.previous.z=p.z;
-  if(p.kind==='rocket'){const v=Math.hypot(p.vx,p.vy,p.vz),ray={x:p.vx/v,y:p.vy/v,z:p.vz/v},target=m.lineTarget(p.owner,p,ray,v*dt);if(target.actor||target.prop){if(target.prop)m.reactive.ignite(target.prop,p.owner);Object.assign(p,target.point);this.createArea(p);p.active=false;continue;}}
+  if(p.kind==='rocket'){const v=Math.hypot(p.vx,p.vy,p.vz),ray={x:p.vx/v,y:p.vy/v,z:p.vz/v},target=m.lineTarget(p.owner,p,ray,v*dt);if(target.actor||target.prop||target.drone){if(target.prop)m.reactive.ignite(target.prop,p.owner);Object.assign(p,target.point);this.createArea(p);p.active=false;continue;}}
   const hit=advanceProjectile(m.world,p,dt,p.kind==='rocket'?0:m.params.gravity);if(hit){this.createArea(p);p.active=false;continue;}
   if(time-p.born>(p.kind==='rocket'?8:THROW_LIFETIME)||p.y< -4){p.active=false;}
  }

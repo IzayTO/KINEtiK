@@ -17,3 +17,53 @@ button{transition:background-color .16s,border-color .16s,color .16s,transform .
 @media(prefers-reduced-motion:reduce){.home-action,.mode-cards button,.tab-content:not([hidden]),#match-config:not([hidden]),#welcome:before{animation:none}button{transition:none}}
 
 #rc-underlay{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}#game{will-change:clip-path}.reference-view #rc-underlay{display:none!important}
+
+/* D-09. Keep the pilot's saved joystick and button layout in flight. */
+#slot-drone.field-slot svg{position:absolute;width:94%;height:62%;inset:19% 3%;pointer-events:none}
+#slot-drone.field-slot b{left:0;right:0;text-align:center;font:700 7px system-ui;letter-spacing:.5px}
+#slot-drone.field-slot .quantity{color:#ffcf64}
+.drone-active:not(.hud-editing) #hud>.hud-shell:not([data-hud="Menú"]):not([data-hud="Alarma atómica"]):not([data-hud="Bajas"]),
+.drone-active:not(.hud-editing) #hud>:not(.hud-shell):not(#drone-monitor):not(#toast):not(#death-feedback),
+.drone-active:not(.hud-editing) #touch-controls>.hud-shell:not([data-hud="Joystick"]):not([data-hud="Sprint"]):not([data-hud="Salto"]):not([data-hud="Disparo"]):not([data-hud="Deslizamiento"]),
+.drone-active #map-button,.drone-active #lab-tools{display:none!important}
+.drone-active .slide-button svg{visibility:hidden}
+.drone-active .slide-button:before{content:'↓';position:absolute;inset:4px 0 auto;text-align:center;font:600 26px system-ui}
+#drone-monitor{position:fixed;inset:0;z-index:3;overflow:hidden;pointer-events:none;color:#f3f7fa;
+  --link:#9cf2e1;--alert:#ffcb45;--sx:calc(var(--game-safe-left,0px) + 10px);--sy:calc(var(--game-safe-top,0px) + 9px);
+  font:600 10px/1.25 system-ui;letter-spacing:1.1px;font-variant-numeric:tabular-nums}
+#drone-monitor .d09-status,#drone-monitor .d09-telemetry,#drone-monitor .d09-salvo{
+  position:absolute;background:linear-gradient(107deg,#0e151eef,#182330b8);border:1px solid #afc0cf44;
+  border-radius:4px;padding:7px 10px;box-shadow:0 2px 7px #06080d24}
+#drone-monitor :is(.d09-status,.d09-telemetry,.d09-salvo)>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#drone-monitor b{font-size:12px;letter-spacing:.45px}
+#drone-monitor .d09-status{top:var(--sy);left:50%;width:clamp(116px,19vw,160px);transform:translateX(-50%)}
+#drone-monitor .d09-status span{color:var(--alert);letter-spacing:1.9px}
+#drone-monitor .d09-status b{font-size:14px}
+#drone-monitor i,#drone-monitor u{display:block;height:3px;background:#adbfcd42}
+#drone-monitor i{margin-top:4px}
+#drone-monitor u{transform-origin:left;background:var(--link)}
+#drone-monitor #d09-shield-bar{background:#7ac5ff}
+#drone-monitor #d09-battery{background:var(--alert)}
+#drone-monitor .d09-telemetry{top:var(--sy);left:var(--sx);width:clamp(105px,17vw,146px);font-size:9px}
+#drone-monitor .d09-telemetry i{margin-bottom:6px}
+#drone-monitor .d09-pilot{border-top:1px solid #ffffff24;padding-top:4px;color:#c4cfda}
+#drone-monitor .d09-salvo{bottom:calc(var(--game-safe-bottom,0px) + 9px);left:50%;transform:translateX(-50%);min-width:157px;text-align:center}
+#drone-monitor .d09-salvo b{font-size:10px;color:var(--alert)}
+#drone-monitor .d09-salvo small{display:block;margin-top:5px;font-size:8px;color:#ccd7e2;white-space:pre}
+#d09-rounds{display:flex;gap:3px;transform:skewX(-16deg)}
+#drone-monitor #d09-rounds i{height:9px;width:11px;margin:0;background:var(--alert)}
+#drone-monitor.spent #d09-rounds i{background:#8191a2}
+#drone-monitor.spent .d09-salvo b{color:#e0e6ed}
+#drone-monitor.low .d09-status b,#drone-monitor.pilot-hit .d09-pilot,#drone-monitor.hit .d09-telemetry{color:#ff857c}
+#drone-monitor.hit .d09-telemetry{border-color:#ff8271}
+#drone-monitor .d09-sight{position:absolute;width:clamp(48px,14vh,84px);top:50%;left:50%;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 1px #000a)}
+#drone-monitor.locked .d09-sight{color:var(--alert)}
+#drone-monitor .d09-target{position:absolute;left:-13px;top:-16px;width:26px;height:32px;color:var(--alert);
+  border:1px solid currentColor;box-shadow:inset 0 0 0 1px #1a100a80,0 0 1px #04090c;background:#ffb9220c}
+#drone-monitor .d09-target:before,#drone-monitor .d09-target:after{content:'';position:absolute;left:50%;border:4px solid transparent;transform:translateX(-50%);border-top-color:currentColor;top:-8px}
+#drone-monitor .d09-target:after{top:0;border-width:2px}
+#drone-monitor .d09-target span{position:absolute;top:100%;left:50%;transform:translateX(-50%);font-size:9px;padding:1px 4px;color:#181714;background:var(--alert);white-space:nowrap;letter-spacing:.3px}
+#drone-monitor .d09-guide{position:absolute;bottom:12px;left:var(--sx);text-shadow:0 1px 3px #000}
+.touch #drone-monitor .d09-guide{display:none}
+@media (max-width:820px),(pointer:coarse){#drone-monitor .d09-guide{display:none}}
+@media (max-width:480px){#drone-monitor .d09-status{width:105px}#drone-monitor .d09-telemetry{padding:6px}}

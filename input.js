@@ -17,7 +17,7 @@ export class Input {
       if(e.code==='KeyP'||e.code==='Tab'){e.preventDefault();onPause(true);return;}
       if(!this.active)return;
       if(e.code==='Home'&&!e.repeat)onReset();
-      const action={BracketLeft:'dummy-prev',BracketRight:'dummy-next',KeyY:'equip-dummy',KeyO:'thermal',KeyL:'flashlight',KeyI:'inspect',KeyK:'atomic',KeyJ:'airstrike',KeyX:'rc',KeyU:'equip-rocket',KeyG:'equip-grenade',KeyT:'equip-molotov',KeyN:'equip-gas',KeyV:'antidote',KeyR:'reload',KeyQ:'ping',KeyB:'mode',KeyH:'assist',KeyF:'autofire',Digit4:'bandage',Digit5:'mini',Digit1:'slot0',Digit2:'slot1',Digit3:'slot2',Digit6:'slot3',Digit7:'slot4',KeyZ:'scope-zoom'}[e.code];if(action&&!e.repeat)this.actions.push(action);
+      const action={BracketLeft:'dummy-prev',BracketRight:'dummy-next',KeyY:'equip-dummy',KeyO:'thermal',KeyL:'flashlight',KeyI:'inspect',KeyK:'atomic',KeyJ:'airstrike',KeyX:'rc',KeyM:'drone',KeyU:'equip-rocket',KeyG:'equip-grenade',KeyT:'equip-molotov',KeyN:'equip-gas',KeyV:'antidote',KeyR:'reload',KeyQ:'ping',KeyB:'mode',KeyH:'assist',KeyF:'autofire',Digit4:'bandage',Digit5:'mini',Digit1:'slot0',Digit2:'slot1',Digit3:'slot2',Digit6:'slot3',Digit7:'slot4',KeyZ:'scope-zoom'}[e.code];if(action&&!e.repeat)this.actions.push(action);
       if(e.code==='Space'&&!e.repeat)this.jumpQueued=true;
       if(['KeyC','ControlLeft','ControlRight'].includes(e.code)&&!e.repeat)this.slideQueued=true;
       this.keys.add(e.code);
@@ -118,7 +118,7 @@ export class Input {
       button.addEventListener('pointerdown',e=>{
         if(!this.active)return;e.preventDefault();e.stopPropagation();capture(button,e.pointerId);this.buttons.set(e.pointerId,action);
         button.classList.add('pressed');
-        if(action.startsWith('equip-')||['thermal','flashlight','inspect','atomic','airstrike','rc','antidote','reload','ping','assist','mode','autofire','bandage','mini','slot0','slot1','slot2','slot3','slot4','scope-zoom'].includes(action))this.actions.push(action);
+        if(action.startsWith('equip-')||['thermal','flashlight','inspect','atomic','airstrike','rc','drone','antidote','reload','ping','assist','mode','autofire','bandage','mini','slot0','slot1','slot2','slot3','slot4','scope-zoom'].includes(action))this.actions.push(action);
         if(action==='jump'){this.jumpQueued=true;this.crouchToggle=false;}
         if(action==='slide'){this.slideQueued=!!this.airborne||this.params.contextualSlide&&(this.speed||0)>=5.4;if(!this.airborne&&(!this.params.contextualSlide || (this.speed||0)<5.4))this.crouchToggle=!this.crouchToggle;else this.crouchToggle=false;}
         if(action==='sprint'){this.sprintToggle=!this.sprintToggle;this.crouchToggle=false;button.classList.toggle('selected',this.sprintToggle);}
@@ -178,7 +178,16 @@ export class Input {
     const jump=this.jumpQueued,slide=this.slideQueued;if(consume){this.jumpQueued=false;this.slideQueued=false;}
     const fireRelease=this.releaseQueued;const fireStart=this.fireQueued,actions=consume?this.actions.splice(0):this.actions.slice();if(consume){this.fireQueued=false;this.releaseQueued=null;}
     this.x=x;this.z=z;
-    return {x,z,fireStart,fireRelease,actions,yaw:this.yaw,pitch:this.pitch,jump,slide,
+    let lift=0;
+    if(this.remoteMode){
+      let up=k.has('Space')||jump,down=k.has('KeyC')||k.has('ControlLeft')||k.has('ControlRight');
+      for(const action of this.buttons.values()){
+        if(action==='jump')up=true;
+        if(action==='slide')down=true;
+      }
+      lift=Number(up)-Number(down);
+    }
+    return {x,z,lift,fireStart,fireRelease,actions,yaw:this.yaw,pitch:this.pitch,jump,slide,
       crouch:this.crouchToggle||k.has('KeyC')||k.has('ControlLeft')||k.has('ControlRight'),
       sprint:this.sprintToggle||k.has('ShiftLeft')||k.has('ShiftRight')||(this.params.autoSprint&&l>0.86),
       walk:k.has('AltLeft')||k.has('AltRight'),aim:this.aiming,fire:this.firing,
