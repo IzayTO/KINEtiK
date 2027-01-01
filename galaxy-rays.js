@@ -2,17 +2,16 @@ import {contains} from './galaxy.js';
 import {sheltered} from './galaxy-meteors.js';
 import {clamp} from './physics.js';
 
-const epsilon=1e-7,warning=5,impactEnd=warning+5;
+const warning=5,impactEnd=warning+5;
 export const fronts=[.20,.37,.54,.71];
 // No shared ping or target event. A spectator may only ask for the publicly
 // visible island. The simulation retains the private order until it expires.
 export class CosmicRays{
  #island=null;
  #owner=null;
- #exposure=new Map();
  constructor(match){this.m=match;this.reset()}
  reset(){
-  this.#owner=this.#island=null;this.#exposure.clear();this.start=0;this.last=0;
+  this.#owner=this.#island=null;this.start=0;
   this.kickAt=-Infinity;this.strength=0;
  }
  get active(){return this.#island!==null}
@@ -52,7 +51,7 @@ export class CosmicRays{
   if(!Number.isInteger(id)||id<1||id>7)return false;
   const m=this.m;
   this.#island=m.level.islands[id-1];this.#owner=a;
-  this.start=this.last=m.time;this.#exposure.clear();
+  this.start=m.time;
   a.rayCharges--;a.spawnUntil=Math.min(a.spawnUntil,m.time);
   m.nuclear.recordUse('rays',a);
   return true;
@@ -61,26 +60,16 @@ export class CosmicRays{
   if(!this.active)return;
   const m=this.m,age=this.age;
   if(m.ended||age>=14){this.reset();return}
-  // Integrate only the intersection with [start+5,start+10]. Include the
-  // final fixed step at t=10, never a gratuitous tick on entry.
-  const dt=Math.min(m.time,this.start+impactEnd)-Math.max(this.last,this.start+warning);
-  this.last=m.time;
-  if(dt<=0)return;
+  if(!this.impact)return;
   const r=this.#island,owner=this.#owner,lab=m.config.mode==='lab';
+  // Test every fixed step, including entry and the exact leading edge at 5 s.
+  // Preserve the existing combat transaction, kill credit and protection rules.
   for(const a of m.actors){
    const p=a.body;
-   // Mounting a line doesn't skip a hit above the island. Its temporary
-   // shield participates in the same single damage transaction.
    if(!a.alive||(!m.enemy(owner,a)&&!(lab&&owner===a))||m.time<a.spawnUntil||
-      !contains(r,p.x,p.z)||p.y<r.y-3||sheltered(m,p,p.height)){
-    this.#exposure.delete(a);continue;
-   }
-   let time=(this.#exposure.get(a)||0)+dt;
-   while(time+epsilon>=1&&a.alive){
-    time=Math.max(0,time-1);
-    m.damage(a,120,owner,'rays',{self:lab,position:{x:p.x,y:r.y+46,z:p.z}});
-   }
-   if(a.alive)this.#exposure.set(a,time);else this.#exposure.delete(a);
+      !contains(r,p.x,p.z)||p.y<r.y-3||sheltered(m,p,p.height))continue;
+   const lethal=Math.max(1000,Math.ceil(a.health+a.shield+(a.magnetic||0)));
+   m.damage(a,lethal,owner,'rays',{self:lab,position:{x:p.x,y:r.y+46,z:p.z}});
   }
  }
  meteor(p){

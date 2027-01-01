@@ -39,6 +39,7 @@ const varying=`
 const header=`
  uniform sampler2D ydOpen,ydWear,ydTraffic,ydType;
  uniform vec3 ydStains;
+ uniform vec4 ydStrike;
  uniform float ydWet,ydNight,ydStorm,ydGloss;
  float ydLine(float u,float halfWidth){
   float width=max(fwidth(u),.00025);
@@ -265,9 +266,20 @@ export function yardMaterial(uniforms){
   s.fragmentShader=varying+header+s.fragmentShader
    .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+finish)
    .replace('#include <lights_fragment_begin>',direct)
-   .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.indirectDiffuse*=ydSky;');
+   .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+    reflectedLight.indirectDiffuse*=ydSky;
+    // One shared, short-lived impact source. No extra light variants or passes.
+    if(ydStrike.w>0.){
+     vec3 radial=ydStrike.xyz-ydPos;
+     float r2=dot(radial,radial);
+     float fall=max(0.,1.-r2/196.);
+     float facing=max(0.,dot(normalize(ydFace),radial)*inversesqrt(.01+r2));
+     vec3 irradiance=vec3(1.,.365,.077)*ydStrike.w*fall*fall/(1.+.078*r2);
+     reflectedLight.directDiffuse+=irradiance*(.11+facing)*diffuseColor.rgb;
+     reflectedLight.directSpecular+=irradiance*pow(facing,6.)*(.09+.21*ydWet);
+    }`);
  };
- mat.customProgramCacheKey=()=>'n09-machinery-r1';
+ mat.customProgramCacheKey=()=>'n09-machinery-r2';
  return mat;
 }
 

@@ -23,7 +23,7 @@ button{transition:background-color .16s,border-color .16s,color .16s,transform .
 #slot-drone.field-slot b{left:0;right:0;text-align:center;font:700 7px system-ui;letter-spacing:.5px}
 #slot-drone.field-slot .quantity{color:#ffcf64}
 .drone-active:not(.hud-editing) #hud>.hud-shell:not([data-hud="Menú"]):not([data-hud="Alarma atómica"]):not([data-hud="Bajas"]),
-.drone-active:not(.hud-editing) #hud>:not(.hud-shell):not(#drone-monitor):not(#toast):not(#death-feedback),
+.drone-active:not(.hud-editing) #hud>:not(.hud-shell):not(#drone-monitor):not(#ally-indicators):not(#toast):not(#death-feedback),
 .drone-active:not(.hud-editing) #touch-controls>.hud-shell:not([data-hud="Joystick"]):not([data-hud="Sprint"]):not([data-hud="Salto"]):not([data-hud="Disparo"]):not([data-hud="Deslizamiento"]),
 .drone-active #map-button,.drone-active #lab-tools{display:none!important}
 .drone-active .slide-button svg{visibility:hidden}
@@ -67,3 +67,23 @@ button{transition:background-color .16s,border-color .16s,color .16s,transform .
 .touch #drone-monitor .d09-guide{display:none}
 @media (max-width:820px),(pointer:coarse){#drone-monitor .d09-guide{display:none}}
 @media (max-width:480px){#drone-monitor .d09-status{width:105px}#drone-monitor .d09-telemetry{padding:6px}}
+
+.drone-active #ally-indicators{display:block;z-index:4}
+.drone-active #ally-indicators .ally-arrow{color:#91e2ff;text-shadow:0 1px 3px #00133c,0 0 4px #005bcb}
+#d09-thermal{pointer-events:auto;touch-action:none;position:absolute;top:calc(var(--sy) + 43px);left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:6px;height:44px;padding:0 10px;background:#081424cc;border:1px solid #a5d5ff52;border-radius:6px;color:#e0f8ff;font:700 9px system-ui;letter-spacing:1px}
+#d09-thermal svg{width:17px;height:17px}
+#d09-thermal small{border:1px solid #ffffff60;padding:2px 4px;border-radius:3px}
+.touch #d09-thermal small{display:none}
+#d09-thermal[aria-pressed=true]{border-color:#62f1ff;background:#07326fe8;color:#a2f7ff}
+#drone-monitor.infrared{--link:#73f6ff;--alert:#ffeb75;box-shadow:inset 0 0 5vmin #011c5277}
+#drone-monitor.infrared .d09-target{background:transparent}
+@media(orientation:landscape) and (max-height:490px){#d09-thermal{top:var(--sy);left:calc(50% - clamp(64px,10vw,85px));transform:translateX(-100%)}}
+@media(orientation:landscape) and (max-width:680px){#d09-thermal{top:calc(var(--sy) + 43px);left:50%;transform:translateX(-50%)}}
+
+#slot-thor.field-slot svg{position:absolute;width:91%;height:58%;inset:21% 5%;pointer-events:none}
+#slot-thor.field-slot b{left:0;right:0;text-align:center;font:700 7px system-ui;letter-spacing:.5px}
+#slot-thor.field-slot .quantity{color:#ffbe70}
+#strike-panel.thor-console #strike-count{color:#ffc484;font-variant-numeric:tabular-nums}
+.thor-console #strike-count:after{content:"";display:block;height:4px;width:100%;margin-top:7px;border-radius:3px;background:linear-gradient(to right,#ffad47 var(--ink-left),#ffffff29 var(--ink-left))}
+.thor-console .strike-map-wrap>i{pointer-events:none}
+.thor-console #strike-map{touch-action:none;-webkit-touch-callout:none}

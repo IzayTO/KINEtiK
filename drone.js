@@ -2,7 +2,8 @@
 import {clamp,circleContact,surfaceY} from './physics.js';
 import {angleDelta,obstruction} from './navigation.js';
 
-export const DRONE_STREAK=20, DRONE_TIME=30, RELOAD=2.5, BLAST=3.5;
+export const DRONE_STREAK=20, DRONE_TIME=30, RELOAD=1.5, BLAST=3.5;
+const PORT_ORDER=[2,0,1,3], CONE_SQ=.75; // cos²(30°)
 const HULL=.91, HALF=.39, RANGE=136, SPEED=62;
 const vec=()=>({x:0,y:0,z:0});
 function set(p,x,y,z){p.x=x;p.y=y;p.z=z;return p}
@@ -19,18 +20,20 @@ export class StrikeDrone{
  constructor(match){
   this.m=match;this.owner=match.player;this.serial=0;
   this.body={...vec(),previous:vec(),height:HALF*2,speed:0};
-  this.command={};this.left=vec();this.right=vec();this.eye=vec();this.forward=vec();this.boom=vec();
+  this.command={};this.left=vec();this.right=vec();this.eye=vec();this.forward=vec();this.fix=vec();this.aspect=0;
   this.tmp=vec();this.end=vec();this.aimPoint=vec();
   this.bounds=match.level.bounds||{minX:-48,maxX:48,minZ:-48,maxZ:48};
-  this.missiles=Array.from({length:3},(_,i)=>missile(i));
-  this.locks=[null,null,null];this.scores=new Float64Array(3);
+  this.missiles=Array.from({length:4},(_,i)=>missile(i));
+  this.locks=[null,null,null,null];this.scores=new Float64Array(4);
+  this.visibleAllies=new Set();
   this.reset();
  }
  reset(){
   this.active=false;this.reason='';this.reloadAt=this.inFlight=0;
   this.local=null;
+  this.visibleAllies.clear();this.thermal=false;this.manualUntil=0;this.focusSince=0;
   this.savedPitch=this.savedYaw=this.roll=this.nod=0;this.locks.fill(null);
-  for(const p of this.missiles){p.active=false;p.target=null;p.near=null}
+  for(const p of this.missiles){p.active=false;p.target=null;p.near=null;p.contact=-Infinity}
  }
  get engaged(){return this.active}
  get ready(){return this.active}
@@ -41,7 +44,7 @@ export class StrikeDrone{
   return m.running&&!m.staging&&!m.ended&&!m.gunGame&&a.alive&&a.droneCharges>0&&
    !m.remote.engaged&&!this.inFlight&&!a.ride&&!a.absorption&&!a.throwAction&&!a.opening&&!m.nuclear.restricted;
  }
- // Cache a neighbourhood wider than the hull and the chase camera.
+ // Cache a neighbourhood wider than the hull.
  // Rebuild only after the craft has moved a full metre.
  nearby(){
   const p=this.body;
@@ -87,7 +90,7 @@ export class StrikeDrone{
  }
  stop(reason){
   if(!this.active)return;
-  this.active=false;this.reason=reason;this.locks.fill(null);
+  this.active=false;this.reason=reason;this.locks.fill(null);this.thermal=false;this.visibleAllies.clear();
   // Already launched ordnance continues ballistically without a data link.
   for(const p of this.missiles){p.target=null;p.proximity=false}
   this.m.events.push({type:'drone-end',actor:this.owner.id,reason});
@@ -96,7 +99,9 @@ export class StrikeDrone{
   const c=this.command;
   c.x=input.x||0;c.z=input.z||0;c.lift=input.lift||0;c.sprint=!!input.sprint;
   c.fire=!!(input.fireStart||input.fire);
-  this.yaw=input.yaw;this.pitch=clamp(input.pitch,-1.48,1.35);
+  const pitch=clamp(input.pitch,-1.48,1.35);
+  if(Math.abs(input.yaw-this.yaw)+Math.abs(pitch-this.pitch)>.00015)this.manualUntil=this.m.time+.105;
+  this.yaw=input.yaw;this.pitch=pitch;
  }
  move(dt){
   const p=this.body,c=this.command,cs=Math.cos(this.yaw),sn=Math.sin(this.yaw);
@@ -118,18 +123,13 @@ export class StrikeDrone{
   }
   p.speed=Math.hypot(p.vx,p.vy,p.vz);
  }
- camera(dt=0){
+ camera(){
   const p=this.body,sy=Math.sin(this.yaw),cy=Math.cos(this.yaw),sp=Math.sin(this.pitch),cp=Math.cos(this.pitch);
+  // The outer hit volumes stay active for incoming fire in first person.
   set(this.left,p.x-.56*cy,p.y,p.z+.56*sy);
   set(this.right,p.x+.56*cy,p.y,p.z-.56*sy);
-  const d=set(this.forward,-sy*cp,sp,-cy*cp);
-  const b=set(this.boom,-d.x*3.35+sy*sp*.92,-d.y*3.35+cp*.92,-d.z*3.35+cy*sp*.92);
-  const end=set(this.end,p.x+b.x,p.y+b.y,p.z+b.z);
-  const f=obstruction(this.local,p,end);
-  const safe=f>=1?1:Math.max(0,f-.08);
-  // Retract immediately at obstacles, ease back out when the wall ends.
-  this.zoom=dt&&safe>this.zoom ? safe-(safe-this.zoom)*Math.exp(-10*dt) : safe;
-  set(this.eye,p.x+b.x*this.zoom,p.y+b.y*this.zoom,p.z+b.z*this.zoom);
+  set(this.forward,-sy*cp,sp,-cy*cp);
+  copy(this.eye,p);
  }
  clear(a,b){
   const m=this.m;
@@ -137,39 +137,66 @@ export class StrikeDrone{
  }
  valid(a){return a?.alive&&this.m.enemy(this.owner,a)&&this.m.time>=a.spawnUntil}
  scan(){
-  const m=this.m,d=this.forward,e=this.eye,locks=this.locks,scores=this.scores;
-  this.nextScan=m.time+.1;locks.fill(null);scores.fill(Infinity);
+  const m=this.m,d=this.forward,e=this.eye,locks=this.locks,scores=this.scores,prev=locks[0];
+  const sy=Math.sin(this.yaw),cy=Math.cos(this.yaw);
+  const halfWidth=Math.tan((m.params.droneFov??100)*Math.PI/360);
+  this.nextScan=m.time+.075;locks.fill(null);scores.fill(Infinity);this.visibleAllies.clear();
   for(const a of m.actors){
-   if(!this.valid(a))continue;
+   if(a===this.owner||!a.alive)continue;
    const t=chest(this.tmp,a),x=t.x-e.x,y=t.y-e.y,z=t.z-e.z;
    const front=x*d.x+y*d.y+z*d.z,dist2=x*x+y*y+z*z;
-   if(front<.2||dist2>RANGE*RANGE||front*front<dist2*.89)continue;
-   const rank=1-front*front/dist2+dist2*.00000065;
-   if(rank>=scores[2]||!this.clear(this.body,t)||!this.clear(e,t))continue;
-   let i=2;
+   if(front<.2)continue;
+   if(!m.enemy(this.owner,a)){
+    if(this.clear(e,t))this.visibleAllies.add(a);
+    continue;
+   }
+   if(m.time<a.spawnUntil||dist2>RANGE*RANGE||front*front<dist2*CONE_SQ)continue;
+   // Keep the cone inside the current projection on narrow or very wide displays.
+   if(this.aspect){
+    const side=cy*x-sy*z,vertical=y*Math.cos(this.pitch)+(sy*x+cy*z)*d.y;
+    if(Math.abs(side)>front*halfWidth||Math.abs(vertical)*this.aspect>front*halfWidth)continue;
+   }
+   const rank=1-front*front/dist2+dist2*.000003-(a===prev ? .011 : 0);
+   if(rank>=scores[3]||!this.clear(e,t))continue;
+   let i=3;
    while(i>0&&rank<scores[i-1]){scores[i]=scores[i-1];locks[i]=locks[i-1];i--}
    scores[i]=rank;locks[i]=a;
   }
+  if(prev!==locks[0])this.focusSince=m.time;
+  if(locks[0])chest(this.fix,locks[0]);
+ }
+ assist(dt){
+  const a=this.locks[0],now=this.m.time;
+  if(!this.valid(a)||now<this.manualUntil)return;
+  // Only use the last visible fix. Ease in after a hand movement or lock change.
+  const age=now-Math.max(this.manualUntil,this.focusSince);
+  const x=this.fix.x-this.eye.x,y=this.fix.y-this.eye.y,z=this.fix.z-this.eye.z;
+  const dy=angleDelta(this.yaw,Math.atan2(-x,-z)),dp=Math.atan2(y,Math.hypot(x,z))-this.pitch;
+  const error=Math.hypot(dy,dp);
+  if(error<.009||error>.64)return;
+  const amount=clamp(age/.21,0,1)*Math.min(1-Math.exp(-1.05*dt),dt*.235/error);
+  this.yaw+=amount*dy;this.pitch=clamp(this.pitch+amount*dp,-1.48,1.35);
+  this.camera();
  }
  shoot(){
   const m=this.m,q=this.body,d=this.forward,e=this.eye;
   this.scan();
   const sight=set(this.end,e.x+d.x*RANGE,e.y+d.y*RANGE,e.z+d.z*RANGE);
-  const dist=Math.max(4.3,obstruction(m.world.colliders,e,sight)*RANGE);
+  const dist=Math.max(.85,obstruction(m.world.colliders,e,sight)*RANGE);
   const point=set(this.aimPoint,e.x+d.x*dist,e.y+d.y*dist,e.z+d.z*dist);
   const cs=Math.cos(this.yaw),sn=Math.sin(this.yaw);
-  const count=this.locks[2]?3:this.locks[1]?2:this.locks[0]?1:0;
+  const count=this.locks[3]?4:this.locks[2]?3:this.locks[1]?2:this.locks[0]?1:0;
   for(const s of this.missiles){
-   const side=s.i-1,p=s.position;
-   set(p,q.x+side*cs*.34+d.x*.38,q.y-.15+d.y*.18,q.z-side*sn*.34+d.z*.38);
+   const side=s.i-1.5,p=s.position;
+   set(p,q.x+side*cs*.30+d.x*.38,q.y-.15+d.y*.18,q.z-side*sn*.30+d.z*.38);
    copy(s.previous,p);s.active=true;s.born=m.time;
    s.nextFix=s.lastSeen=m.time;s.cellX=Infinity;s.proximity=false;
-   s.target=count?this.locks[(s.i===1?0:s.i===0?1:2)%count]:null;
+   s.target=count?this.locks[PORT_ORDER[s.i]%count]:null;
    const t=s.target?chest(s.aim,s.target):point;
    const spread=side*(s.target ? .065 : .022)*Math.min(45,Math.hypot(t.x-p.x,t.y-p.y,t.z-p.z));
    normalize(set(s.dir,t.x-p.x+cs*spread,t.y-p.y,t.z-p.z-sn*spread));
   }
-  this.inFlight=3;this.lastShot=m.time;
+  this.inFlight=this.missiles.length;this.lastShot=m.time;
   m.events.push({type:'drone-shot',actor:this.owner.id});
   m.sounds.push({id:this.owner.id,team:this.owner.team,x:q.x,y:q.y,z:q.z,radius:55,kind:'shot',stamp:m.time,expires:m.time+.7});
   if(m.sounds.length>40)m.sounds.shift();
@@ -188,6 +215,7 @@ export class StrikeDrone{
   if(now+1e-8>=s.nextFix){
    s.nextFix=now+1/30;
    const t=chest(this.tmp,a);
+   if((t.x-p.x)**2+(t.y-p.y)**2+(t.z-p.z)**2>RANGE*RANGE){s.target=null;return}
    if(this.clear(p,t)){
     const lead=Math.min(.31,Math.hypot(t.x-p.x,t.y-p.y,t.z-p.z)/SPEED);
     set(s.aim,t.x+a.body.vx*lead,t.y+clamp(a.body.vy*lead,-.6,.6),t.z+a.body.vz*lead);
@@ -256,7 +284,7 @@ export class StrikeDrone{
   set(p,p.x+travel*d.x,p.y+travel*d.y,p.z+travel*d.z);
   if(!impact&&t<2.55&&p.y>-8)return;
   s.active=false;s.target=null;
-  if(impact)this.explode(p);
+  if(impact){s.contact=m.time;this.explode(p)}
   if(!--this.inFlight)this.reloadAt=m.time+RELOAD;
  }
  // Bots have to see the aircraft and turn their actual guns. A nearby
@@ -312,9 +340,10 @@ export class StrikeDrone{
    else if(m.time-this.born+1e-8>=DRONE_TIME)this.stop('VUELO FINALIZADO');
    else if(m.nuclear.restricted)this.stop('ENLACE PERDIDO');
    else{
-    this.move(dt);this.camera(dt);
+    this.move(dt);this.camera();
+    if(m.time+1e-8>=this.nextScan)this.scan();
+    this.assist(dt);
     if(this.command.fire&&!this.inFlight&&this.cooldown<1e-8)this.shoot();
-    else if(m.time>=this.nextScan)this.scan();
     this.command.fire=false;
    }
   }

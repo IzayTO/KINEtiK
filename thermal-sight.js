@@ -1,7 +1,7 @@
 import * as T from './three.module.min.js';
 
 const opticalGLSL=`
- uniform float heatMode,heatShape;
+ uniform float heatMode,heatShape,heatClock;
  uniform mat3 heatAperture;
  uniform vec2 heatViewport;
  bool inLens(){
@@ -9,8 +9,18 @@ const opticalGLSL=`
   vec2 uv=abs(local.xy/local.z);
   return (heatShape<1.5?length(uv):max(uv.x,uv.y))<=1.;
  }
+ // False-colour response in the original depth-tested pass. Scan ripple
+ // perturbs luminance only, never the positions used to aim or test cover.
+ vec3 opticalSweep(vec3 color){
+  float y=gl_FragCoord.y+.66*sin(gl_FragCoord.x*.027+heatClock*2.7);
+  return color*(.973+.025*sin(y*2.0944)+.018*sin(y*.039-heatClock*3.));
+ }
  vec3 coldSignal(vec3 rgb){
   float signal=clamp(dot(rgb,vec3(.2126,.7152,.0722)),0.,1.);
+  if(heatMode>2.5){
+   vec3 blue=mix(vec3(.012,.032,.128),vec3(.025,.314,.89),smoothstep(.0,.76,signal));
+   return opticalSweep(mix(blue,vec3(.12,.90,.99),smoothstep(.60,1.,signal)));
+  }
   return mix(vec3(.045,.11,.30),vec3(.27,.62,.96),sqrt(signal));
  }
 `;
@@ -41,7 +51,7 @@ export class ThermalSight{
   this.onAdded=e=>{
    if(this.ready&&!this.match?.ended)e.child.traverse(this.visit);
   };
-  this.uniforms={heatMode:{value:0},heatShape:{value:0},heatAperture:{value:new T.Matrix3()},heatViewport:{value:new T.Vector2()}};
+  this.uniforms={heatClock:{value:0},heatMode:{value:0},heatShape:{value:0},heatAperture:{value:new T.Matrix3()},heatViewport:{value:new T.Vector2()}};
   this.clip=new T.Matrix4();
   this.glass=model.circleSight.children.find(o=>o.material?.vertexColors).material;
   this.marks=model.circleSight.children.find(o=>o.isLineSegments).material;
@@ -58,7 +68,7 @@ export class ThermalSight{
  attach(batch,match){
   this.match=match;
   for(const {mesh,parts} of batch.batches){
-   const mask=Float32Array.from(parts,p=>match.enemy(match.player,p.bot)&&p.weapon===null?1:0);
+   const mask=Float32Array.from(parts,p=>p.weapon!==null?0:match.enemy(match.player,p.bot)?1:-1);
    mesh.geometry.setAttribute('enemyHeat',new T.InstancedBufferAttribute(mask,1));
   }
   for(const mat of [batch.material,batch.ledMaterial]){
@@ -72,7 +82,11 @@ export class ThermalSight{
      '#include <opaque_fragment>',
      'bodyHeat=clamp(.20+.60*abs(normal.z)+.20*dot(outgoingLight,vec3(.33)),0.,1.);\n#include <opaque_fragment>');
     shader.fragmentShader=finishShader(shader.fragmentShader,`
-     if(heatMode>.5 && inLens()){
+     if(heatMode>2.5){
+      gl_FragColor.rgb=abs(isWarm)>.5?
+       opticalSweep(mix(vec3(1.,.67,.015),vec3(1.,.985,.76),smoothstep(.25,1.,bodyHeat))):
+       coldSignal(gl_FragColor.rgb);
+     }else if(heatMode>.5 && inLens()){
       if(isWarm>.5){
        gl_FragColor.rgb=heatMode>1.5?
         mix(vec3(1.,.86,.12),vec3(1.,.16,.055),bodyHeat):
@@ -93,7 +107,7 @@ export class ThermalSight{
    before.call(material,shader,renderer);
    Object.assign(shader.uniforms,this.uniforms);
    shader.fragmentShader=finishShader(shader.fragmentShader,
-    'if(heatMode>1.5 && inLens()){gl_FragColor.rgb=coldSignal(gl_FragColor.rgb);'+attenuate+'}');
+    'if(heatMode>2.5 || (heatMode>1.5 && inLens())){gl_FragColor.rgb=coldSignal(gl_FragColor.rgb);'+attenuate+'}');
   };
   material.customProgramCacheKey=()=>key+'-cold-output';
   material.needsUpdate=true;
@@ -123,7 +137,9 @@ export class ThermalSight{
    this.marks.opacity=active?1:.66;this.glass.color.setHex(active?0xe8b879:0xffffff);
   }
   const u=this.uniforms;
-  u.heatMode.value=active?Number(this.enabled):0;
+  const sensor=m?.drone?.active&&m.drone.thermal&&m.drone.owner===(v.observer??p);
+  u.heatMode.value=sensor?3:mode;
+  if(sensor)u.heatClock.value=m.time-m.drone.born;
   if(!active){u.heatShape.value=0;return;}
   const round=this.model.circleSight.visible,r=round?.040:.035;
   this.model.rear.updateWorldMatrix(true,false);

@@ -4,9 +4,11 @@ import {mapNames,mapKey} from './map-info.js';
 // lighting out of the menu and out of the other arenas' module graphs.
 const plans={
  nodo09:{layout:async()=>{
-  const [{createLevel},{refineLevel}]=await Promise.all([import('./level.js'),import('./refinements.js')]);
-  return {create:()=>refineLevel(createLevel())};
- },surface:()=>import('./nodo-finish.js')},
+  const [{createLevel},{refineLevel},thor,panel]=await Promise.all([
+   import('./level.js'),import('./refinements.js'),import('./thor09.js'),import('./thor-panel.js')]);
+  return {create:()=>refineLevel(createLevel()),...thor,...panel};
+ },surface:async()=>Object.assign({},...await Promise.all([
+  import('./nodo-finish.js'),import('./thor-fx.js'),import('./thor-audio.js')]))},
  complejo09:{layout:async()=>{
   const [{createComplex},hepta]=await Promise.all([import('./complex09.js'),import('./hepta09.js')]);
   return {create:createComplex,...hepta};

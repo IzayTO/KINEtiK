@@ -207,7 +207,10 @@ export class WorldView {
     this.roll=damp(this.roll,(-(input.x||0)*0.009+Math.sin(this.phase)*0.003*this.bob)*motion,14,dt);
     this.camera.position.set(p.previous.x+(p.x-p.previous.x)*alpha,p.previous.y+(p.y-p.previous.y)*alpha+this.eye+bobY-this.landing*motion,p.previous.z+(p.z-p.previous.z)*alpha);
     this.camera.rotation.order='YXZ';this.camera.rotation.set(input.pitch||0,input.yaw||0,this.roll);
-    const fov=damp(this.hFov,this.params.hFov-(this.params.hFov-Math.min(this.params.hFov,this.params.adsFov??76))*this.aim,18,dt);
+    const drone=this.match?.drone;
+    const pilot=!!drone?.active&&drone.owner===(this.observer??this.match.player);
+    const fov=pilot?this.params.droneFov??100:this.pilotView?this.params.hFov:damp(this.hFov,this.params.hFov-(this.params.hFov-Math.min(this.params.hFov,this.params.adsFov??76))*this.aim,18,dt);
+    this.pilotView=pilot;
     if(Math.abs(fov-this.hFov)>0.005){this.hFov=fov;this.camera.fov=horizontalToVertical(fov,this.width/this.height);this.camera.updateProjectionMatrix();}
     this.lookSwayX=damp(this.lookSwayX,clamp(input.lookDX||0,-25,25)*0.0005,13,dt);
     this.lookSwayY=damp(this.lookSwayY,clamp(input.lookDY||0,-25,25)*0.0005,13,dt);

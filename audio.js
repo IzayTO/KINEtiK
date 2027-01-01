@@ -217,7 +217,7 @@ export class AudioFX{
   }
  }
  suspend(){
-  this.heptaBus?.stop();
+  this.thorBus?.stop();this.heptaBus?.stop();
   for(const v of this.voices)if(v.kind==='hepta-impact')v.source.stop();
   this.stopOrbit();this.magnetic(null);this.gravity(null);
   for(const v of this.voices)if(v.kind==='singularity'||v.kind?.startsWith('sng-'))v.source.stop();

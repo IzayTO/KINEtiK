@@ -5,7 +5,7 @@
 export const DEFAULTS = Object.freeze({
   walkSpeed:4.2, runSpeed:7.4, sprintSpeed:11.5, acceleration:46, friction:8,
   jumpSpeed:8.6, gravity:24, slideBoost:2.6, slideDuration:1.25, slideDrag:4.2,
-  airControl:0.34, sensitivity:1, hFov:100,adsFov:76, cameraMotion:0.65, recoil:0.65,
+  airControl:0.34, sensitivity:1, hFov:100,adsFov:76,droneFov:100, cameraMotion:0.65, recoil:0.65,
   resolution:1, autoResolution:true, autoSprint:false, contextualSlide:true, sound:true
 });
 export const BODY = Object.freeze({radius:0.31, stand:1.82, crouch:1.02, slide:0.76, step:0.32});

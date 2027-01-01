@@ -59,7 +59,13 @@
     <button id="optic-step" data-action="scope-zoom" aria-label="Cambiar aumento del francotirador" hidden>1.2×</button>
     <div class="location" hidden><span class="live-dot"></span><b>NODO 09</b><span id="zone">01 · PATIO</span></div>
     <div class="hud-actions"><button id="map-button" aria-label="Abrir mapa">MAPA</button><button id="settings-button" aria-label="Abrir ajustes">AJUSTES <span>Ⅱ</span></button></div>
-    <div id="combat-medal" hidden role="status"><div class="medal-card"><span class="medal-icon"></span><b></b><small></small></div></div><div id="combat-chain" hidden><span class="chain-ghost"></span><span class="chain-live"></span><small>ENCADENADAS</small></div><div id="atomic-alert" hidden><span>PROTOCOLO ATÓMICO</span><b>20</b></div><button id="slot-drone" class="field-slot" data-action="drone" hidden aria-label="Desplegar dron D-09">
+    <div id="combat-medal" hidden role="status"><div class="medal-card"><span class="medal-icon"></span><b></b><small></small></div></div><div id="combat-chain" hidden><span class="chain-ghost"></span><span class="chain-live"></span><small>ENCADENADAS</small></div><div id="atomic-alert" hidden><span>PROTOCOLO ATÓMICO</span><b>20</b></div><button id="slot-thor" class="field-slot" data-action="thor" hidden aria-label="THOR-09 · Dibujar trayectoria orbital">
+      <svg viewBox="0 0 56 48" aria-hidden="true" fill="none">
+        <ellipse cx="24" cy="38" rx="20" ry="5" stroke="#ffad50" stroke-width="1.8"/>
+        <path d="m12 31 21-28-14 30-5 2Zm12 0L48 1 31 32l-5 3Zm11 1 16-18-11 21-3 1Z" fill="currentColor"/>
+        <path d="m15 31 7-9m5 9 8-10m3 12 6-7" stroke="#ff9e26" stroke-width="2.6"/>
+      </svg><b>THOR-09</b><span class="quantity">×0</span>
+    </button><button id="slot-drone" class="field-slot" data-action="drone" hidden aria-label="Desplegar dron D-09">
       <svg viewBox="0 0 64 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true">
         <path d="M24 19 13 14v19l11-6m16-8 11-5v19l-11-6" stroke="#8397a9" stroke-width="4"/>
         <g fill="#17232e"><circle cx="14" cy="23" r="11"/><circle cx="50" cy="23" r="11"/></g>
@@ -68,25 +74,29 @@
         <path d="M29 14h6m-5 5h4v10h-4z" stroke="#263747"/><path d="M25 33v7m14-7v7M7 12l-4 5m54-5 4 5" stroke="#ffca44" stroke-width="3"/>
       </svg><b>DRON · M</b><span class="quantity">×0</span>
     </button><button id="slot-atomic" class="field-slot" data-action="atomic" hidden aria-label="Activar bomba atómica y finalizar la partida"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 22v4m-2-2h4M8 24c0-7 32-7 32 0S8 31 8 24Zm8-14c6-4 22 24 16 28S10 14 16 10Zm16 0c6 4-10 32-16 28S26 6 32 10Z"/></svg><b>ATÓMICA</b><small>ACTIVAR · K</small></button>
-    <div id="drone-monitor" hidden aria-hidden="true">
+    <div id="drone-monitor" hidden>
       <div class="d09-status">
         <div><span>D-09</span><b id="d09-time">30.0 s</b></div>
         <i><u id="d09-battery"></u></i>
       </div>
+      <button type="button" id="d09-thermal" data-action="thermal" aria-pressed="false" aria-label="Visión térmica D-09 · O">
+        <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="10" cy="10" r="6"/><path d="M10 0v6m0 8v6M0 10h6m8 0h6M10 6a4 4 0 0 1 0 8Z" fill="currentColor"/></svg>
+        TÉRMICA <small>O</small>
+      </button>
       <div class="d09-telemetry">
         <div>ESCUDO <b id="d09-shield">500</b></div><i><u id="d09-shield-bar"></u></i>
         <div>CASCO <b id="d09-health">1000</b></div><i><u id="d09-health-bar"></u></i>
         <div class="d09-pilot">PILOTO <b id="d09-pilot"></b></div>
       </div>
       <div class="d09-salvo">
-        <div><span id="d09-rounds"><i></i><i></i><i></i></span><b id="d09-ready">LISTOS</b></div>
+        <div><span id="d09-rounds"><i></i><i></i><i></i><i></i></span><b id="d09-ready">LISTOS</b></div>
         <small id="d09-speed"></small>
       </div>
       <svg class="d09-sight" viewBox="0 0 72 72" stroke="currentColor" stroke-width="1.4" fill="none">
         <path d="M2 36h12m44 0h12M36 7v8m0 43v7M28 24h-5v6m26 0v-6h-5M28 48h-5v-6m26 0v6h-5"/>
         <circle cx="36" cy="36" r="1.5" fill="currentColor" stroke="none"/>
       </svg>
-      <div class="d09-target" hidden><span></span></div><div class="d09-target" hidden><span></span></div><div class="d09-target" hidden><span></span></div>
+      <div class="d09-target" hidden><span></span></div><div class="d09-target" hidden><span></span></div><div class="d09-target" hidden><span></span></div><div class="d09-target" hidden><span></span></div>
       <small class="d09-guide">ESPACIO ↑ · C ↓ &nbsp; / &nbsp; SHIFT · TURBO &nbsp; / &nbsp; CLIC · SALVA</small>
     </div>
     <div id="reticle" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>

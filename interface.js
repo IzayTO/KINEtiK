@@ -30,6 +30,8 @@ export class GameInterface{
   if(e.type==='zone-neutralized')this.notice('ZONA '+e.zone+' NEUTRALIZADA','Captura en curso · '+team(e.team),e.team);
   if(e.type==='zone-defended')this.notice('ZONA '+e.zone+' DEFENDIDA','Equipo '+team(e.team)+' mantiene el control',e.team);
   if(e.type==='meteor-call')this.notice('LLUVIA DE METEORITOS',e.ids.map(id=>this.match.level.islands[id-1].name).join(' · '));
+  if(e.type==='thor-earned')this.notice('THOR-09 DISPONIBLE','20 bajas · Dibuja la zona de impacto');
+  if(e.type==='thor-called')this.notice('THOR-09','Bombardeo orbital en camino');
   if(e.type==='drone-earned')this.notice('DRON D-09 DISPONIBLE','20 bajas · '+e.count+' '+(e.count===1?'carga guardada':'cargas guardadas'));
   if(e.type==='airstrike-earned')this.notice(this.match.orbit?'METEORITOS DISPONIBLES':'APOYO AÉREO DISPONIBLE',(this.match.orbit?'10':'20')+' bajas · '+e.count+' carga(s) guardada(s)');
   if(e.type==='airstrike-called')this.notice('APOYO AÉREO EN CAMINO','Tres objetivos confirmados');
@@ -48,8 +50,8 @@ export class GameInterface{
    btn.querySelector('small').textContent=label;btn.setAttribute('aria-label',aria);
   }
   if(active){
-   this.fireLabel.textContent='SALVA';this.fireLabel.parentElement.setAttribute('aria-label','Lanzar tres misiles');
-   this.projection??=this.view.camera.position.clone();
+   this.fireLabel.textContent='SALVA';this.fireLabel.parentElement.setAttribute('aria-label','Lanzar cuatro misiles');
+   this.sensor=null;this.projection??=this.view.camera.position.clone();
    this.marks??=$('drone-monitor').querySelectorAll('.d09-target');
   }else{
    this.fireLabel.textContent='';this.fireLabel.parentElement.setAttribute('aria-label','Disparar y arrastrar para mirar');
@@ -80,7 +82,11 @@ export class GameInterface{
   hud.classList.toggle('low',left<5);hud.classList.toggle('hit',m.time-d.hitAt<.22);
   hud.classList.toggle('pilot-hit',m.time-a.lastDamage<1);
   hud.classList.toggle('locked',!!d.locks[0]?.alive);
-  for(let i=0;i<3;i++){
+  if(this.sensor!==d.thermal){
+   this.sensor=d.thermal;hud.classList.toggle('infrared',!!this.sensor);
+   $('d09-thermal').setAttribute('aria-pressed',String(!!this.sensor));
+  }
+  for(let i=0;i<d.locks.length;i++){
    const mark=this.marks[i],target=d.locks[i],b=target?.body;
    if(!target?.alive){if(!mark.hidden)mark.hidden=true;continue}
    v.set(b.x,b.y+b.height*.64,b.z).project(this.view.camera);

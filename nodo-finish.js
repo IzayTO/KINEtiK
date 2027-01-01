@@ -80,7 +80,7 @@ export function* prepareSurface(view,lamps){
  }
  yield 'Texturas y luz del patio';
  const textures={...siteTextures(view.level),ydType:stencil()};
- const uniforms={ydRange:{value:0},ydStains:{value:new T.Vector3(0,0,1)},ydGloss:{value:1},
+ const uniforms={ydStrike:{value:new T.Vector4(0,0,0,0)},ydRange:{value:0},ydStains:{value:new T.Vector3(0,0,1)},ydGloss:{value:1},
   ydWet:{value:0},ydNight:{value:0},ydStorm:{value:0}};
  for(const [k,value] of Object.entries(textures))uniforms[k]={value};
  yield 'Instalaciones y materiales';
