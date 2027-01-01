@@ -318,6 +318,7 @@ function tick(now){
       registerHits(result);
     }events.length=0;
     processMatchEvents();
+    view.impactView?.update(dt);
     if(presentation.active)return;
 
     if(match.config.quality==='adaptive')match.qualityScale=fps<46?1.5:1;
@@ -330,7 +331,7 @@ function tick(now){
     view.update(dt,player,{yaw:0,pitch:0.01,x:0},1);
   }
   combatUI.frame(dt,editor.editing);fieldHUD.frame(dt,editor.editing);gameUI.frame(dt,editor.editing,playing);supportUI.frame(dt,editor.editing,playing);operationUI.frame(dt,editor.editing,playing);audio.atomic(playing?(match.rays?.alarm?match.rays:match.nuclear):null);audio.orbitalBass(playing?match.rays:null);
-  if(match.thor&&!match.thor.active)audio.thorBus?.stop();
+  if(match.ended||match.nuclear.restricted)audio.thorBus?.stop();
   if(match.hepta)match.level.services.heptaAudio(audio,playing?match.hepta:null);
   minimap.updateRadar(match,player,input.yaw,preferences.mapRotate,dt);
   if(!input.touchMode&&(!match.player.alive||armamentPanel.locked))armamentPanel.trackPointer();
@@ -464,7 +465,7 @@ async function requestArmament(config=matchConfig){
    round(){
     match=new Match(world,player,arsenal,params,level,nav);
     match.prepareRound(config);
-    level.services.prepareThorAudio?.(audio);
+    level.services.prepareThorAudio?.(audio,!level.orbital);
    },
    world(){
     view=new V3World(canvas,level,params,{render:!diagnostic,renderer});renderer=view.renderer;
@@ -564,7 +565,10 @@ function processMatchEvents(){
    }continue;
   }
   if(e.type.startsWith('caos-')){audio.sound(e.type,e.position);continue;}
-  if(e.type==='thor-sound'){match.level.services.thorSound(audio,e);continue}
+  if(e.type==='thor-sound'){
+   if(e.phase==='hit')view.impactView?.ignite(e.shot,'thor');
+   match.level.services.thorSound(audio,e);continue;
+  }
   if(e.type==='thor-earned')audio.sound('airstrike-earned');
   if(e.type==='drone-start'){audio.sound('rc-start');continue;}
   if(e.type==='drone-shot'){audio.sound('rocket-shot');continue;}
@@ -594,6 +598,11 @@ function processMatchEvents(){
   if(e.type==='elimination'&&local){input.clear();if(match.remote.engaged){input.yaw=match.remote.savedYaw;input.pitch=match.remote.savedPitch;}input.active=false;player.jumpEvent=player.landEvent=false;if(e.weapon==='singularity')continue;}
   if(e.type==='finished'){showSquad();break;}
 
+  if(view.impactView&&(e.type==='airstrike-impact'||e.droneMissile)){
+   const hit=view.impactView.ignite(e.position,e.droneMissile?'d09':'airstrike');
+   match.level.services.missileSound(audio,hit);
+   continue;
+  }
   if(['damage','melee','supply-full','consume'].includes(e.type))continue;audio.sound(e.type,pos);
  }match.events.length=0;
 }

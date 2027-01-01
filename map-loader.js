@@ -17,7 +17,8 @@ const plans={
   const [{createGalaxy},...systems]=await Promise.all([import('./galaxy.js'),import('./galaxy-transit.js'),
    import('./galaxy-supplies.js'),import('./galaxy-meteors.js'),import('./galaxy-ui.js'),import('./galaxy-rays.js')]);
   return Object.assign({create:createGalaxy},...systems);
- },surface:()=>import('./galaxy-view.js'),image:async()=>{
+ },surface:async()=>Object.assign({},...await Promise.all([
+  import('./galaxy-view.js'),import('./impact-fx.js'),import('./thor-audio.js')])),image:async()=>{
   const {diskURL}=await import('./galaxy-core.js');
   const image=new Image();image.src=diskURL;await image.decode();return image;
  }}

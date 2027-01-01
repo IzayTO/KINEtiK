@@ -34,6 +34,7 @@ export function* prepareSurface(v,image=null){
    signal:texture(maps.atlas,{fog:false,toneMapped:false}),
    glass:texture(maps.atlas,{transparent:true,opacity:.31,depthWrite:false})};
  mats.stone.color.setHex(0x878b92);
+ for(const surface of [body,mats.floor,mats.stone])v.impactView?.bindSurface(surface);
  const surfaces=[body,mats.floor,mats.glass];
  let emergencyLight=false;
  function restoreLight(){

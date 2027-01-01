@@ -1,4 +1,4 @@
-// NODO 09. Precompute the pressure wave and its short reflections in mono.
+// NODO 09 and D-09. Precompute the pressure wave and its short reflections in mono.
 // Only the one-shot sources have to be created again with each pass.
 const RATE=24000, TAU=2*Math.PI;
 function sample(ctx,kind,seconds){
@@ -13,6 +13,13 @@ function sample(ctx,kind,seconds){
   if(kind==='fall'){
    phase+=TAU*(1620-1120*u*u+21*Math.sin(44*t)+36*low)/RATE;
    s=(.32*Math.sin(phase)+.12*Math.sin(1.985*phase)+.95*low+.16*grit)*u*u*(.75+.18*Math.sin(27*t));
+  }else if(kind==='d09'){
+   // An ion snap, a pitched-down electrical arc, then the pressure tail.
+   phase+=TAU*(58+192*Math.exp(-35*t)+deep*35)/RATE;
+   const snap=(grit+.76*low)*Math.exp(-42*t);
+   const ions=.21*Math.sin(TAU*(910*t+26*(1-Math.exp(-35*t)))+2.7*low);
+   s=Math.tanh(snap+ions*Math.exp(-14*t)+(.85*Math.sin(phase)+2*low)*Math.exp(-7*t)
+     +deep*3.8*Math.exp(-4*t)+(out[i-1344]||0)*.23);
   }else if(kind==='crack'){
    const a=t<.027?t:t-.027;
    s=(grit*.71+low*.8+.43*Math.sin(TAU*(410-2480*a)*a))*Math.exp(-64*a)*(t<.027?1:-.69);
@@ -28,11 +35,20 @@ function sample(ctx,kind,seconds){
  return buf;
 }
 class OrbitalAudio{
- constructor(audio){
+ constructor(audio,nodo){
   const ctx=audio.ctx;
   this.audio=audio;
-  this.buffers={fall:sample(ctx,'fall',1.8),crack:sample(ctx,'crack',.084),hit:sample(ctx,'hit',1.72)};
+  // GALAXY only needs the short D-09 discharge.
+  this.buffers={d09:sample(ctx,'d09',1.12)};
   this.slots=[];this.busy=false;
+  if(nodo)this.prepareSalvo();
+ }
+ prepareSalvo(){
+  if(this.buffers.fall)return;
+  const ctx=this.audio.ctx;
+  this.buffers.fall=sample(ctx,'fall',1.8);
+  this.buffers.crack=sample(ctx,'crack',.084);
+  this.buffers.hit=sample(ctx,'hit',1.72);
  }
  add(){
   const a=this.audio,c=a.ctx;
@@ -55,15 +71,22 @@ class OrbitalAudio{
   if(!v)v=this.slots.length<18?this.add():this.slots.reduce((i,j)=>i.end<j.end?i:j);
   this.release(v);
   const src=c.createBufferSource();
-  src.buffer=this.buffers[phase];
-  src.playbackRate.value=fall?1.8/(shot.eta-shot.entry):1+.056*Math.sin(shot.seed);
-  const falloff=.045+.955/(1+dist*dist/(fall?1700:890));
+  const electric=shot.kind==='d09',heavy=shot.kind==='airstrike';
+  src.buffer=this.buffers[electric?'d09':phase];
+  const pitch=(heavy?.81:1)+(electric?.102:.061)*Math.sin(shot.seed);
+  const lead=fall?shot.eta-shot.entry:0;
+  // For short lead-ins, start inside the existing dive rather than
+  // doubling its pitch. The whistle still meets the scheduled contact.
+  const rate=src.playbackRate.value=fall?Math.min(1.14,src.buffer.duration/lead):pitch;
+  const offset=fall?Math.max(0,src.buffer.duration-rate*lead):0;
+  const falloff=.035+.965/(1+dist*dist/(fall?1550:heavy?1820:electric?525:890));
+  const gain=fall?.126:heavy?.92:electric?.43:hit?.74:.36;
   v.filter.frequency.value=block?(fall?940:620):Math.max(2900,11300-99*dist);
-  v.gain.gain.value=(fall?.17:hit?.84:.39)*volume*falloff*(block?.54:1);
+  v.gain.gain.value=gain*volume*falloff*(block?.54:1);
   if(v.pan.pan)v.pan.pan.value=.91*(dx*Math.cos(p.yaw)-dz*Math.sin(p.yaw))/Math.max(2,Math.hypot(dx,dz));
-  v.source=src;v.end=now+src.buffer.duration/src.playbackRate.value;
+  v.source=src;v.end=now+(src.buffer.duration-offset)/rate;
   src.onended=()=>{src.disconnect();if(v.source===src)v.source=null};
-  src.connect(v.filter);src.start();this.busy=true;
+  src.connect(v.filter);src.start(0,offset);this.busy=true;
  }
  stop(){
   if(!this.busy)return;
@@ -75,13 +98,17 @@ class OrbitalAudio{
   this.slots.length=0;this.buffers=null;this.audio.thorBus=null;
  }
 }
-export function prepareThorAudio(audio){
+export function prepareThorAudio(audio,nodo=true){
  if(!audio.ctx||audio.ctx.state==='closed'||!audio.params.sound)return;
- audio.thorBus??=new OrbitalAudio(audio);
+ if(!audio.thorBus)audio.thorBus=new OrbitalAudio(audio,nodo);
+ else if(nodo)audio.thorBus.prepareSalvo();
 }
 export function thorSound(audio,event){
  const volume=audio.preferences.volumeEffects??.8;
  if(!audio.worldConnected||!audio.params.sound||audio.ctx?.state!=='running'||volume<=0)return;
- prepareThorAudio(audio);
+ prepareThorAudio(audio,event.shot.kind!=='d09');
  audio.thorBus.play(event,volume);
+}
+export function missileSound(audio,shot){
+ thorSound(audio,{phase:'hit',shot,dist:shot.dist,block:shot.block});
 }

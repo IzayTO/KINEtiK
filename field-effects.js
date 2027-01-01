@@ -77,13 +77,13 @@ export class FieldEffects{
   for(const z of m.ordnance.areas){if(!z.active)continue;const age=Math.max(0,time-z.start);
    if(z.kind==='grenade'){this.explosion(z,age);continue;}if(z.kind==='rc'){this.rcExplosion(z,age);continue;}
    if(z.kind==='gas'){const fade=clamp(age/.4,0,1)*clamp((GAS_ACTIVE+GAS_FADE-age)/GAS_FADE,0,1);for(let i=0;i<15;i++){const a=i*2.399+z.seed+Math.sin(time*.6+i)*.10,r=(i%4)*.52;this.quad(z.x+Math.cos(a)*r,z.y+.55+(i%3)*.56+Math.sin(time*1.3+i)*.13,z.z+Math.sin(a)*r,1.7,1.6,i%2?0xb7c66b:0x8ca850,fade*.34,0,i*.2);}continue;}
-   if(z.kind==='rocket')this.rocketExplosion(z,age);if(z.kind==='airstrike')this.rocketExplosion(z,age*.82,1.9);
+   if(z.kind==='rocket')this.rocketExplosion(z,age);if(z.kind==='airstrike'&&!this.view.impactView)this.rocketExplosion(z,age*.82,1.9);
    const air=z.kind==='airstrike',rocket=air||z.kind==='rocket',shape=this.shape(z),growth=clamp(age/(rocket?.18:1),0,1),opacity=air?(age<=25?.94:.94*clamp((30-age)/5,0,1)):rocket?(age<=13?.94:.94*clamp((20-age)/7,0,1)):(age<=11?.90:.90*clamp((26-age)/15,0,1)),p=this.ground.attributes.position,c=this.ground.attributes.color,uv=this.ground.attributes.uv,R=air?20:rocket?8:THROWABLES.molotov.radius;
    for(let i=0;i<SECTORS;i++)for(let corner=0;corner<3;corner++){const f=corner===0?z:shape.edge[i+corner-1];const n=this.floorCount++,dx=f.x-z.x,dz=f.z-z.z;p.setXYZ(n,z.x+dx*growth,z.y+(f.y-z.y)*growth+.025,z.z+dz*growth);c.setXYZW(n,1,1,1,opacity);uv.setXY(n,.5+dx/(2*R),.5+dz/(2*R));}
    if(!rocket&&age<11&&growth>0)this.fire.spill(z,shape,growth,clamp((11-age)/3,0,1),
      ((this.view.camera.position.x-z.x)**2+(this.view.camera.position.z-z.z)**2)>1600,this.ratio);
   }
-  for(const b of m.support?.bombs||[])if(b.active)this.quad(b.x,b.y+.9,b.z,.20,.70,0xffd6a1,.75,2);
+  if(!this.view.impactView)for(const b of m.support?.bombs||[])if(b.active)this.quad(b.x,b.y+.9,b.z,.20,.70,0xffd6a1,.75,2);
   if(m.nuclear?.impacted){this.atomicDim=1;this.atomicRed=0;this.nuclearCloud(m.nuclear.origin,m.nuclear.impactAge);}
   this.fire.finish();flush(this.g,this.count*6);flush(this.ground,this.floorCount);
   this.mesh.visible=this.count>0;this.marks.visible=this.floorCount>0;

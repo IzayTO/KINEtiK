@@ -230,7 +230,7 @@ export class StrikeDrone{
  }
  explode(o){
   const m=this.m;
-  this.burst(o);
+  this.burst(o,true);
   for(const a of m.actors){
    if(!this.valid(a))continue;
    const b=a.body,x=b.x-o.x,z=b.z-o.z,y=clamp(o.y,b.y,b.y+b.height)-o.y;
@@ -241,11 +241,12 @@ export class StrikeDrone{
    m.damage(a,Math.max(190,Math.ceil(a.health+a.shield+(a.magnetic||0))),this.owner,'drone',{position:o});
   }
  }
- burst(o){
-  const m=this.m,area=m.ordnance.areas.find(z=>!z.active);
+ burst(o,missile=false){
+  // A missile has its own contact effect. Only the hull uses a generic blast.
+  const m=this.m,area=!missile&&m.ordnance.areas.find(z=>!z.active);
   if(area)Object.assign(area,{active:true,id:++m.ordnance.serial,kind:'grenade',owner:this.owner,
     x:o.x,y:o.y,z:o.z,impact:null,start:m.time,seed:m.time*2.4+this.inFlight});
-  m.events.push({type:'rocket-explosion',actor:this.owner.id,position:{x:o.x,y:o.y,z:o.z}});
+  m.events.push({type:'rocket-explosion',droneMissile:missile,actor:this.owner.id,position:{x:o.x,y:o.y,z:o.z}});
  }
  advance(s,dt){
   const m=this.m,t=m.time-s.born,p=s.position;
